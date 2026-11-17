@@ -46,8 +46,8 @@ import { ToastBanner } from './src/components/ToastBanner';
 import { styles } from './src/styles/appStyles';
 import { colors } from './src/theme/tokens';
 
-export const APP_VERSION = "1.2.17";
-export const APP_BUILD = 20;
+export const APP_VERSION = "1.2.18";
+export const APP_BUILD = 21;
 
 export default function App() {
   const { toast, showToast } = useToast();
@@ -446,9 +446,9 @@ export default function App() {
                   >
                     Wi-Fi
                   </Text>
-                  {isWifiFtpEnabled && wifiFtpStatus.running && (
+                  {/* {isWifiFtpEnabled && wifiFtpStatus.running && (
                     <View style={styles.modeLiveDot} />
-                  )}
+                  )} */}
                 </Pressable>
               </View>
 

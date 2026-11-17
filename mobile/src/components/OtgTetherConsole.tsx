@@ -2,11 +2,11 @@ import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 import {
   BoltIcon,
-  BookGuideIcon,
   DownloadTrayIcon,
   RefreshIcon,
   UsbCableIcon,
 } from './Icons';
+import { ConnectionEmptyCard } from './ConnectionEmptyCard';
 import { styles } from '../styles/appStyles';
 import { colors } from '../theme/tokens';
 import type { UsbCameraStatus } from '../types';
@@ -54,48 +54,18 @@ export const OtgTetherConsole: React.FC<OtgTetherConsoleProps> = ({
   // Clean Empty / Unconnected State when no USB OTG cable or Hub is plugged in yet
   if (!hasUsbActivity) {
     return (
-      <View style={styles.connectionEmptyCard}>
-        <View style={styles.connectionEmptyIconBadge}>
-          <UsbCableIcon size={22} color={colors.textPrimary} />
-        </View>
-        <Text style={styles.connectionEmptyTitle}>
-          Chưa kết nối máy ảnh USB OTG
-        </Text>
-        <Text style={styles.connectionEmptySub}>
-          Cắm cáp Mini-USB hoặc đầu đọc thẻ qua Hub OTG vào điện thoại. Các tính năng đồng bộ máy ảnh sẽ tự hiện ngay khi nhận thiết bị.
-        </Text>
-
-        <View style={styles.otgActionButtonsRow}>
-          <Pressable
-            onPress={onConnectOtg}
-            disabled={uploading}
-            accessibilityRole="button"
-            accessibilityLabel="Quét kết nối USB OTG"
-            style={({ pressed }) => [
-              styles.otgPrimaryBtn,
-              { flex: 1.15 },
-              pressed && styles.primaryPressed,
-            ]}
-          >
-            <RefreshIcon size={16} color={colors.textInverse} />
-            <Text style={styles.otgPrimaryBtnText}>Quét kết nối OTG</Text>
-          </Pressable>
-
-          <Pressable
-            onPress={onOpenGuide}
-            accessibilityRole="button"
-            accessibilityLabel="Xem hướng dẫn cắm USB OTG"
-            style={({ pressed }) => [
-              styles.otgSecondaryBtn,
-              { flex: 0.85 },
-              pressed && styles.subtlePressed,
-            ]}
-          >
-            <BookGuideIcon size={16} color={colors.textPrimary} />
-            <Text style={styles.otgSecondaryBtnText}>Hướng dẫn</Text>
-          </Pressable>
-        </View>
-      </View>
+      <ConnectionEmptyCard
+        icon={<UsbCableIcon size={22} color={colors.textPrimary} />}
+        title="Chưa kết nối máy ảnh USB OTG"
+        subtitle="Cắm cáp Mini-USB hoặc đầu đọc thẻ qua Hub OTG vào điện thoại. Các tính năng đồng bộ máy ảnh sẽ tự hiện ngay khi nhận thiết bị."
+        primaryLabel="Quét kết nối OTG"
+        primaryA11yLabel="Quét kết nối USB OTG"
+        primaryIcon={<RefreshIcon size={16} color={colors.textInverse} />}
+        primaryDisabled={uploading}
+        onPrimaryPress={onConnectOtg}
+        onOpenGuide={onOpenGuide}
+        guideA11yLabel="Xem hướng dẫn cắm USB OTG"
+      />
     );
   }
 

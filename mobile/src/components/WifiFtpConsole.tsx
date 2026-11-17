@@ -6,6 +6,7 @@ import {
   RefreshIcon,
   WifiSignalIcon,
 } from './Icons';
+import { ConnectionEmptyCard } from './ConnectionEmptyCard';
 import { styles } from '../styles/appStyles';
 import { colors } from '../theme/tokens';
 import type { WifiFtpStatus } from '../types';
@@ -45,47 +46,17 @@ export const WifiFtpConsole: React.FC<WifiFtpConsoleProps> = ({
   // Clean Empty / Unconnected UI when user hasn't enabled Wi-Fi FTP connect mode yet
   if (!isWifiFtpEnabled) {
     return (
-      <View style={styles.connectionEmptyCard}>
-        <View style={styles.connectionEmptyIconBadge}>
-          <WifiSignalIcon size={22} color={colors.textPrimary} />
-        </View>
-        <Text style={styles.connectionEmptyTitle}>
-          Chưa bật kết nối Wi-Fi Canon
-        </Text>
-        <Text style={styles.connectionEmptySub}>
-          Bật chế độ Wi-Fi FTP để điện thoại làm trạm nhận ảnh trực tiếp từ Canon FTP Transfer và tự đẩy lên mã QR.
-        </Text>
-
-        <View style={styles.otgActionButtonsRow}>
-          <Pressable
-            onPress={onToggleWifiFtp}
-            accessibilityRole="button"
-            accessibilityLabel="Bật kết nối Wi-Fi FTP"
-            style={({ pressed }) => [
-              styles.otgPrimaryBtn,
-              { flex: 1.15 },
-              pressed && styles.primaryPressed,
-            ]}
-          >
-            <WifiSignalIcon size={16} color={colors.textInverse} />
-            <Text style={styles.otgPrimaryBtnText}>Bật kết nối Wi-Fi</Text>
-          </Pressable>
-
-          <Pressable
-            onPress={onOpenGuide}
-            accessibilityRole="button"
-            accessibilityLabel="Xem hướng dẫn kết nối Wi-Fi Canon"
-            style={({ pressed }) => [
-              styles.otgSecondaryBtn,
-              { flex: 0.85 },
-              pressed && styles.subtlePressed,
-            ]}
-          >
-            <BookGuideIcon size={16} color={colors.textPrimary} />
-            <Text style={styles.otgSecondaryBtnText}>Hướng dẫn</Text>
-          </Pressable>
-        </View>
-      </View>
+      <ConnectionEmptyCard
+        icon={<WifiSignalIcon size={22} color={colors.textPrimary} />}
+        title="Chưa bật kết nối Wi-Fi Canon"
+        subtitle="Bật chế độ Wi-Fi FTP để điện thoại làm trạm nhận ảnh trực tiếp từ Canon FTP Transfer và tự đẩy lên mã QR."
+        primaryLabel="Bật kết nối Wi-Fi"
+        primaryA11yLabel="Bật kết nối Wi-Fi FTP"
+        primaryIcon={<WifiSignalIcon size={16} color={colors.textInverse} />}
+        onPrimaryPress={onToggleWifiFtp}
+        onOpenGuide={onOpenGuide}
+        guideA11yLabel="Xem hướng dẫn kết nối Wi-Fi Canon"
+      />
     );
   }
 

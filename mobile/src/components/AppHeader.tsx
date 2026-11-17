@@ -22,7 +22,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
     <View style={styles.header}>
       <View style={styles.brandRow}>
         <Image
-          source={require('../../assets/icon.png')}
+          source={require("../../assets/icon.png")}
           style={styles.brandLogo}
         />
         <View style={styles.brandTextCol}>
@@ -35,7 +35,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
         </View>
       </View>
 
-      <View style={styles.headerActionsRow}>
+      {/* <View style={styles.headerActionsRow}>
         {wifiFtpRunning && (
           <View style={[styles.statusBadge, styles.statusBadgeLive]}>
             <View style={[styles.statusDot, styles.dotLive]} />
@@ -58,7 +58,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
             <Text style={styles.statusBadgeText}>CHỜ KẾT NỐI</Text>
           </View>
         )}
-      </View>
+      </View> */}
     </View>
   );
 };

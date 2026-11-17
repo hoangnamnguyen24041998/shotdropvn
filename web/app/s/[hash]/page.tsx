@@ -19,6 +19,20 @@ import {
   prepareShareableImageFile,
   triggerBlobDownload,
 } from '@/lib/iosSaveToAlbum';
+import {
+  CheckIcon,
+  CloseIcon,
+  DownloadIcon,
+  GridLayoutIcon,
+  RefreshIcon,
+} from '@/components/WebIcons';
+import { GalleryStatusCard } from '@/components/GalleryStatusCard';
+import { ShareLinkButton } from '@/components/ShareLinkButton';
+import { PhotoLightboxModal } from '@/components/PhotoLightboxModal';
+import {
+  IosSaveSheetModal,
+  IosSaveSheetState,
+} from '@/components/IosSaveSheetModal';
 
 export interface Session {
   id: string;
@@ -226,15 +240,9 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
     detectAppleTouchDevice,
     () => false
   );
-  const [iosSaveSheet, setIosSaveSheet] = useState<{
-    imageUrl: string;
-    previewSrc: string;
-    isBlobPreview: boolean;
-    filename: string;
-    cachedFiles: File[];
-    canShare: boolean;
-    isBatch: boolean;
-  } | null>(null);
+  const [iosSaveSheet, setIosSaveSheet] = useState<IosSaveSheetState | null>(
+    null
+  );
   const [selectionMode, setSelectionMode] = useState<boolean>(false);
   const [selectedPhotoIds, setSelectedPhotoIds] = useState<string[]>([]);
   const [batchSaving, setBatchSaving] = useState<boolean>(false);
@@ -928,20 +936,7 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
                     : 'bg-white border-stone-200/90 hover:bg-stone-100 text-stone-800'
                 }`}
               >
-                <svg
-                  className="w-3.5 h-3.5"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                  aria-hidden="true"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2.2}
-                    d="M5 13l4 4L19 7"
-                  />
-                </svg>
+                <CheckIcon className="w-3.5 h-3.5" />
                 <span>{selectionMode ? 'Xong' : isAppleMobile ? 'Lưu nhiều' : 'Chọn nhiều'}</span>
               </button>
             )}
@@ -957,29 +952,7 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
                 }
                 className="min-h-[40px] px-3 py-1.5 rounded-full bg-white border border-stone-200/90 hover:bg-stone-100 text-xs font-bold text-stone-800 inline-flex items-center gap-1.5 transition cursor-pointer"
               >
-                <svg
-                  className="w-3.5 h-3.5 text-stone-700"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                  aria-hidden="true"
-                >
-                  {isLargeGrid ? (
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={2}
-                      d="M4 6h4v4H4V6zm6 0h4v4h-4V6zm6 0h4v4h-4V6zM4 14h4v4H4v-4zm6 0h4v4h-4v-4zm6 0h4v4h-4v-4z"
-                    />
-                  ) : (
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={2}
-                      d="M4 5h16v6H4V5zm0 8h16v6H4v-6z"
-                    />
-                  )}
-                </svg>
+                <GridLayoutIcon largeMode={isLargeGrid} className="w-3.5 h-3.5 text-stone-700" />
                 <span className="hidden sm:inline">
                   {isLargeGrid ? 'Lưới nhiều cột' : 'Xem ảnh lớn'}
                 </span>
@@ -1006,9 +979,9 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
             type="button"
             onClick={() => setSessionJustEndedNotice(false)}
             aria-label="Đóng thông báo"
-            className="px-2 py-0.5 rounded text-amber-800 hover:text-amber-950 hover:bg-amber-100 font-bold cursor-pointer transition shrink-0"
+            className="w-7 h-7 rounded-full text-amber-800 hover:text-amber-950 hover:bg-amber-100 inline-flex items-center justify-center cursor-pointer transition shrink-0"
           >
-            ✕
+            <CloseIcon className="w-3.5 h-3.5" />
           </button>
         </div>
       )}
@@ -1033,13 +1006,12 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
               )}
             </p>
 
-            <button
-              type="button"
-              onClick={handleCopyLink}
-              className="min-h-[38px] px-3.5 py-1.5 rounded-full bg-stone-100 hover:bg-stone-200/80 text-xs font-bold text-stone-800 border border-stone-200/90 inline-flex items-center gap-1.5 transition active:scale-95 cursor-pointer shrink-0"
-            >
-              <span>{copiedLink ? 'Đã chép link album' : 'Sao chép link album'}</span>
-            </button>
+            <ShareLinkButton
+              copied={copiedLink}
+              onCopy={handleCopyLink}
+              label="Sao chép link album"
+              copiedLabel="Đã chép link album"
+            />
           </section>
         )}
         {/* Editorial Session Archive Banner when Session Ended and has photos */}
@@ -1051,20 +1023,7 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
             <div className="space-y-1">
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold bg-stone-100 text-stone-700 border border-stone-200">
-                  <svg
-                    className="w-3.5 h-3.5 text-stone-600"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
-                    aria-hidden="true"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={2.2}
-                      d="M5 13l4 4L19 7"
-                    />
-                  </svg>
+                  <CheckIcon className="w-3.5 h-3.5 text-stone-600" />
                   Phiên chụp hoàn thành
                 </span>
                 {formattedEndTime && (
@@ -1079,175 +1038,84 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={handleCopyLink}
-                className="min-h-[38px] px-3.5 py-1.5 rounded-full bg-stone-100 hover:bg-stone-200/80 text-xs font-bold text-stone-800 border border-stone-200/90 inline-flex items-center gap-1.5 transition active:scale-95 cursor-pointer"
-              >
-                {copiedLink ? (
-                  <>
-                    <svg
-                      className="w-3.5 h-3.5 text-emerald-600"
-                      fill="none"
-                      stroke="currentColor"
-                      viewBox="0 0 24 24"
-                      aria-hidden="true"
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={2.2}
-                        d="M5 13l4 4L19 7"
-                      />
-                    </svg>
-                    <span className="text-emerald-700">Đã chép link!</span>
-                  </>
-                ) : (
-                  <>
-                    <svg
-                      className="w-3.5 h-3.5 text-stone-600"
-                      fill="none"
-                      stroke="currentColor"
-                      viewBox="0 0 24 24"
-                      aria-hidden="true"
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={2}
-                        d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"
-                      />
-                    </svg>
-                    <span>Chia sẻ link album</span>
-                  </>
-                )}
-              </button>
+              <ShareLinkButton
+                copied={copiedLink}
+                onCopy={handleCopyLink}
+                label="Chia sẻ link album"
+                copiedLabel="Đã chép link!"
+              />
             </div>
           </section>
         )}
 
         {photos.length === 0 ? (
-          <div className="py-16 sm:py-24 px-4 rounded-3xl bg-white border border-stone-200/90 shadow-2xs text-center flex flex-col items-center justify-center gap-4 mt-2 max-w-lg mx-auto">
-            {isStandby ? (
-              <div className="flex flex-col items-center text-center max-w-md px-2">
-                <div className="w-16 h-16 rounded-2xl bg-stone-100 border border-stone-200/80 flex items-center justify-center text-stone-700 mb-3 shadow-2xs relative">
-                  <Image
-                    src="/icon.png"
-                    alt="ShotDropVN Logo"
-                    width={36}
-                    height={36}
-                    loading="eager"
-                    unoptimized
-                    className="rounded-xl shadow-xs relative z-10"
-                  />
-                </div>
-                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-stone-100 text-stone-600 border border-stone-200 mb-2">
-                  <span className="w-1.5 h-1.5 rounded-full bg-stone-400" />
-                  ShotDropVN Studio
-                </div>
-                <h2 className="text-lg sm:text-xl font-extrabold text-stone-900 tracking-tight">
-                  Chưa có phiên chụp nào đang diễn ra
-                </h2>
-                <p className="text-xs sm:text-sm text-stone-600 mt-2 leading-relaxed">
-                  Nhiếp ảnh gia hiện chưa phát trực tiếp album mới. Quét mã QR được chia sẻ bởi nhiếp ảnh gia hoặc mở ứng dụng điện thoại để bắt đầu phiên chụp.
-                </p>
-                <div className="flex flex-wrap items-center justify-center gap-2.5 mt-5">
-                  <button
-                    type="button"
-                    onClick={() => window.location.reload()}
-                    className="min-h-[40px] px-5 py-2 rounded-full bg-stone-900 hover:bg-black text-white text-xs font-bold inline-flex items-center gap-2 transition active:scale-95 cursor-pointer shadow-xs"
-                  >
-                    <svg
-                      className="w-3.5 h-3.5"
-                      fill="none"
-                      stroke="currentColor"
-                      viewBox="0 0 24 24"
-                      aria-hidden="true"
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={2}
-                        d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
-                      />
-                    </svg>
-                    <span>Tải lại trang</span>
-                  </button>
-                </div>
-              </div>
-            ) : isSessionEnded ? (
-              <div className="flex flex-col items-center text-center max-w-md px-2">
-                <div className="w-16 h-16 rounded-2xl bg-stone-100 border border-stone-200/80 flex items-center justify-center text-stone-600 mb-3 shadow-2xs">
-                  <svg
-                    className="w-8 h-8 text-stone-600"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
-                    aria-hidden="true"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={1.8}
-                      d="M5 13l4 4L19 7"
-                    />
-                  </svg>
-                </div>
-                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-stone-100 text-stone-600 border border-stone-200 mb-2">
-                  <span className="w-1.5 h-1.5 rounded-full bg-stone-400" />
-                  Phiên chụp hoàn tất
-                </div>
-                <h2 className="text-lg sm:text-xl font-extrabold text-stone-900 tracking-tight">
-                  Phiên chụp {activeHash ? `#${activeHash}` : ''} đã kết thúc
-                </h2>
-                <p className="text-xs sm:text-sm text-stone-600 mt-2 leading-relaxed">
-                  Nhiếp ảnh gia đã đóng phiên chụp này. Dữ liệu trên hệ thống đã được dọn dẹp hoặc phiên đã được lưu trữ an toàn theo yêu cầu bảo mật.
-                </p>
-                <div className="flex flex-wrap items-center justify-center gap-2.5 mt-5">
+          isStandby ? (
+            <GalleryStatusCard
+              icon={
+                <Image
+                  src="/icon.png"
+                  alt="ShotDropVN Logo"
+                  width={36}
+                  height={36}
+                  loading="eager"
+                  unoptimized
+                  className="rounded-xl shadow-xs"
+                />
+              }
+              badgeLabel="ShotDropVN Studio"
+              title="Chưa có phiên chụp nào đang diễn ra"
+              description="Nhiếp ảnh gia hiện chưa phát trực tiếp album mới. Quét mã QR được chia sẻ bởi nhiếp ảnh gia hoặc mở ứng dụng điện thoại để bắt đầu phiên chụp."
+              actions={
+                <button
+                  type="button"
+                  onClick={() => window.location.reload()}
+                  className="min-h-[40px] px-5 py-2 rounded-full bg-stone-900 hover:bg-black text-white text-xs font-bold inline-flex items-center gap-2 transition active:scale-95 cursor-pointer shadow-xs"
+                >
+                  <RefreshIcon className="w-3.5 h-3.5" />
+                  <span>Tải lại trang</span>
+                </button>
+              }
+            />
+          ) : isSessionEnded ? (
+            <GalleryStatusCard
+              icon={<CheckIcon className="w-7 h-7 text-stone-600" />}
+              badgeLabel="Phiên chụp hoàn tất"
+              title={`Phiên chụp ${activeHash ? `#${activeHash}` : ''} đã kết thúc`}
+              description="Nhiếp ảnh gia đã đóng phiên chụp này. Dữ liệu trên hệ thống đã được dọn dẹp hoặc phiên đã được lưu trữ an toàn theo yêu cầu bảo mật."
+              actions={
+                <>
                   <button
                     type="button"
                     onClick={() => window.location.reload()}
                     className="min-h-[40px] px-4 py-2 rounded-full bg-stone-900 hover:bg-black text-white text-xs font-bold inline-flex items-center gap-2 transition active:scale-95 cursor-pointer shadow-xs"
                   >
-                    <svg
-                      className="w-3.5 h-3.5"
-                      fill="none"
-                      stroke="currentColor"
-                      viewBox="0 0 24 24"
-                      aria-hidden="true"
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={2}
-                        d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
-                      />
-                    </svg>
+                    <RefreshIcon className="w-3.5 h-3.5" />
                     <span>Kiểm tra lại</span>
                   </button>
-                  <button
-                    type="button"
-                    onClick={handleCopyLink}
-                    className="min-h-[40px] px-4 py-2 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-800 text-xs font-bold border border-stone-200/90 inline-flex items-center gap-2 transition active:scale-95 cursor-pointer"
-                  >
-                    <span>{copiedLink ? 'Đã sao chép link' : 'Sao chép link'}</span>
-                  </button>
+                  <ShareLinkButton
+                    copied={copiedLink}
+                    onCopy={handleCopyLink}
+                    label="Sao chép link"
+                    copiedLabel="Đã sao chép link"
+                  />
                   <Link
                     href="/"
                     className="min-h-[40px] px-4 py-2 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-800 text-xs font-bold border border-stone-200/90 inline-flex items-center gap-2 transition active:scale-95 cursor-pointer"
                   >
                     <span>Về trang chủ</span>
                   </Link>
-                </div>
-              </div>
-            ) : (
+                </>
+              }
+            />
+          ) : (
+            <div className="py-14 sm:py-20 px-5 rounded-3xl bg-white border border-stone-200/90 shadow-2xs text-center flex flex-col items-center justify-center gap-4 mt-2 max-w-lg mx-auto">
               <ShotDropLogoSpinner
                 size="lg"
                 label="Loading Live Photos"
                 sublabel="Đang chờ ảnh mới đẩy lên từ cáp USB OTG hoặc Canon Connect trên điện thoại..."
               />
-            )}
-          </div>
+            </div>
+          )
         ) : (
           <div
             className={
@@ -1327,20 +1195,7 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
                             : 'bg-black/45 border-white/85 text-transparent'
                         }`}
                       >
-                        <svg
-                          className="w-4 h-4"
-                          fill="none"
-                          stroke="currentColor"
-                          viewBox="0 0 24 24"
-                          aria-hidden="true"
-                        >
-                          <path
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            strokeWidth={2.5}
-                            d="M5 13l4 4L19 7"
-                          />
-                        </svg>
+                        <CheckIcon className="w-4 h-4" />
                       </span>
                     )}
 
@@ -1396,20 +1251,7 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
                         </>
                       ) : (
                         <>
-                          <svg
-                            className="w-3.5 h-3.5"
-                            fill="none"
-                            stroke="currentColor"
-                            viewBox="0 0 24 24"
-                            aria-hidden="true"
-                          >
-                            <path
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                              strokeWidth={2.2}
-                              d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"
-                            />
-                          </svg>
+                          <DownloadIcon className="w-3.5 h-3.5" />
                           <span>{isAppleMobile ? 'Lưu ảnh' : 'Tải ảnh'}</span>
                         </>
                       )}
@@ -1424,163 +1266,18 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
 
       {/* Cinema Lightbox Modal with Prev/Next Navigation */}
       {activePhoto && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Xem ảnh kích thước gốc"
-          className="fixed inset-0 z-50 bg-black/94 backdrop-blur-xs flex flex-col justify-between px-3 sm:px-5 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))]"
-          onClick={() => setActivePhotoId(null)}
-        >
-          {/* Top Bar */}
-          <div
-            className="flex items-center justify-between max-w-5xl w-full mx-auto"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/12 text-white text-xs font-bold tabular-nums">
-              <span>
-                Ảnh {activePhotoIndex + 1} / {photos.length}
-              </span>
-            </div>
-
-            <button
-              type="button"
-              aria-label="Đóng xem ảnh"
-              onClick={() => setActivePhotoId(null)}
-              className="w-11 h-11 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center transition cursor-pointer"
-            >
-              <svg
-                className="w-5 h-5"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-                aria-hidden="true"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2.2}
-                  d="M6 18L18 6M6 6l12 12"
-                />
-              </svg>
-            </button>
-          </div>
-
-          {/* Center Image Stage + Prev/Next Controls */}
-          <div
-            className="relative flex-1 flex items-center justify-center my-auto max-h-[78vh] max-w-5xl w-full mx-auto"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {photos.length > 1 && (
-              <button
-                type="button"
-                aria-label="Ảnh trước"
-                onClick={handlePrevPhoto}
-                className="absolute left-1 sm:left-3 z-20 w-11 h-11 rounded-full bg-black/65 hover:bg-black/85 border border-white/20 text-white flex items-center justify-center transition cursor-pointer"
-              >
-                <svg
-                  className="w-5 h-5"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                  aria-hidden="true"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2.2}
-                    d="M15 19l-7-7 7-7"
-                  />
-                </svg>
-              </button>
-            )}
-
-            <Image
-              src={activePhoto.image_url}
-              alt="Ảnh sự kiện kích thước gốc"
-              width={1600}
-              height={1200}
-              loading="eager"
-              style={{
-                WebkitTouchCallout: 'default',
-                WebkitUserSelect: 'auto',
-                userSelect: 'auto',
-              }}
-              className="max-h-[76vh] w-auto max-w-full object-contain rounded-xl shadow-2xl"
-              unoptimized
-            />
-
-            {photos.length > 1 && (
-              <button
-                type="button"
-                aria-label="Ảnh tiếp theo"
-                onClick={handleNextPhoto}
-                className="absolute right-1 sm:right-3 z-20 w-11 h-11 rounded-full bg-black/65 hover:bg-black/85 border border-white/20 text-white flex items-center justify-center transition cursor-pointer"
-              >
-                <svg
-                  className="w-5 h-5"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                  aria-hidden="true"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2.2}
-                    d="M9 5l7 7-7 7"
-                  />
-                </svg>
-              </button>
-            )}
-          </div>
-
-          {/* Bottom Download CTA */}
-          <div
-            className="max-w-sm w-full mx-auto pb-2 space-y-2"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {isAppleMobile && (
-              <p className="text-[11px] text-white/75 text-center font-medium">
-                Bấm nút dưới rồi chọn <strong className="text-white">Lưu ảnh (Save Image)</strong> — hoặc chạm giữ ảnh trên để lưu thẳng vào Album Ảnh
-              </p>
-            )}
-            <button
-              type="button"
-              onClick={() =>
-                void handleForceDownload(
-                  activePhoto.image_url,
-                  `shotdrop_${activePhoto.id}.jpg`
-                )
-              }
-              disabled={downloadingId === activePhoto.image_url}
-              className="w-full min-h-[48px] py-3 px-5 rounded-xl bg-white hover:bg-stone-100 text-stone-900 font-extrabold text-sm flex items-center justify-center gap-2 shadow-lg transition active:scale-98 disabled:opacity-60 cursor-pointer"
-            >
-              <svg
-                className="w-4 h-4"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-                aria-hidden="true"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2.2}
-                  d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"
-                />
-              </svg>
-              <span>
-                {downloadingId === activePhoto.image_url
-                  ? isAppleMobile
-                    ? 'Đang chuẩn bị ảnh...'
-                    : 'Đang tải ảnh gốc về máy...'
-                  : isAppleMobile
-                    ? 'Lưu vào Album Ảnh'
-                    : 'Tải ảnh gốc về máy'}
-              </span>
-            </button>
-          </div>
-        </div>
+        <PhotoLightboxModal
+          imageUrl={activePhoto.image_url}
+          photoId={activePhoto.id}
+          currentIndex={activePhotoIndex}
+          totalCount={photos.length}
+          isAppleMobile={isAppleMobile}
+          isDownloading={downloadingId === activePhoto.image_url}
+          onClose={() => setActivePhotoId(null)}
+          onPrev={handlePrevPhoto}
+          onNext={handleNextPhoto}
+          onDownload={(imageUrl, filename) => void handleForceDownload(imageUrl, filename)}
+        />
       )}
 
       {/* Floating Multi-Select Batch Save Bar */}
@@ -1588,11 +1285,11 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
         <div className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] inset-x-3 z-40 flex justify-center pointer-events-none">
           <div className="pointer-events-auto max-w-lg w-full rounded-2xl bg-stone-900/95 backdrop-blur-md text-white px-3.5 py-2.5 shadow-2xl border border-white/15 flex items-center justify-between gap-2 flex-wrap">
             <div className="flex items-center gap-2 text-xs font-bold">
-              <span>Đã chọn {selectedPhotoIds.length}</span>
+              <span className="tabular-nums">Đã chọn {selectedPhotoIds.length}</span>
               <button
                 type="button"
                 onClick={handleSelectAllPhotos}
-                className="px-2.5 py-1 rounded-full bg-white/15 hover:bg-white/25 text-white cursor-pointer transition"
+                className="min-h-[36px] px-3 py-1 rounded-full bg-white/15 hover:bg-white/25 text-white cursor-pointer transition"
               >
                 Chọn tất cả
               </button>
@@ -1600,7 +1297,7 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
                 <button
                   type="button"
                   onClick={() => setSelectedPhotoIds([])}
-                  className="px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 text-white/85 cursor-pointer transition"
+                  className="min-h-[36px] px-3 py-1 rounded-full bg-white/10 hover:bg-white/20 text-white/85 cursor-pointer transition"
                 >
                   Bỏ chọn
                 </button>
@@ -1630,105 +1327,16 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
         </div>
       )}
 
-      {/* iPhone / iPad Photo Library Save Sheet (handles zero-latency synchronous Share or direct Touch-and-Hold save) */}
+      {/* iPhone / iPad Photo Library Save Sheet */}
       {iosSaveSheet && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Lưu ảnh vào Album iPhone / iPad"
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-end sm:items-center justify-center p-3 sm:p-5"
-          onClick={closeIosSaveSheet}
-        >
-          <div
-            className="max-w-md w-full rounded-3xl bg-white text-stone-900 p-4 sm:p-5 shadow-2xl space-y-3.5"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <h2 className="text-base font-extrabold text-stone-900">
-                  {iosSaveSheet.isBatch
-                    ? `Lưu ${iosSaveSheet.cachedFiles.length} ảnh vào Album Ảnh`
-                    : 'Lưu vào Album Ảnh (iPhone / iPad)'}
-                </h2>
-                <p className="text-xs text-stone-600 mt-1 leading-relaxed">
-                  {iosSaveSheet.canShare
-                    ? 'Bấm nút xanh bên dưới và chọn "Lưu ảnh" (Save Image), hoặc chạm giữ trực tiếp vào ảnh → Lưu vào Ảnh.'
-                    : 'Chạm và giữ trực tiếp vào ảnh bên dưới rồi chọn "Lưu vào Ảnh" (Add to Photos) để lưu vào thư viện ảnh.'}
-                </p>
-              </div>
-              <button
-                type="button"
-                aria-label="Đóng"
-                onClick={closeIosSaveSheet}
-                className="w-8 h-8 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-700 font-bold flex items-center justify-center shrink-0 cursor-pointer"
-              >
-                ✕
-              </button>
-            </div>
-
-            <div className="rounded-2xl bg-stone-100 border border-stone-200 overflow-hidden flex items-center justify-center max-h-[46vh]">
-              {/* Native <img> preserves iOS Safari long-press "Add to Photos" context menu */}
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={iosSaveSheet.previewSrc}
-                alt="Xem trước ảnh để lưu vào Album"
-                style={{
-                  WebkitTouchCallout: 'default',
-                  WebkitUserSelect: 'auto',
-                  userSelect: 'auto',
-                }}
-                className="max-h-[45vh] w-auto max-w-full object-contain"
-              />
-            </div>
-
-            <div className="space-y-2">
-              {iosSaveSheet.canShare && iosSaveSheet.cachedFiles.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const filesToShare = iosSaveSheet.cachedFiles;
-                    void navigator
-                      .share({ files: filesToShare })
-                      .then(() => {
-                        closeIosSaveSheet();
-                        setSelectionMode(false);
-                        setSelectedPhotoIds([]);
-                      })
-                      .catch((err) => {
-                        if (err instanceof Error && err.name === 'AbortError') {
-                          return;
-                        }
-                      });
-                  }}
-                  className="w-full min-h-[46px] py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm flex items-center justify-center gap-2 cursor-pointer transition"
-                >
-                  <span>
-                    {iosSaveSheet.cachedFiles.length > 1
-                      ? `Mở bảng Lưu ${iosSaveSheet.cachedFiles.length} ảnh vào Album`
-                      : 'Mở bảng Lưu vào Album Ảnh'}
-                  </span>
-                </button>
-              )}
-
-              <button
-                type="button"
-                onClick={() => {
-                  const cached = iosSaveSheet.cachedFiles[0];
-                  if (cached) {
-                    triggerBlobDownload(cached, iosSaveSheet.filename);
-                  } else {
-                    window.open(iosSaveSheet.imageUrl, '_blank');
-                  }
-                }}
-                className="w-full min-h-[42px] py-2 px-4 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-800 font-bold text-xs flex items-center justify-center cursor-pointer transition"
-              >
-                {iosSaveSheet.cachedFiles[0]
-                  ? 'Tải về mục Tệp (Files) / Mở ảnh gốc'
-                  : 'Mở ảnh gốc ở tab mới để chạm giữ Lưu'}
-              </button>
-            </div>
-          </div>
-        </div>
+        <IosSaveSheetModal
+          sheet={iosSaveSheet}
+          onClose={closeIosSaveSheet}
+          onShareSuccess={() => {
+            setSelectionMode(false);
+            setSelectedPhotoIds([]);
+          }}
+        />
       )}
     </div>
   );
