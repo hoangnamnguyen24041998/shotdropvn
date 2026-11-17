@@ -1,11 +1,11 @@
 import React from 'react';
-import Image from 'next/image';
 import {
   ChevronLeftIcon,
   ChevronRightIcon,
   CloseIcon,
   DownloadIcon,
 } from './WebIcons';
+import { DecodedPhotoImg } from './DecodedPhotoImg';
 
 interface PhotoLightboxModalProps {
   imageUrl: string;
@@ -75,11 +75,10 @@ export function PhotoLightboxModal({
           </button>
         )}
 
-        <Image
+        <DecodedPhotoImg
           src={imageUrl}
           alt="Ảnh sự kiện kích thước gốc"
-          width={1600}
-          height={1200}
+          filenameHint={`shotdrop_${photoId}.jpg`}
           loading="eager"
           style={{
             WebkitTouchCallout: 'default',
@@ -87,7 +86,6 @@ export function PhotoLightboxModal({
             userSelect: 'auto',
           }}
           className="max-h-[76vh] w-auto max-w-full object-contain rounded-xl shadow-2xl"
-          unoptimized
         />
 
         {totalCount > 1 && (

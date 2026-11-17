@@ -4,14 +4,17 @@ import * as FileSystem from 'expo-file-system/legacy';
 import type { ActiveSession } from '../types';
 import {
   GUEST_WEB_ORIGIN,
-  STORAGE_BUCKET,
   getRuntimeSupabaseAnonKey,
-  getSupabaseClient,
   isSupabaseReady,
   isUsablePublicWebOrigin,
   isValidAnonKey,
   setRuntimeSupabaseAnonKey,
 } from '../lib/supabase';
+import { updateBackendConfig } from '../config/backendConfig';
+import {
+  SupabaseNotConfiguredError,
+  getStorageAdapter,
+} from '../services/storageRepository';
 
 const SUPABASE_KEY_FILE = 'shotdrop_supabase_anon_key.txt';
 const ACTIVE_SESSION_FILE = 'shotdrop_active_session.json';
@@ -20,28 +23,7 @@ function generateQrHash(): string {
   return Math.random().toString(36).substring(2, 8).toLowerCase();
 }
 
-async function fetchWithTimeout(
-  url: string,
-  init: RequestInit,
-  timeoutMs = 5000
-): Promise<Response> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    return await fetch(url, { ...init, signal: controller.signal });
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-export class SupabaseNotConfiguredError extends Error {
-  constructor() {
-    super(
-      'Chưa cấu hình Supabase Anon Key. Chạm vào nút Cài đặt trên thanh tiêu đề → dán Anon Key rồi bấm Lưu.'
-    );
-    this.name = 'SupabaseNotConfiguredError';
-  }
-}
+export { SupabaseNotConfiguredError };
 
 export function useActiveSession(options?: {
   onShowToast?: (type: 'success' | 'error' | 'info', message: string) => void;
@@ -81,6 +63,7 @@ export function useActiveSession(options?: {
 
   useEffect(() => {
     webOriginRef.current = webOrigin;
+    updateBackendConfig({ webOrigin });
   }, [webOrigin]);
 
   const persistActiveSession = useCallback(
@@ -121,10 +104,10 @@ export function useActiveSession(options?: {
         // Ignore read error
       }
 
-      const sessionPath = `${FileSystem.documentDirectory ?? ''}${ACTIVE_SESSION_FILE}`;
+        const sessionPath = `${FileSystem.documentDirectory ?? ''}${ACTIVE_SESSION_FILE}`;
       try {
         const info = await FileSystem.getInfoAsync(sessionPath);
-        if (!info.exists || !isSupabaseReady()) return;
+        if (!info.exists) return;
 
         const raw = await FileSystem.readAsStringAsync(sessionPath);
         const parsed = JSON.parse(raw) as Partial<ActiveSession> | null;
@@ -133,23 +116,12 @@ export function useActiveSession(options?: {
           return;
         }
 
-        const { data, error } = await getSupabaseClient()
-          .from('sessions')
-          .select('*')
-          .eq('id', parsed.id)
-          .maybeSingle();
-
-        if (
-          !error &&
-          data &&
-          data.is_active !== false &&
-          data.ended_at == null
-        ) {
-          const restored = data as ActiveSession;
+        const restored = await getStorageAdapter().getSessionById(parsed.id);
+        if (restored) {
           activeSessionRef.current = restored;
           setActiveSession(restored);
           onSessionRestoredRef.current?.(restored);
-        } else if (!error && !data) {
+        } else {
           await FileSystem.deleteAsync(sessionPath, { idempotent: true });
         }
       } catch {
@@ -246,49 +218,10 @@ export function useActiveSession(options?: {
       const task = (async (): Promise<ActiveSession> => {
         const newQrHash = generateQrHash();
         const eventTitle = `Phiên chụp #${newQrHash}`;
-
-        let createdSession: ActiveSession = {
-          id: `sess-${Date.now()}-${newQrHash}`,
-          event_name: eventTitle,
-          qr_code_hash: newQrHash,
-          created_at: new Date().toISOString(),
-        };
-
-        if (!isSupabaseReady()) {
-          throw new SupabaseNotConfiguredError();
-        }
-
-        const { data, error } = await getSupabaseClient()
-          .from('sessions')
-          .insert({
-            event_name: eventTitle,
-            qr_code_hash: newQrHash,
-          })
-          .select('*')
-          .single();
-
-        if (error) {
-          throw new Error(
-            `Lỗi tạo Session Supabase (${error.code ?? 'unknown'}): ${error.message}`
-          );
-        }
-        if (data) {
-          createdSession = data as ActiveSession;
-        }
-
-        void fetchWithTimeout(
-          `${webOriginRef.current}/api/sync`,
-          {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              action: 'create_session',
-              event_name: createdSession.event_name,
-              qr_code_hash: createdSession.qr_code_hash,
-            }),
-          },
-          4000
-        ).catch(() => undefined);
+        const createdSession = await getStorageAdapter().createSession(
+          eventTitle,
+          newQrHash
+        );
 
         activeSessionRef.current = createdSession;
         setActiveSession(createdSession);
@@ -318,98 +251,12 @@ export function useActiveSession(options?: {
     setEndingSession(true);
 
     try {
-      if (isSupabaseReady()) {
-        const client = getSupabaseClient();
+      await getStorageAdapter().endAllSessions({
+        id: sessionToEnd?.id ?? null,
+        qrCodeHash: sessionToEnd?.qr_code_hash ?? null,
+      });
 
-        // 1. Delete ALL files & session folders from Storage bucket
-        const pathsToRemove = new Set<string>();
-        const { data: rootEntries, error: rootListErr } = await client.storage
-          .from(STORAGE_BUCKET)
-          .list('', { limit: 1000 });
-        if (rootListErr) {
-          throw new Error(
-            `Không đọc được kho ảnh để dọn dẹp: ${rootListErr.message}`
-          );
-        }
-
-        const folderNames = new Set<string>();
-        if (sessionToEnd?.id) {
-          folderNames.add(sessionToEnd.id);
-        }
-
-        for (const entry of rootEntries ?? []) {
-          if (!entry.name) continue;
-          if (!entry.id) {
-            folderNames.add(entry.name);
-          } else {
-            pathsToRemove.add(entry.name);
-          }
-        }
-
-        for (const folder of folderNames) {
-          const { data: childFiles } = await client.storage
-            .from(STORAGE_BUCKET)
-            .list(folder, { limit: 1000 });
-          for (const child of childFiles ?? []) {
-            if (child.name) {
-              pathsToRemove.add(`${folder}/${child.name}`);
-            }
-          }
-        }
-
-        const allPaths = Array.from(pathsToRemove);
-        for (let i = 0; i < allPaths.length; i += 100) {
-          const chunk = allPaths.slice(i, i + 100);
-          const { error: rmErr } = await client.storage
-            .from(STORAGE_BUCKET)
-            .remove(chunk);
-          if (rmErr) {
-            throw new Error(`Lỗi xoá file ảnh trên Storage: ${rmErr.message}`);
-          }
-        }
-
-        // 2. Delete ALL rows in photos and sessions tables
-        const { error: photosDelErr } = await client
-          .from('photos')
-          .delete()
-          .not('id', 'is', null);
-        if (photosDelErr) {
-          throw new Error(`Lỗi xoá danh sách ảnh: ${photosDelErr.message}`);
-        }
-
-        const { error: sessionsDelErr } = await client
-          .from('sessions')
-          .delete()
-          .not('id', 'is', null);
-        if (sessionsDelErr) {
-          throw new Error(`Lỗi xoá phiên chụp: ${sessionsDelErr.message}`);
-        }
-
-        // 3. Verify server has zero remaining sessions
-        const { data: remainingSessions, error: verifyErr } = await client
-          .from('sessions')
-          .select('id')
-          .limit(1);
-        if (verifyErr) {
-          throw new Error(`Lỗi xác minh xoá phiên: ${verifyErr.message}`);
-        }
-        if (remainingSessions && remainingSessions.length > 0) {
-          throw new Error('Vẫn còn phiên trên máy chủ chưa xoá được.');
-        }
-      }
-
-      // 4. Notify /api/sync fallback store to wipe all sessions too
-      await fetchWithTimeout(`${webOriginRef.current}/api/sync`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'end_all_sessions',
-          session_id: sessionToEnd?.id ?? null,
-          qr_code_hash: sessionToEnd?.qr_code_hash ?? null,
-        }),
-      }).catch(() => undefined);
-
-      // 5. Clear local state and persisted session only after server wipe succeeded
+      // Clear local state and persisted session only after server wipe succeeded
       setActiveSession(null);
       activeSessionRef.current = null;
       await persistActiveSession(null);

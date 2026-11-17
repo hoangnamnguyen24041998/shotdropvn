@@ -1,38 +1,33 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import {
+  DEFAULT_MEDIA_CODEC_SECRET,
+  DEFAULT_SUPABASE_PROJECT_URL,
+  DEFAULT_SUPABASE_PUBLISHABLE_KEY,
+  PRODUCTION_WEB_URL,
+  getBackendConfig,
+  isUsablePublicWebOrigin,
+  isValidAnonKey,
+  updateBackendConfig,
+} from '../config/backendConfig';
 
-export const DEFAULT_SUPABASE_PROJECT_URL =
-  'https://larjhgvrctokpwfhrlpc.supabase.co';
+export {
+  DEFAULT_MEDIA_CODEC_SECRET,
+  DEFAULT_SUPABASE_PROJECT_URL,
+  DEFAULT_SUPABASE_PUBLISHABLE_KEY,
+  PRODUCTION_WEB_URL,
+  isUsablePublicWebOrigin,
+  isValidAnonKey,
+};
 
-export const DEFAULT_SUPABASE_PUBLISHABLE_KEY =
-  'sb_publishable_Xdor_OSHSSVTzoauwrzdyg_eEMr4QeN';
+const initialConfig = getBackendConfig();
 
-export const SUPABASE_PROJECT_URL =
-  process.env.EXPO_PUBLIC_SUPABASE_URL?.trim() || DEFAULT_SUPABASE_PROJECT_URL;
-
-const envAnonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY?.trim() ?? '';
-
-export function isValidAnonKey(key?: string): boolean {
-  const k = (key ?? '').trim();
-  return (
-    Boolean(k) &&
-    k.length > 20 &&
-    !k.includes('PASTE_YOUR_ANON_KEY') &&
-    !k.includes('placeholder')
-  );
-}
-
-let runtimeAnonKey = isValidAnonKey(envAnonKey)
-  ? envAnonKey
-  : DEFAULT_SUPABASE_PUBLISHABLE_KEY;
-
-export const isSupabaseConfigured =
-  Boolean(SUPABASE_PROJECT_URL) &&
-  !SUPABASE_PROJECT_URL.includes('your-project-id') &&
-  isValidAnonKey(runtimeAnonKey);
+export const SUPABASE_PROJECT_URL = initialConfig.supabase.url;
+export const STORAGE_BUCKET = initialConfig.supabase.storageBucket;
+export const GUEST_WEB_ORIGIN = initialConfig.webOrigin;
 
 let activeClient: SupabaseClient = createClient(
-  SUPABASE_PROJECT_URL,
-  runtimeAnonKey,
+  initialConfig.supabase.url,
+  initialConfig.supabase.anonKey,
   {
     auth: {
       persistSession: false,
@@ -44,8 +39,9 @@ let activeClient: SupabaseClient = createClient(
 export function setRuntimeSupabaseAnonKey(newKey: string): void {
   const cleaned = newKey.trim();
   if (isValidAnonKey(cleaned)) {
-    runtimeAnonKey = cleaned;
-    activeClient = createClient(SUPABASE_PROJECT_URL, cleaned, {
+    updateBackendConfig({ supabaseAnonKey: cleaned });
+    const cfg = getBackendConfig();
+    activeClient = createClient(cfg.supabase.url, cfg.supabase.anonKey, {
       auth: {
         persistSession: false,
         autoRefreshToken: false,
@@ -55,16 +51,19 @@ export function setRuntimeSupabaseAnonKey(newKey: string): void {
 }
 
 export function getRuntimeSupabaseAnonKey(): string {
-  return runtimeAnonKey;
+  return getBackendConfig().supabase.anonKey;
 }
 
 export function isSupabaseReady(): boolean {
+  const cfg = getBackendConfig();
   return (
-    Boolean(SUPABASE_PROJECT_URL) &&
-    !SUPABASE_PROJECT_URL.includes('your-project-id') &&
-    isValidAnonKey(runtimeAnonKey)
+    Boolean(cfg.supabase.url) &&
+    !cfg.supabase.url.includes('your-project-id') &&
+    isValidAnonKey(cfg.supabase.anonKey)
   );
 }
+
+export const isSupabaseConfigured = isSupabaseReady();
 
 export function getSupabaseClient(): SupabaseClient {
   return activeClient;
@@ -72,48 +71,14 @@ export function getSupabaseClient(): SupabaseClient {
 
 export const supabase = activeClient;
 
-export const STORAGE_BUCKET = 'shotdrop_photos';
-
-export const PRODUCTION_WEB_URL = 'https://web-six-alpha-35.vercel.app';
-
-export function isUsablePublicWebOrigin(url?: string | null): boolean {
-  const normalized = (url ?? '').trim().replace(/\/$/, '');
-  if (
-    !normalized.startsWith('http://') &&
-    !normalized.startsWith('https://')
-  ) {
-    return false;
-  }
-
-  return (
-    !normalized.includes('localhost') &&
-    !normalized.includes('192.168.') &&
-    !normalized.includes('127.0.0.1') &&
-    !normalized.includes('.trycloudflare.com') &&
-    !normalized.includes('shotdropvn-web.onrender.com') &&
-    !normalized.includes('shotdropvn.onrender.com')
-  );
-}
-
-function resolveDefaultWebOrigin(): string {
-  const envUrl = process.env.EXPO_PUBLIC_WEB_URL?.trim();
-  if (envUrl && isUsablePublicWebOrigin(envUrl)) {
-    return envUrl.replace(/\/$/, '');
-  }
-  return PRODUCTION_WEB_URL;
-}
-
-export const GUEST_WEB_ORIGIN = resolveDefaultWebOrigin();
-
 export function buildGuestUrl(
   qrCodeHash: string,
   customOrigin?: string
 ): string {
   const candidate = customOrigin?.trim();
+  const fallbackOrigin = getBackendConfig().webOrigin;
   const origin = (
-    candidate && isUsablePublicWebOrigin(candidate)
-      ? candidate
-      : GUEST_WEB_ORIGIN
+    candidate && isUsablePublicWebOrigin(candidate) ? candidate : fallbackOrigin
   ).replace(/\/$/, '');
   return `${origin}/s/${qrCodeHash}`;
 }

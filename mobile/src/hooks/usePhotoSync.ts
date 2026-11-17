@@ -2,12 +2,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import * as FileSystem from 'expo-file-system/legacy';
-import { decode } from 'base64-arraybuffer';
 import type { ActiveSession, LocalPhotoItem } from '../types';
 import {
-  STORAGE_BUCKET,
-  getSupabaseClient,
-} from '../lib/supabase';
+  encodeBase64ForUpload,
+  resolveRemotePhotoUriForDisplay,
+} from '../lib/mediaCodec';
+import { updateBackendConfig } from '../config/backendConfig';
+import { getStorageAdapter } from '../services/storageRepository';
 import {
   getCameraPhotosSummary,
   importCameraHandles,
@@ -21,29 +22,6 @@ import type { ReceivedWifiFtpPhoto } from '../lib/wifiFtp';
 import { SupabaseNotConfiguredError } from './useActiveSession';
 
 const ACTIVE_PHOTOS_FILE = 'shotdrop_active_photos.json';
-
-function guessImageContentType(filename: string): string {
-  const lower = filename.toLowerCase();
-  if (lower.endsWith('.png')) return 'image/png';
-  if (lower.endsWith('.webp')) return 'image/webp';
-  if (lower.endsWith('.heic')) return 'image/heic';
-  if (lower.endsWith('.heif')) return 'image/heif';
-  return 'image/jpeg';
-}
-
-async function fetchWithTimeout(
-  url: string,
-  init: RequestInit,
-  timeoutMs = 5000
-): Promise<Response> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    return await fetch(url, { ...init, signal: controller.signal });
-  } finally {
-    clearTimeout(timer);
-  }
-}
 
 function mapImportedOtgPhoto(p: ImportedOtgPhoto): LocalPhotoItem {
   return {
@@ -336,20 +314,7 @@ export function usePhotoSync({
       }
 
       try {
-        const client = getSupabaseClient();
-        const { data: rows, error } = await client
-          .from('photos')
-          .select('id, client_photo_id, image_url, storage_path, created_at')
-          .eq('session_id', session.id)
-          .order('created_at', { ascending: false });
-
-        if (error) {
-          const fallbackList = Array.from(localById.values());
-          if (fallbackList.length > 0) {
-            setRecentPhotos(fallbackList);
-          }
-          return;
-        }
+        const rows = await getStorageAdapter().listSessionPhotos(session.id);
 
         const restored: LocalPhotoItem[] = [];
         uploadedIdsSetRef.current.clear();
@@ -357,22 +322,25 @@ export function usePhotoSync({
         uploadedCameraKeysSetRef.current.clear();
         uploadedMetaMapRef.current.clear();
 
-        for (const row of rows ?? []) {
-          const id = (row.client_photo_id as string | null) || (row.id as string);
+        for (const row of rows) {
+          const id = row.clientPhotoId || row.id;
           const localMatch = localById.get(id);
+          const displayUri =
+            localMatch?.uri ||
+            (await resolveRemotePhotoUriForDisplay(row.imageUrl, id));
           const item: LocalPhotoItem = localMatch
             ? {
                 ...localMatch,
-                uri: localMatch.uri || (row.image_url as string),
+                uri: displayUri,
               }
             : {
                 id,
-                uri: row.image_url as string,
+                uri: displayUri,
                 filename:
-                  (row.storage_path as string | null)?.split('/').pop() ||
+                  row.storagePath?.split('/').pop() ||
                   `PHOTO_${restored.length + 1}.JPG`,
-                creationTime: row.created_at
-                  ? Date.parse(row.created_at as string) || Date.now()
+                creationTime: row.createdAt
+                  ? Date.parse(row.createdAt) || Date.now()
                   : Date.now(),
               };
 
@@ -381,7 +349,7 @@ export function usePhotoSync({
           if (item.uri) uploadedUrisSetRef.current.add(item.uri);
           if (item.cameraKey) uploadedCameraKeysSetRef.current.add(item.cameraKey);
           uploadedMetaMapRef.current.set(item.id, {
-            storagePath: (row.storage_path as string | null) ?? undefined,
+            storagePath: row.storagePath ?? undefined,
           });
         }
 
@@ -392,7 +360,10 @@ export function usePhotoSync({
           );
         }
       } catch {
-        // Ignore restore failure
+        const fallbackList = Array.from(localById.values());
+        if (fallbackList.length > 0) {
+          setRecentPhotos(fallbackList);
+        }
       }
     },
     []
@@ -449,6 +420,7 @@ export function usePhotoSync({
       setLongPressedPhotoId(null);
 
       try {
+        updateBackendConfig({ webOrigin: webOriginRef.current });
         setStatusMessage('Đang chuẩn bị mã QR phiên chụp...');
         const currentSession = await ensureActiveSession(forceNew);
 
@@ -492,59 +464,17 @@ export function usePhotoSync({
               item.filename || `PHOTO_${Date.now()}.JPG`
             ).replace(/[^a-zA-Z0-9._-]/g, '_');
 
-            const client = getSupabaseClient();
-            const arrayBuffer = decode(base64Data);
-            const storagePath = `${currentSession.id}/${Date.now()}_${cleanFilename}`;
+            const encodedPayload = encodeBase64ForUpload(
+              base64Data,
+              cleanFilename
+            );
 
-            const { error: storageErr } = await client.storage
-              .from(STORAGE_BUCKET)
-              .upload(storagePath, arrayBuffer, {
-                contentType: guessImageContentType(cleanFilename),
-                upsert: false,
-              });
-
-            if (storageErr) {
-              const statusCode =
-                (storageErr as { statusCode?: string | number }).statusCode ??
-                '';
-              throw new Error(
-                `Lỗi Supabase Storage${statusCode ? ` (${statusCode})` : ''}: ${storageErr.message}`
-              );
-            }
-
-            const { data: urlData } = client.storage
-              .from(STORAGE_BUCKET)
-              .getPublicUrl(storagePath);
-
-            const { error: dbErr } = await client.from('photos').insert({
-              session_id: currentSession.id,
-              image_url: urlData.publicUrl,
-              client_photo_id: item.id,
-              storage_path: storagePath,
+            const { storagePath } = await getStorageAdapter().uploadPhoto({
+              session: currentSession,
+              clientPhotoId: item.id,
+              cleanFilename,
+              payload: encodedPayload,
             });
-
-            if (dbErr) {
-              throw new Error(
-                `Lỗi lưu bảng photos (${dbErr.code ?? 'unknown'}): ${dbErr.message}`
-              );
-            }
-
-            void fetchWithTimeout(
-              `${webOriginRef.current}/api/sync`,
-              {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                  action: 'upload_photo',
-                  session_id: currentSession.id,
-                  qr_code_hash: currentSession.qr_code_hash,
-                  client_photo_id: item.id,
-                  filename: cleanFilename,
-                  image_url: urlData.publicUrl,
-                }),
-              },
-              4000
-            ).catch(() => undefined);
 
             // Clear previous session photo tracking once on the first succeeded upload when detaching into a new QR
             const resetForNewSession = forceNew && !hasResetForNewSession;
@@ -703,57 +633,17 @@ export function usePhotoSync({
           uploadedCameraKeysSetRef.current.delete(key);
         }
 
-        // 1. Delete from Supabase Database and Storage
-        const client = getSupabaseClient();
-        if (client) {
-          try {
-            const { data: dbRows } = await client
-              .from('photos')
-              .select('id, storage_path, client_photo_id')
-              .in('client_photo_id', idsToRemove);
-
-            const storagePaths: string[] = [];
-            if (dbRows && dbRows.length > 0) {
-              for (const row of dbRows) {
-                if (row.storage_path) {
-                  storagePaths.push(row.storage_path);
-                }
-              }
-            }
-            for (const id of idsToRemove) {
-              const meta = uploadedMetaMapRef.current.get(id);
-              if (meta?.storagePath && !storagePaths.includes(meta.storagePath)) {
-                storagePaths.push(meta.storagePath);
-              }
-              uploadedMetaMapRef.current.delete(id);
-            }
-
-            if (storagePaths.length > 0) {
-              await client.storage.from(STORAGE_BUCKET).remove(storagePaths);
-            }
-
-            await client
-              .from('photos')
-              .delete()
-              .in('client_photo_id', idsToRemove);
-          } catch (sbErr) {
-            console.warn('[Supabase] Lỗi xoá remote photo:', sbErr);
+        // Delete from active Storage & DB adapter (Supabase or Custom REST)
+        updateBackendConfig({ webOrigin: webOriginRef.current });
+        const knownPaths: string[] = [];
+        for (const id of idsToRemove) {
+          const meta = uploadedMetaMapRef.current.get(id);
+          if (meta?.storagePath && !knownPaths.includes(meta.storagePath)) {
+            knownPaths.push(meta.storagePath);
           }
+          uploadedMetaMapRef.current.delete(id);
         }
-
-        // 2. Sync removal to Web server
-        try {
-          await fetchWithTimeout(`${webOriginRef.current}/api/sync`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              action: 'delete_photos',
-              client_photo_ids: idsToRemove,
-            }),
-          });
-        } catch {
-          // Ignore offline
-        }
+        await getStorageAdapter().deletePhotos(idsToRemove, knownPaths);
 
         // 3. Update local uploaded photos list cleanly
         setRecentPhotos((prev) => {

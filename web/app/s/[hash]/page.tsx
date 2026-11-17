@@ -12,13 +12,22 @@ import {
 import Image from 'next/image';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import { webBackendConfig } from '@/config/backendConfig';
+import { resolveDecodedMedia } from '@/lib/mediaCodec';
+import {
+  loadInitialSessionSnapshot,
+  pollActiveSessionState,
+  subscribeToSessionRealtime,
+  type PhotoRecord,
+  type SessionRecord,
+} from '@/services/sessionRepository';
 import {
   canShareImageFiles,
   detectAppleTouchDevice,
   prepareShareableImageFile,
   triggerBlobDownload,
 } from '@/lib/iosSaveToAlbum';
+import { DecodedPhotoImg } from '@/components/DecodedPhotoImg';
 import {
   CheckIcon,
   CloseIcon,
@@ -34,21 +43,8 @@ import {
   IosSaveSheetState,
 } from '@/components/IosSaveSheetModal';
 
-export interface Session {
-  id: string;
-  event_name: string;
-  qr_code_hash: string;
-  created_at: string;
-  is_active?: boolean;
-  ended_at?: string;
-}
-
-export interface Photo {
-  id: string;
-  session_id: string;
-  image_url: string;
-  created_at: string;
-}
+export type Session = SessionRecord;
+export type Photo = PhotoRecord;
 
 /**
  * Branded ShotDropVN Logo Spinner ("Loading...")
@@ -351,90 +347,18 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [activePhotoId, handleNextPhoto, handlePrevPhoto]);
 
-  const fetchLocalRelay = useCallback(async (targetHash?: string) => {
-    try {
-      const query = targetHash
-        ? `?hash=${encodeURIComponent(targetHash)}`
-        : '';
-      const res = await fetch(`/api/sync${query}`, { cache: 'no-store' });
-      if (!res.ok) return null;
-      const data = (await res.json()) as {
-        session: Session | null;
-        photos: Photo[];
-      };
-      return data;
-    } catch {
-      return null;
-    }
-  }, []);
-
-  // 1. Initial Fetch (Supabase authoritative; Local Relay only when Supabase is unconfigured)
+  // 1. Initial Fetch through configured Storage/DB Repository
   useEffect(() => {
     let isMounted = true;
 
     async function loadInitial() {
       try {
         setLoading(true);
-
-        if (isSupabaseConfigured) {
-          const sessionQuery = supabase
-            .from('sessions')
-            .select('id, event_name, qr_code_hash, created_at, is_active, ended_at');
-
-          let sessionData: Session | null = null;
-          if (hash) {
-            const { data } = await sessionQuery.eq('qr_code_hash', hash).maybeSingle();
-            sessionData = data;
-          } else {
-            const { data: activeData } = await sessionQuery
-              .eq('is_active', true)
-              .is('ended_at', null)
-              .order('created_at', { ascending: false })
-              .limit(1)
-              .maybeSingle();
-            sessionData = activeData;
-          }
-
-          const isActiveSession =
-            Boolean(sessionData) &&
-            sessionData?.is_active !== false &&
-            !sessionData?.ended_at;
-
-          if (sessionData && isActiveSession && isMounted) {
-            setSession(sessionData);
-            setIsLive(true);
-
-            const { data: photosData } = await supabase
-              .from('photos')
-              .select('id, session_id, image_url, created_at')
-              .eq('session_id', sessionData.id)
-              .order('created_at', { ascending: false });
-
-            if (isMounted) {
-              setPhotos(photosData ?? []);
-            }
-          } else if (isMounted) {
-            // Session was cleared/ended or does not exist: show empty state (0 photos)
-            setSession(null);
-            setPhotos([]);
-            setIsLive(false);
-          }
-          return;
-        }
-
-        // Local Live Relay (/api/sync) fallback strictly for offline LAN development without Supabase
-        const localData = await fetchLocalRelay(hash);
-        if (isMounted && localData?.session) {
-          setSession(localData.session);
-          setPhotos(localData.photos);
-          const isSessionActive =
-            localData.session.is_active !== false && !localData.session.ended_at;
-          setIsLive(isSessionActive);
-        } else if (isMounted) {
-          setSession(null);
-          setPhotos([]);
-          setIsLive(false);
-        }
+        const snapshot = await loadInitialSessionSnapshot(hash);
+        if (!isMounted) return;
+        setSession(snapshot.session);
+        setPhotos(snapshot.photos);
+        setIsLive(snapshot.isLive);
       } finally {
         if (isMounted) {
           setLoading(false);
@@ -447,224 +371,95 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
     return () => {
       isMounted = false;
     };
-  }, [fetchLocalRelay, hash]);
+  }, [hash]);
 
-  // 2. Supabase Realtime Subscription + Polling Fallback (every 2s)
+  // 2. Realtime Subscription + Polling Fallback (configurable via webBackendConfig)
   useEffect(() => {
     let isMounted = true;
 
-    const pollInterval = setInterval(async () => {
-      if (!isSupabaseConfigured) {
-        const localData = await fetchLocalRelay(hash);
-        if (!isMounted) return;
-        if (localData?.session) {
-          setSession((prev) => (prev ? { ...prev, ...localData.session } : localData.session));
-          const isSessionActive =
-            localData.session.is_active !== false && !localData.session.ended_at;
-          setIsLive(isSessionActive);
+    const applyFreshPhotos = (freshPhotos: Photo[]) => {
+      setPhotos((prev) => {
+        const remoteIds = new Set(freshPhotos.map((p) => p.id));
+        const existingIds = new Set(prev.map((p) => p.id));
+        const incoming = freshPhotos.filter((p) => !existingIds.has(p.id));
+        const wasRemoved = prev.some((p) => !remoteIds.has(p.id));
+        if (incoming.length === 0 && !wasRemoved) return prev;
 
-          setPhotos((prev) => {
-            const remoteIds = new Set(localData.photos.map((p) => p.id));
-            const existingIds = new Set(prev.map((p) => p.id));
-            const incoming = localData.photos.filter((p) => !existingIds.has(p.id));
-            const wasRemoved = prev.some((p) => !remoteIds.has(p.id));
-            if (incoming.length === 0 && !wasRemoved) return prev;
-            if (incoming.length > 0) {
-              const newestId = incoming[0].id;
-              setNewlyAddedId(newestId);
-              setTimeout(() => {
-                setNewlyAddedId((curr) => (curr === newestId ? null : curr));
-              }, 3500);
-            }
-            return localData.photos;
-          });
-        } else {
-          setSession(null);
-          setPhotos([]);
-          setIsLive(false);
-          setActivePhotoId(null);
+        if (incoming.length > 0) {
+          const newestId = incoming[0].id;
+          setNewlyAddedId(newestId);
+          setTimeout(() => {
+            setNewlyAddedId((curr) => (curr === newestId ? null : curr));
+          }, 3500);
         }
-        return;
-      }
+        return freshPhotos;
+      });
+    };
 
+    const resetSessionView = () => {
+      setSession(null);
+      setPhotos([]);
+      setIsLive(false);
+      setActivePhotoId(null);
+      setSessionJustEndedNotice(false);
+    };
+
+    const pollInterval = setInterval(async () => {
       try {
-        if (session?.id) {
-          const { data: remoteSession, error: sessErr } = await supabase
-            .from('sessions')
-            .select('id, event_name, qr_code_hash, created_at, is_active, ended_at')
-            .eq('id', session.id)
-            .maybeSingle();
+        const update = await pollActiveSessionState(session?.id, hash);
+        if (!isMounted || !update) return;
 
-          if (!isMounted || sessErr) return;
+        if (update.sessionEnded) {
+          resetSessionView();
+          return;
+        }
 
-          if (!remoteSession || remoteSession.is_active === false || remoteSession.ended_at) {
-            // Session was DELETED or ENDED from Mobile -> wipe web view completely
-            setSession(null);
-            setPhotos([]);
-            setIsLive(false);
-            setActivePhotoId(null);
-            setSessionJustEndedNotice(false);
-            return;
-          }
-
-          const { data: freshPhotos, error: photoErr } = await supabase
-            .from('photos')
-            .select('id, session_id, image_url, created_at')
-            .eq('session_id', session.id)
-            .order('created_at', { ascending: false });
-
-          if (!isMounted || photoErr || !freshPhotos) return;
-
-          setPhotos((prev) => {
-            const remoteIds = new Set(freshPhotos.map((p) => p.id));
-            const existingIds = new Set(prev.map((p) => p.id));
-            const incoming = freshPhotos.filter((p) => !existingIds.has(p.id));
-            const wasRemoved = prev.some((p) => !remoteIds.has(p.id));
-            if (incoming.length === 0 && !wasRemoved) return prev;
-
-            if (incoming.length > 0) {
-              const newestId = incoming[0].id;
-              setNewlyAddedId(newestId);
-              setTimeout(() => {
-                setNewlyAddedId((curr) => (curr === newestId ? null : curr));
-              }, 3500);
-            }
-            return freshPhotos;
-          });
-        } else if (!hash) {
-          // On home page (/) in Standby, watch for a newly started active session
-          const { data: activeData } = await supabase
-            .from('sessions')
-            .select('id, event_name, qr_code_hash, created_at, is_active, ended_at')
-            .eq('is_active', true)
-            .is('ended_at', null)
-            .order('created_at', { ascending: false })
-            .limit(1)
-            .maybeSingle();
-
-          if (!isMounted || !activeData) return;
-
-          setSession(activeData);
-          setIsLive(true);
-          setSessionJustEndedNotice(false);
-
-          const { data: freshPhotos } = await supabase
-            .from('photos')
-            .select('id, session_id, image_url, created_at')
-            .eq('session_id', activeData.id)
-            .order('created_at', { ascending: false });
-
-          if (isMounted && freshPhotos) {
-            setPhotos(freshPhotos);
-          }
+        if (update.session) {
+          setSession((prev) =>
+            prev ? { ...prev, ...update.session } : update.session!
+          );
+          const isActive =
+            update.session.is_active !== false && !update.session.ended_at;
+          setIsLive(isActive);
+        }
+        if (update.photos) {
+          applyFreshPhotos(update.photos);
         }
       } catch {
         // Ignore transient network glitch
       }
-    }, 2000);
+    }, webBackendConfig.customRest.pollIntervalMs);
 
-    if (!session?.id || !isSupabaseConfigured) {
-      return () => {
-        isMounted = false;
-        clearInterval(pollInterval);
-      };
-    }
-
-    const channel = supabase
-      .channel(`realtime:session-channel:${session.id}`)
-      .on(
-        'postgres_changes',
-        {
-          event: 'INSERT',
-          schema: 'public',
-          table: 'photos',
-          filter: `session_id=eq.${session.id}`,
-        },
-        (payload) => {
-          const newPhoto = payload.new as Photo;
-          if (!newPhoto?.id) return;
-
-          setPhotos((prev) => {
-            if (prev.some((p) => p.id === newPhoto.id)) return prev;
-            return [newPhoto, ...prev];
-          });
-
-          setNewlyAddedId(newPhoto.id);
-          setTimeout(() => {
-            setNewlyAddedId((curr) => (curr === newPhoto.id ? null : curr));
-          }, 3500);
-        }
-      )
-      .on(
-        'postgres_changes',
-        {
-          event: 'DELETE',
-          schema: 'public',
-          table: 'photos',
-          filter: `session_id=eq.${session.id}`,
-        },
-        (payload) => {
-          const deleted = payload.old as { id?: string };
-          if (!deleted?.id) return;
-          setPhotos((prev) => prev.filter((p) => p.id !== deleted.id));
-        }
-      )
-      .on(
-        'postgres_changes',
-        {
-          event: 'DELETE',
-          schema: 'public',
-          table: 'sessions',
-        },
-        (payload) => {
-          const deleted = payload.old as { id?: string };
-          if (!deleted?.id || deleted.id === session?.id) {
-            setSession(null);
-            setPhotos([]);
-            setIsLive(false);
-            setActivePhotoId(null);
-            setSessionJustEndedNotice(false);
-          }
-        }
-      )
-      .on(
-        'postgres_changes',
-        {
-          event: 'UPDATE',
-          schema: 'public',
-          table: 'sessions',
-          filter: `id=eq.${session.id}`,
-        },
-        (payload) => {
-          const updated = payload.new as Session;
-          if (!updated?.id) return;
-          const stillActive = updated.is_active !== false && !updated.ended_at;
-          if (!stillActive) {
-            setSession(null);
-            setPhotos([]);
-            setIsLive(false);
-            setActivePhotoId(null);
-            setSessionJustEndedNotice(false);
-            return;
-          }
-          setSession((prev) => (prev ? { ...prev, ...updated } : updated));
-          setIsLive(true);
-        }
-      )
-      .subscribe((status) => {
-        if (session.is_active === false || session.ended_at) {
-          setIsLive(false);
-        } else {
-          setIsLive(status === 'SUBSCRIBED');
-        }
-      });
+    const unsubscribeRealtime = session?.id
+      ? subscribeToSessionRealtime(session, {
+          onPhotoInsert: (newPhoto) => {
+            setPhotos((prev) => {
+              if (prev.some((p) => p.id === newPhoto.id)) return prev;
+              return [newPhoto, ...prev];
+            });
+            setNewlyAddedId(newPhoto.id);
+            setTimeout(() => {
+              setNewlyAddedId((curr) => (curr === newPhoto.id ? null : curr));
+            }, 3500);
+          },
+          onPhotoDelete: (photoId) => {
+            setPhotos((prev) => prev.filter((p) => p.id !== photoId));
+          },
+          onSessionEnded: resetSessionView,
+          onSessionUpdated: (updated) => {
+            setSession((prev) => (prev ? { ...prev, ...updated } : updated));
+            setIsLive(true);
+          },
+          onLiveStateChange: setIsLive,
+        })
+      : () => {};
 
     return () => {
       isMounted = false;
       clearInterval(pollInterval);
-      void supabase.removeChannel(channel);
+      unsubscribeRealtime();
     };
-  }, [fetchLocalRelay, hash, session?.ended_at, session?.id, session?.is_active]);
+  }, [hash, session]);
 
   // 3. Smart Download:
   //    - iPhone / iPad: opens native Share Sheet ("Lưu ảnh / Save Image" directly into Photos Album)
@@ -737,10 +532,8 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
           }
         }
 
-        const res = await fetch(imageUrl);
-        if (!res.ok) throw new Error('Download failed');
-        const blob = await res.blob();
-        triggerBlobDownload(blob, fallbackName);
+        const decodedAsset = await resolveDecodedMedia(imageUrl, fallbackName);
+        triggerBlobDownload(decodedAsset.blob, decodedAsset.file.name);
       } catch {
         window.open(imageUrl, '_blank');
       } finally {
@@ -835,10 +628,15 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
       }
 
       for (const p of selected) {
-        const res = await fetch(p.image_url);
-        if (!res.ok) continue;
-        const blob = await res.blob();
-        triggerBlobDownload(blob, `shotdrop_${p.id}.jpg`);
+        try {
+          const decodedAsset = await resolveDecodedMedia(
+            p.image_url,
+            `shotdrop_${p.id}.jpg`
+          );
+          triggerBlobDownload(decodedAsset.blob, decodedAsset.file.name);
+        } catch {
+          // Skip unavailable photo in batch
+        }
       }
       setSelectionMode(false);
       setSelectedPhotoIds([]);
@@ -1199,18 +997,15 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
                       </span>
                     )}
 
-                    <Image
+                    <DecodedPhotoImg
                       src={photo.image_url}
                       alt={`Ảnh sự kiện ${photos.length - index}`}
-                      width={800}
-                      height={1000}
+                      filenameHint={`shotdrop_${photo.id}.jpg`}
                       loading={isAboveFold ? 'eager' : 'lazy'}
-                      priority={index < 2}
-                      onLoad={() => markImageLoaded(photo.id)}
+                      onDecoded={() => markImageLoaded(photo.id)}
                       className={`w-full h-auto object-cover block transition-all duration-300 group-hover:scale-[1.015] ${
                         isImageLoaded ? 'opacity-100' : 'opacity-0'
                       }`}
-                      unoptimized
                     />
 
                     {/* Subtle bottom gradient scrim to guarantee >4.5:1 contrast for overlaid controls */}

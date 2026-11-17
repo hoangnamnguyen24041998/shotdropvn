@@ -1,3 +1,5 @@
+import { resolveDecodedMedia } from '@/lib/mediaCodec';
+
 export interface PreparedImageFile {
   file: File;
   filename: string;
@@ -60,22 +62,12 @@ export async function prepareShareableImageFile(
   imageUrl: string,
   preferredFilename?: string
 ): Promise<PreparedImageFile> {
-  const res = await fetch(imageUrl, { mode: 'cors' });
-  if (!res.ok) {
-    throw new Error(`HTTP ${res.status}`);
-  }
-  const rawBlob = await res.blob();
-  const { mimeType, ext } = inferImageMimeAndExt(imageUrl, rawBlob.type);
-  const filename = normalizeDownloadFilename(preferredFilename, ext);
-  const typedBlob =
-    rawBlob.type === mimeType
-      ? rawBlob
-      : new Blob([rawBlob], { type: mimeType });
-  const file = new File([typedBlob], filename, {
-    type: mimeType,
-    lastModified: Date.now(),
-  });
-  return { file, filename, mimeType };
+  const asset = await resolveDecodedMedia(imageUrl, preferredFilename);
+  return {
+    file: asset.file,
+    filename: asset.file.name,
+    mimeType: asset.mimeType,
+  };
 }
 
 export function canShareImageFiles(files: File[]): boolean {

@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { promises as fs } from 'fs';
 import os from 'os';
 import path from 'path';
+import { webBackendConfig } from '@/config/backendConfig';
+import { decodeMediaBytes, isSdxEncodedBytes } from '@/lib/mediaCodec';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 
 export interface StoredSession {
@@ -95,23 +97,26 @@ export async function OPTIONS() {
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const hash = searchParams.get('hash')?.trim().toLowerCase();
+  const sessionId = searchParams.get('session_id')?.trim();
 
-  // Supabase is the authoritative source of truth in production.
-  // Never resurrect stale /tmp store ghosts when Supabase has cleared/ended sessions.
-  if (isSupabaseConfigured) {
+  // Supabase is authoritative when configured & active provider is 'supabase'.
+  if (webBackendConfig.provider === 'supabase' && isSupabaseConfigured) {
     try {
+      const { sessionsTable, photosTable } = webBackendConfig.supabase;
       const sessionQuery = supabase
-        .from('sessions')
+        .from(sessionsTable)
         .select('id, event_name, qr_code_hash, created_at, is_active, ended_at');
 
-      const { data: sessionData } = hash
-        ? await sessionQuery.eq('qr_code_hash', hash).maybeSingle()
-        : await sessionQuery
-            .eq('is_active', true)
-            .is('ended_at', null)
-            .order('created_at', { ascending: false })
-            .limit(1)
-            .maybeSingle();
+      const { data: sessionData } = sessionId
+        ? await sessionQuery.eq('id', sessionId).maybeSingle()
+        : hash
+          ? await sessionQuery.eq('qr_code_hash', hash).maybeSingle()
+          : await sessionQuery
+              .eq('is_active', true)
+              .is('ended_at', null)
+              .order('created_at', { ascending: false })
+              .limit(1)
+              .maybeSingle();
 
       if (
         !sessionData ||
@@ -125,7 +130,7 @@ export async function GET(request: NextRequest) {
       }
 
       const { data: photosData } = await supabase
-        .from('photos')
+        .from(photosTable)
         .select('id, client_photo_id, session_id, image_url, created_at')
         .eq('session_id', sessionData.id)
         .order('created_at', { ascending: false });
@@ -148,9 +153,11 @@ export async function GET(request: NextRequest) {
 
   const store = await readStore();
 
-  const session = hash
-    ? store.sessions.find((s) => s.qr_code_hash.toLowerCase() === hash) ?? null
-    : store.sessions.find((s) => s.is_active !== false && !s.ended_at) ?? null;
+  const session = sessionId
+    ? store.sessions.find((s) => s.id === sessionId) ?? null
+    : hash
+      ? store.sessions.find((s) => s.qr_code_hash.toLowerCase() === hash) ?? null
+      : store.sessions.find((s) => s.is_active !== false && !s.ended_at) ?? null;
 
   if (!session) {
     return NextResponse.json(
@@ -312,27 +319,40 @@ export async function POST(request: NextRequest) {
         // Photo already lives in Supabase Storage: just register its public URL
         imageUrl = remoteImageUrl;
       } else {
-        const savedFilename = `${sanitizeQrHash(targetSession.qr_code_hash)}_${Date.now()}_${cleanFilename}`;
-        const filePath = path.join(UPLOADS_DIR, savedFilename);
-
         const cleanBase64 = (body.base64 ?? '').replace(
           /^data:image\/(jpeg|jpg|png|webp|heic|heif);base64,/i,
           ''
         );
-        const buffer = Buffer.from(cleanBase64, 'base64');
-        if (buffer.length === 0 || buffer.length > MAX_UPLOAD_BYTES) {
+        const rawBytes = new Uint8Array(Buffer.from(cleanBase64, 'base64'));
+        if (rawBytes.length === 0 || rawBytes.length > MAX_UPLOAD_BYTES + 64) {
           return NextResponse.json(
             { error: 'Image size must be between 1 byte and 20MB' },
             { status: 413, headers: corsHeaders }
           );
         }
 
+        // Decode SDX1 container when sent in encoded transport mode
+        const decoded = isSdxEncodedBytes(rawBytes)
+          ? decodeMediaBytes(rawBytes, cleanFilename)
+          : null;
+        const outputBuffer = decoded
+          ? Buffer.from(decoded.bytes)
+          : Buffer.from(rawBytes);
+
+        const baseFilename = cleanFilename.replace(/\.(jpe?g|png|webp|heic|heif|sdx)$/i, '');
+        const finalFilename = decoded
+          ? `${baseFilename}.${decoded.extension}`
+          : cleanFilename;
+        const savedFilename = `${sanitizeQrHash(targetSession.qr_code_hash)}_${Date.now()}_${finalFilename}`;
+        const filePath = path.join(UPLOADS_DIR, savedFilename);
+
         imageUrl = `/uploads/${savedFilename}`;
         try {
           await fs.mkdir(UPLOADS_DIR, { recursive: true });
-          await fs.writeFile(filePath, buffer);
+          await fs.writeFile(filePath, outputBuffer);
         } catch {
-          imageUrl = `data:image/jpeg;base64,${cleanBase64}`;
+          const outMime = decoded?.mimeType || 'image/jpeg';
+          imageUrl = `data:${outMime};base64,${outputBuffer.toString('base64')}`;
         }
       }
 

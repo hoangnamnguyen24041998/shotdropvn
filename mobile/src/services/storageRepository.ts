@@ -1,0 +1,527 @@
+import { getBackendConfig } from '../config/backendConfig';
+import { getSupabaseClient, isSupabaseReady } from '../lib/supabase';
+import type { EncodedMediaPayload } from '../lib/mediaCodec';
+import type { ActiveSession } from '../types';
+
+export interface RemotePhotoRow {
+  id: string;
+  clientPhotoId?: string | null;
+  imageUrl: string;
+  storagePath?: string | null;
+  createdAt?: string | null;
+}
+
+export interface UploadPhotoInput {
+  session: ActiveSession;
+  clientPhotoId: string;
+  cleanFilename: string;
+  payload: EncodedMediaPayload;
+}
+
+export interface UploadPhotoOutput {
+  imageUrl: string;
+  storagePath: string;
+}
+
+export interface StorageBackendAdapter {
+  createSession(eventName: string, qrCodeHash: string): Promise<ActiveSession>;
+  getSessionById(sessionId: string): Promise<ActiveSession | null>;
+  listSessionPhotos(sessionId: string): Promise<RemotePhotoRow[]>;
+  uploadPhoto(input: UploadPhotoInput): Promise<UploadPhotoOutput>;
+  deletePhotos(
+    clientPhotoIds: string[],
+    knownStoragePaths?: string[]
+  ): Promise<void>;
+  endAllSessions(sessionHint?: {
+    id?: string | null;
+    qrCodeHash?: string | null;
+  }): Promise<void>;
+}
+
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit,
+  timeoutMs = 8000
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function buildRestHeaders(): Record<string, string> {
+  const { authToken } = getBackendConfig().customRest;
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+  };
+  if (authToken) {
+    headers.Authorization = `Bearer ${authToken}`;
+  }
+  return headers;
+}
+
+function customRestUrl(endpoint: string): string {
+  const { baseUrl } = getBackendConfig().customRest;
+  const cleanEndpoint = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
+  return `${baseUrl.replace(/\/$/, '')}${cleanEndpoint}`;
+}
+
+export class SupabaseNotConfiguredError extends Error {
+  constructor() {
+    super(
+      'Chưa cấu hình Supabase Anon Key. Chạm vào nút Cài đặt trên thanh tiêu đề → dán Anon Key rồi bấm Lưu.'
+    );
+    this.name = 'SupabaseNotConfiguredError';
+  }
+}
+
+const supabaseAdapter: StorageBackendAdapter = {
+  async createSession(
+    eventName: string,
+    qrCodeHash: string
+  ): Promise<ActiveSession> {
+    if (!isSupabaseReady()) {
+      throw new SupabaseNotConfiguredError();
+    }
+
+    const { sessionsTable } = getBackendConfig().supabase;
+    const { data, error } = await getSupabaseClient()
+      .from(sessionsTable)
+      .insert({
+        event_name: eventName,
+        qr_code_hash: qrCodeHash,
+      })
+      .select('*')
+      .single();
+
+    if (error) {
+      throw new Error(
+        `Lỗi tạo Session Supabase (${error.code ?? 'unknown'}): ${error.message}`
+      );
+    }
+
+    const createdSession: ActiveSession = data
+      ? (data as ActiveSession)
+      : {
+          id: `sess-${Date.now()}-${qrCodeHash}`,
+          event_name: eventName,
+          qr_code_hash: qrCodeHash,
+          created_at: new Date().toISOString(),
+        };
+
+    // Best-effort sync notification for local Web relay mirror
+    const cfg = getBackendConfig();
+    void fetchWithTimeout(
+      `${cfg.webOrigin}/api/sync`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'create_session',
+          event_name: createdSession.event_name,
+          qr_code_hash: createdSession.qr_code_hash,
+        }),
+      },
+      4000
+    ).catch(() => undefined);
+
+    return createdSession;
+  },
+
+  async getSessionById(sessionId: string): Promise<ActiveSession | null> {
+    if (!isSupabaseReady()) return null;
+    const { sessionsTable } = getBackendConfig().supabase;
+    const { data, error } = await getSupabaseClient()
+      .from(sessionsTable)
+      .select('*')
+      .eq('id', sessionId)
+      .maybeSingle();
+
+    if (error) {
+      throw new Error(error.message);
+    }
+    if (!data || data.is_active === false || data.ended_at != null) {
+      return null;
+    }
+    return data as ActiveSession;
+  },
+
+  async listSessionPhotos(sessionId: string): Promise<RemotePhotoRow[]> {
+    const { photosTable } = getBackendConfig().supabase;
+    const { data: rows, error } = await getSupabaseClient()
+      .from(photosTable)
+      .select('id, client_photo_id, image_url, storage_path, created_at')
+      .eq('session_id', sessionId)
+      .order('created_at', { ascending: false });
+
+    if (error) {
+      throw new Error(error.message);
+    }
+
+    return (rows ?? []).map((row) => ({
+      id: row.id as string,
+      clientPhotoId: (row.client_photo_id as string | null) ?? null,
+      imageUrl: row.image_url as string,
+      storagePath: (row.storage_path as string | null) ?? null,
+      createdAt: (row.created_at as string | null) ?? null,
+    }));
+  },
+
+  async uploadPhoto({
+    session,
+    clientPhotoId,
+    cleanFilename,
+    payload,
+  }: UploadPhotoInput): Promise<UploadPhotoOutput> {
+    const cfg = getBackendConfig();
+    const { storageBucket, photosTable } = cfg.supabase;
+    const client = getSupabaseClient();
+    const storagePath = `${session.id}/${Date.now()}_${cleanFilename}`;
+
+    const { error: storageErr } = await client.storage
+      .from(storageBucket)
+      .upload(storagePath, payload.arrayBuffer, {
+        contentType: payload.uploadContentType,
+        upsert: false,
+      });
+
+    if (storageErr) {
+      const statusCode =
+        (storageErr as { statusCode?: string | number }).statusCode ?? '';
+      throw new Error(
+        `Lỗi Supabase Storage${statusCode ? ` (${statusCode})` : ''}: ${storageErr.message}`
+      );
+    }
+
+    const { data: urlData } = client.storage
+      .from(storageBucket)
+      .getPublicUrl(storagePath);
+
+    const { error: dbErr } = await client.from(photosTable).insert({
+      session_id: session.id,
+      image_url: urlData.publicUrl,
+      client_photo_id: clientPhotoId,
+      storage_path: storagePath,
+    });
+
+    if (dbErr) {
+      throw new Error(
+        `Lỗi lưu bảng photos (${dbErr.code ?? 'unknown'}): ${dbErr.message}`
+      );
+    }
+
+    void fetchWithTimeout(
+      `${cfg.webOrigin}/api/sync`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'upload_photo',
+          session_id: session.id,
+          qr_code_hash: session.qr_code_hash,
+          client_photo_id: clientPhotoId,
+          filename: cleanFilename,
+          image_url: urlData.publicUrl,
+          codec_mode: payload.codecMode,
+        }),
+      },
+      4000
+    ).catch(() => undefined);
+
+    return { imageUrl: urlData.publicUrl, storagePath };
+  },
+
+  async deletePhotos(
+    clientPhotoIds: string[],
+    knownStoragePaths: string[] = []
+  ): Promise<void> {
+    if (clientPhotoIds.length === 0) return;
+
+    const cfg = getBackendConfig();
+    const { storageBucket, photosTable } = cfg.supabase;
+    const client = getSupabaseClient();
+
+    if (client) {
+      try {
+        const { data: dbRows } = await client
+          .from(photosTable)
+          .select('id, storage_path, client_photo_id')
+          .in('client_photo_id', clientPhotoIds);
+
+        const storagePaths = new Set<string>(knownStoragePaths);
+        for (const row of dbRows ?? []) {
+          if (row.storage_path) {
+            storagePaths.add(row.storage_path as string);
+          }
+        }
+
+        if (storagePaths.size > 0) {
+          await client.storage
+            .from(storageBucket)
+            .remove(Array.from(storagePaths));
+        }
+
+        await client
+          .from(photosTable)
+          .delete()
+          .in('client_photo_id', clientPhotoIds);
+      } catch (sbErr) {
+        console.warn('[StorageAdapter] Lỗi xoá remote photo:', sbErr);
+      }
+    }
+
+    await fetchWithTimeout(`${cfg.webOrigin}/api/sync`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'delete_photos',
+        client_photo_ids: clientPhotoIds,
+      }),
+    }).catch(() => undefined);
+  },
+
+  async endAllSessions(sessionHint?: {
+    id?: string | null;
+    qrCodeHash?: string | null;
+  }): Promise<void> {
+    const cfg = getBackendConfig();
+    const { storageBucket, photosTable, sessionsTable } = cfg.supabase;
+
+    if (isSupabaseReady()) {
+      const client = getSupabaseClient();
+
+      const pathsToRemove = new Set<string>();
+      const { data: rootEntries, error: rootListErr } = await client.storage
+        .from(storageBucket)
+        .list('', { limit: 1000 });
+      if (rootListErr) {
+        throw new Error(
+          `Không đọc được kho ảnh để dọn dẹp: ${rootListErr.message}`
+        );
+      }
+
+      const folderNames = new Set<string>();
+      if (sessionHint?.id) {
+        folderNames.add(sessionHint.id);
+      }
+
+      for (const entry of rootEntries ?? []) {
+        if (!entry.name) continue;
+        if (!entry.id) {
+          folderNames.add(entry.name);
+        } else {
+          pathsToRemove.add(entry.name);
+        }
+      }
+
+      for (const folder of folderNames) {
+        const { data: childFiles } = await client.storage
+          .from(storageBucket)
+          .list(folder, { limit: 1000 });
+        for (const child of childFiles ?? []) {
+          if (child.name) {
+            pathsToRemove.add(`${folder}/${child.name}`);
+          }
+        }
+      }
+
+      const allPaths = Array.from(pathsToRemove);
+      for (let i = 0; i < allPaths.length; i += 100) {
+        const chunk = allPaths.slice(i, i + 100);
+        const { error: rmErr } = await client.storage
+          .from(storageBucket)
+          .remove(chunk);
+        if (rmErr) {
+          throw new Error(`Lỗi xoá file ảnh trên Storage: ${rmErr.message}`);
+        }
+      }
+
+      const { error: photosDelErr } = await client
+        .from(photosTable)
+        .delete()
+        .not('id', 'is', null);
+      if (photosDelErr) {
+        throw new Error(`Lỗi xoá danh sách ảnh: ${photosDelErr.message}`);
+      }
+
+      const { error: sessionsDelErr } = await client
+        .from(sessionsTable)
+        .delete()
+        .not('id', 'is', null);
+      if (sessionsDelErr) {
+        throw new Error(`Lỗi xoá phiên chụp: ${sessionsDelErr.message}`);
+      }
+
+      const { data: remainingSessions, error: verifyErr } = await client
+        .from(sessionsTable)
+        .select('id')
+        .limit(1);
+      if (verifyErr) {
+        throw new Error(`Lỗi xác minh xoá phiên: ${verifyErr.message}`);
+      }
+      if (remainingSessions && remainingSessions.length > 0) {
+        throw new Error('Vẫn còn phiên trên máy chủ chưa xoá được.');
+      }
+    }
+
+    await fetchWithTimeout(`${cfg.webOrigin}/api/sync`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'end_all_sessions',
+        session_id: sessionHint?.id ?? null,
+        qr_code_hash: sessionHint?.qrCodeHash ?? null,
+      }),
+    }).catch(() => undefined);
+  },
+};
+
+const customRestAdapter: StorageBackendAdapter = {
+  async createSession(
+    eventName: string,
+    qrCodeHash: string
+  ): Promise<ActiveSession> {
+    const { endpoints } = getBackendConfig().customRest;
+    const res = await fetchWithTimeout(customRestUrl(endpoints.createSession), {
+      method: 'POST',
+      headers: buildRestHeaders(),
+      body: JSON.stringify({
+        action: 'create_session',
+        event_name: eventName,
+        qr_code_hash: qrCodeHash,
+      }),
+    });
+    if (!res.ok) {
+      throw new Error(`Lỗi tạo phiên server (${res.status})`);
+    }
+    const json = (await res.json()) as { session?: ActiveSession };
+    if (!json.session) {
+      throw new Error('Server không trả về thông tin phiên.');
+    }
+    return json.session;
+  },
+
+  async getSessionById(sessionId: string): Promise<ActiveSession | null> {
+    const { endpoints } = getBackendConfig().customRest;
+    const res = await fetchWithTimeout(
+      `${customRestUrl(endpoints.getSession)}?session_id=${encodeURIComponent(sessionId)}`,
+      { method: 'GET', headers: buildRestHeaders() }
+    );
+    if (!res.ok) return null;
+    const json = (await res.json()) as {
+      session?: ActiveSession & { is_active?: boolean; ended_at?: string };
+    };
+    if (
+      !json.session ||
+      json.session.is_active === false ||
+      json.session.ended_at != null
+    ) {
+      return null;
+    }
+    return json.session;
+  },
+
+  async listSessionPhotos(sessionId: string): Promise<RemotePhotoRow[]> {
+    const { endpoints } = getBackendConfig().customRest;
+    const res = await fetchWithTimeout(
+      `${customRestUrl(endpoints.listPhotos)}?session_id=${encodeURIComponent(sessionId)}`,
+      { method: 'GET', headers: buildRestHeaders() }
+    );
+    if (!res.ok) return [];
+    const json = (await res.json()) as {
+      photos?: Array<{
+        id: string;
+        client_photo_id?: string;
+        image_url: string;
+        storage_path?: string;
+        created_at?: string;
+      }>;
+    };
+    return (json.photos ?? []).map((p) => ({
+      id: p.id,
+      clientPhotoId: p.client_photo_id ?? null,
+      imageUrl: p.image_url,
+      storagePath: p.storage_path ?? null,
+      createdAt: p.created_at ?? null,
+    }));
+  },
+
+  async uploadPhoto({
+    session,
+    clientPhotoId,
+    cleanFilename,
+    payload,
+  }: UploadPhotoInput): Promise<UploadPhotoOutput> {
+    const { endpoints } = getBackendConfig().customRest;
+    const res = await fetchWithTimeout(
+      customRestUrl(endpoints.uploadPhoto),
+      {
+        method: 'POST',
+        headers: buildRestHeaders(),
+        body: JSON.stringify({
+          action: 'upload_photo',
+          session_id: session.id,
+          qr_code_hash: session.qr_code_hash,
+          client_photo_id: clientPhotoId,
+          filename: cleanFilename,
+          base64: payload.base64,
+          codec_mode: payload.codecMode,
+          content_type: payload.originalMimeType,
+        }),
+      },
+      15000
+    );
+    if (!res.ok) {
+      throw new Error(`Lỗi upload lên server (${res.status})`);
+    }
+    const json = (await res.json()) as {
+      photo?: { image_url?: string; storage_path?: string };
+    };
+    const imageUrl = json.photo?.image_url ?? '';
+    return {
+      imageUrl,
+      storagePath: json.photo?.storage_path ?? `${session.id}/${cleanFilename}`,
+    };
+  },
+
+  async deletePhotos(clientPhotoIds: string[]): Promise<void> {
+    if (clientPhotoIds.length === 0) return;
+    const { endpoints } = getBackendConfig().customRest;
+    await fetchWithTimeout(customRestUrl(endpoints.deletePhotos), {
+      method: 'POST',
+      headers: buildRestHeaders(),
+      body: JSON.stringify({
+        action: 'delete_photos',
+        client_photo_ids: clientPhotoIds,
+      }),
+    });
+  },
+
+  async endAllSessions(sessionHint?: {
+    id?: string | null;
+    qrCodeHash?: string | null;
+  }): Promise<void> {
+    const { endpoints } = getBackendConfig().customRest;
+    const res = await fetchWithTimeout(customRestUrl(endpoints.endAllSessions), {
+      method: 'POST',
+      headers: buildRestHeaders(),
+      body: JSON.stringify({
+        action: 'end_all_sessions',
+        session_id: sessionHint?.id ?? null,
+        qr_code_hash: sessionHint?.qrCodeHash ?? null,
+      }),
+    });
+    if (!res.ok) {
+      throw new Error(`Không thể kết thúc phiên trên server (${res.status})`);
+    }
+  },
+};
+
+export function getStorageAdapter(): StorageBackendAdapter {
+  return getBackendConfig().provider === 'custom-rest'
+    ? customRestAdapter
+    : supabaseAdapter;
+}
