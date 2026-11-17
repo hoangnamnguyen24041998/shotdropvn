@@ -1,4 +1,6 @@
-import React from 'react';
+'use client';
+
+import React, { useState } from 'react';
 import {
   ChevronLeftIcon,
   ChevronRightIcon,
@@ -6,6 +8,12 @@ import {
   DownloadIcon,
 } from './WebIcons';
 import { DecodedPhotoImg } from './DecodedPhotoImg';
+import { FilterStrip } from './FilterStrip';
+import { getCachedDecodedMedia } from '@/lib/mediaCodec';
+import {
+  buildCssFilterString,
+  type PhotoFilterId,
+} from '@/lib/photoFilters';
 
 interface PhotoLightboxModalProps {
   imageUrl: string;
@@ -14,6 +22,10 @@ interface PhotoLightboxModalProps {
   totalCount: number;
   isAppleMobile: boolean;
   isDownloading: boolean;
+  activeFilter: PhotoFilterId;
+  filterIntensity: number;
+  onSelectFilter: (filterId: PhotoFilterId) => void;
+  onChangeFilterIntensity: (value: number) => void;
   onClose: () => void;
   onPrev: () => void;
   onNext: () => void;
@@ -27,27 +39,52 @@ export function PhotoLightboxModal({
   totalCount,
   isAppleMobile,
   isDownloading,
+  activeFilter,
+  filterIntensity,
+  onSelectFilter,
+  onChangeFilterIntensity,
   onClose,
   onPrev,
   onNext,
   onDownload,
 }: PhotoLightboxModalProps) {
+  const [comparingOriginal, setComparingOriginal] = useState(false);
+  const previewThumb = getCachedDecodedMedia(imageUrl)?.objectUrl;
+  const cssFilter = comparingOriginal
+    ? 'none'
+    : buildCssFilterString(activeFilter, filterIntensity);
+
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-label="Xem ảnh kích thước gốc"
-      className="fixed inset-0 z-50 bg-black/94 backdrop-blur-xs flex flex-col justify-between px-3 sm:px-5 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+      className="fixed inset-0 z-50 bg-black/94 backdrop-blur-xs flex flex-col justify-between gap-2 px-3 sm:px-5 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))]"
       onClick={onClose}
     >
       <div
-        className="flex items-center justify-between max-w-5xl w-full mx-auto"
+        className="flex items-center justify-between gap-2 max-w-5xl w-full mx-auto"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/12 text-white text-xs font-bold tabular-nums">
-          <span>
-            Ảnh {currentIndex + 1} / {totalCount}
-          </span>
+        <div className="flex items-center gap-2">
+          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/12 text-white text-xs font-bold tabular-nums">
+            <span>
+              Ảnh {currentIndex + 1} / {totalCount}
+            </span>
+          </div>
+
+          {activeFilter !== 'original' && (
+            <button
+              type="button"
+              onPointerDown={() => setComparingOriginal(true)}
+              onPointerUp={() => setComparingOriginal(false)}
+              onPointerLeave={() => setComparingOriginal(false)}
+              onPointerCancel={() => setComparingOriginal(false)}
+              className="min-h-[34px] px-3 py-1 rounded-full bg-white/15 hover:bg-white/25 text-white text-xs font-bold select-none cursor-pointer transition"
+            >
+              {comparingOriginal ? 'Đang xem gốc' : 'Giữ xem gốc'}
+            </button>
+          )}
         </div>
 
         <button
@@ -61,7 +98,7 @@ export function PhotoLightboxModal({
       </div>
 
       <div
-        className="relative flex-1 flex items-center justify-center my-auto max-h-[78vh] max-w-5xl w-full mx-auto"
+        className="relative flex-1 flex items-center justify-center my-auto max-h-[68vh] max-w-5xl w-full mx-auto"
         onClick={(e) => e.stopPropagation()}
       >
         {totalCount > 1 && (
@@ -84,8 +121,9 @@ export function PhotoLightboxModal({
             WebkitTouchCallout: 'default',
             WebkitUserSelect: 'auto',
             userSelect: 'auto',
+            filter: cssFilter,
           }}
-          className="max-h-[76vh] w-auto max-w-full object-contain rounded-xl shadow-2xl"
+          className="max-h-[66vh] w-auto max-w-full object-contain rounded-xl shadow-2xl transition-[filter] duration-150"
         />
 
         {totalCount > 1 && (
@@ -101,33 +139,46 @@ export function PhotoLightboxModal({
       </div>
 
       <div
-        className="max-w-sm w-full mx-auto pb-2 space-y-2"
+        className="max-w-xl w-full mx-auto pb-1 space-y-2.5"
         onClick={(e) => e.stopPropagation()}
       >
-        {isAppleMobile && (
-          <p className="text-[11px] text-white/80 text-center font-medium">
-            Bấm nút dưới rồi chọn{' '}
-            <strong className="text-white">Lưu ảnh (Save Image)</strong> — hoặc
-            chạm giữ ảnh trên để lưu thẳng vào Album Ảnh
-          </p>
-        )}
-        <button
-          type="button"
-          onClick={() => onDownload(imageUrl, `shotdrop_${photoId}.jpg`)}
-          disabled={isDownloading}
-          className="w-full min-h-[48px] py-3 px-5 rounded-xl bg-white hover:bg-stone-100 text-stone-900 font-extrabold text-sm flex items-center justify-center gap-2 shadow-lg transition active:scale-98 disabled:opacity-60 cursor-pointer"
-        >
-          <DownloadIcon />
-          <span>
-            {isDownloading
-              ? isAppleMobile
-                ? 'Đang chuẩn bị ảnh...'
-                : 'Đang tải ảnh gốc về máy...'
-              : isAppleMobile
-                ? 'Lưu vào Album Ảnh'
-                : 'Tải ảnh gốc về máy'}
-          </span>
-        </button>
+        <FilterStrip
+          selectedFilter={activeFilter}
+          intensity={filterIntensity}
+          previewImageUrl={previewThumb}
+          onSelectFilter={onSelectFilter}
+          onChangeIntensity={onChangeFilterIntensity}
+          variant="dark"
+        />
+
+        <div className="max-w-sm w-full mx-auto space-y-1.5">
+          {isAppleMobile && (
+            <p className="text-[11px] text-white/80 text-center font-medium">
+              Bấm nút dưới rồi chọn{' '}
+              <strong className="text-white">Lưu ảnh (Save Image)</strong> — hoặc
+              chạm giữ ảnh trên để lưu thẳng vào Album Ảnh
+            </p>
+          )}
+          <button
+            type="button"
+            onClick={() => onDownload(imageUrl, `shotdrop_${photoId}.jpg`)}
+            disabled={isDownloading}
+            className="w-full min-h-[48px] py-3 px-5 rounded-xl bg-white hover:bg-stone-100 text-stone-900 font-extrabold text-sm flex items-center justify-center gap-2 shadow-lg transition active:scale-98 disabled:opacity-60 cursor-pointer"
+          >
+            <DownloadIcon />
+            <span>
+              {isDownloading
+                ? isAppleMobile
+                  ? 'Đang chuẩn bị ảnh...'
+                  : 'Đang xử lý tải về...'
+                : isAppleMobile
+                  ? 'Lưu vào Album Ảnh'
+                  : activeFilter === 'original'
+                    ? 'Tải ảnh gốc về máy'
+                    : 'Tải ảnh đã lọc màu'}
+            </span>
+          </button>
+        </div>
       </div>
     </div>
   );

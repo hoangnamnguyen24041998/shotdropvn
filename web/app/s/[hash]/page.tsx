@@ -27,10 +27,16 @@ import {
 import {
   canShareImageFiles,
   detectAppleTouchDevice,
-  prepareShareableImageFile,
   triggerBlobDownload,
 } from '@/lib/iosSaveToAlbum';
+import {
+  buildCssFilterString,
+  getCachedFilteredMedia,
+  renderFilteredMediaAsset,
+  type PhotoFilterId,
+} from '@/lib/photoFilters';
 import { DecodedPhotoImg } from '@/components/DecodedPhotoImg';
+import { FilterStrip } from '@/components/FilterStrip';
 import {
   CheckIcon,
   CloseIcon,
@@ -223,7 +229,6 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
   const [session, setSession] = useState<Session | null>(null);
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
-  const [isLive, setIsLive] = useState<boolean>(false);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [activePhotoId, setActivePhotoId] = useState<string | null>(null);
   const [newlyAddedId, setNewlyAddedId] = useState<string | null>(null);
@@ -231,6 +236,8 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
   const [isLargeGrid, setIsLargeGrid] = useState<boolean>(false);
   const [copiedLink, setCopiedLink] = useState<boolean>(false);
   const [sessionJustEndedNotice, setSessionJustEndedNotice] = useState<boolean>(false);
+  const [activeFilter, setActiveFilter] = useState<PhotoFilterId>('original');
+  const [filterIntensity, setFilterIntensity] = useState<number>(85);
 
   // iPhone / iPad Photo Library save support (hydration-safe via useSyncExternalStore)
   const emptySubscribe = useCallback(() => () => {}, []);
@@ -286,30 +293,37 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
 
   const getCachedOrFetchFile = useCallback(
     async (imageUrl: string, preferredName?: string): Promise<File> => {
-      const existing = fileCacheRef.current.get(imageUrl);
+      const cacheKey = `${imageUrl}::${activeFilter}::${filterIntensity}`;
+      const existing = fileCacheRef.current.get(cacheKey);
       if (existing) return existing;
 
-      const { file } = await prepareShareableImageFile(imageUrl, preferredName);
-      if (fileCacheRef.current.size >= 20) {
+      const decoded = await resolveDecodedMedia(imageUrl, preferredName);
+      const rendered = await renderFilteredMediaAsset(
+        decoded,
+        activeFilter,
+        filterIntensity
+      );
+      if (fileCacheRef.current.size >= 24) {
         const oldestKey = fileCacheRef.current.keys().next().value;
         if (oldestKey) fileCacheRef.current.delete(oldestKey);
       }
-      fileCacheRef.current.set(imageUrl, file);
-      return file;
+      fileCacheRef.current.set(cacheKey, rendered.file);
+      return rendered.file;
     },
-    []
+    [activeFilter, filterIntensity]
   );
 
   // Pre-warm currently opened Lightbox image on iPhone/iPad so tapping Save fires navigator.share() synchronously within user gesture
   useEffect(() => {
     if (!isAppleMobile || !activePhoto) return;
-    if (fileCacheRef.current.has(activePhoto.image_url)) return;
+    const cacheKey = `${activePhoto.image_url}::${activeFilter}::${filterIntensity}`;
+    if (fileCacheRef.current.has(cacheKey)) return;
 
     void getCachedOrFetchFile(
       activePhoto.image_url,
       `shotdrop_${activePhoto.id}.jpg`
     ).catch(() => undefined);
-  }, [activePhoto, getCachedOrFetchFile, isAppleMobile]);
+  }, [activeFilter, activePhoto, filterIntensity, getCachedOrFetchFile, isAppleMobile]);
 
   const closeIosSaveSheet = useCallback(() => {
     setIosSaveSheet((prev) => {
@@ -361,7 +375,6 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
         if (!isMounted) return;
         setSession(snapshot.session);
         setPhotos(snapshot.photos);
-        setIsLive(snapshot.isLive);
       } finally {
         if (isMounted) {
           setLoading(false);
@@ -422,7 +435,6 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
     const resetSessionView = () => {
       setSession(null);
       setPhotos([]);
-      setIsLive(false);
       setActivePhotoId(null);
       setSessionJustEndedNotice(false);
     };
@@ -439,9 +451,6 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
 
         if (update.session) {
           mergeSessionIfChanged(update.session);
-          const isActive =
-            update.session.is_active !== false && !update.session.ended_at;
-          setIsLive(isActive);
         }
         if (update.photos) {
           applyFreshPhotos(update.photos);
@@ -475,9 +484,8 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
             onSessionEnded: resetSessionView,
             onSessionUpdated: (updated) => {
               mergeSessionIfChanged(updated);
-              setIsLive(true);
             },
-            onLiveStateChange: setIsLive,
+            onLiveStateChange: () => {},
           }
         )
       : () => {};
@@ -528,11 +536,14 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
       const fallbackName =
         filename || `shotdrop_${session?.qr_code_hash || 'photo'}.jpg`;
 
-      // Invoke Web Share synchronously when the decoded File is already cached
+      // Invoke Web Share synchronously when the matching filtered/decoded File is already cached
       // so iOS Safari preserves the user-gesture window and opens Photos Save directly.
+      const cacheKey = `${imageUrl}::${activeFilter}::${filterIntensity}`;
       const syncCached =
-        fileCacheRef.current.get(imageUrl) ??
-        getCachedDecodedMedia(imageUrl)?.file;
+        fileCacheRef.current.get(cacheKey) ??
+        (activeFilter === 'original'
+          ? getCachedDecodedMedia(imageUrl)?.file
+          : getCachedFilteredMedia(imageUrl, activeFilter, filterIntensity)?.file);
 
       if (isAppleMobile && syncCached) {
         if (canShareImageFiles([syncCached])) {
@@ -584,7 +595,12 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
         }
 
         const decodedAsset = await resolveDecodedMedia(imageUrl, fallbackName);
-        triggerBlobDownload(decodedAsset.blob, decodedAsset.file.name);
+        const filteredAsset = await renderFilteredMediaAsset(
+          decodedAsset,
+          activeFilter,
+          filterIntensity
+        );
+        triggerBlobDownload(filteredAsset.blob, filteredAsset.file.name);
       } catch {
         window.open(imageUrl, '_blank');
       } finally {
@@ -592,6 +608,8 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
       }
     },
     [
+      activeFilter,
+      filterIntensity,
       getCachedOrFetchFile,
       isAppleMobile,
       openIosFallbackModal,
@@ -625,11 +643,16 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
     if (isAppleMobile) {
       const batchSlice = selected.slice(0, 15);
       const syncFiles = batchSlice
-        .map(
-          (p) =>
-            fileCacheRef.current.get(p.image_url) ??
-            getCachedDecodedMedia(p.image_url)?.file
-        )
+        .map((p) => {
+          const cacheKey = `${p.image_url}::${activeFilter}::${filterIntensity}`;
+          return (
+            fileCacheRef.current.get(cacheKey) ??
+            (activeFilter === 'original'
+              ? getCachedDecodedMedia(p.image_url)?.file
+              : getCachedFilteredMedia(p.image_url, activeFilter, filterIntensity)
+                  ?.file)
+          );
+        })
         .filter((f): f is File => Boolean(f));
 
       if (
@@ -718,7 +741,12 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
             p.image_url,
             `shotdrop_${p.id}.jpg`
           );
-          triggerBlobDownload(decodedAsset.blob, decodedAsset.file.name);
+          const filteredAsset = await renderFilteredMediaAsset(
+            decodedAsset,
+            activeFilter,
+            filterIntensity
+          );
+          triggerBlobDownload(filteredAsset.blob, filteredAsset.file.name);
         } catch {
           // Skip unavailable photo in batch
         }
@@ -729,7 +757,9 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
       setBatchSaving(false);
     }
   }, [
+    activeFilter,
     batchSaving,
+    filterIntensity,
     getCachedOrFetchFile,
     isAppleMobile,
     openIosFallbackModal,
@@ -748,6 +778,12 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
     Boolean(session?.ended_at) ||
     (Boolean(hash) && !session);
   const activeHash = session?.qr_code_hash || hash;
+  const activeCssFilter = buildCssFilterString(activeFilter, filterIntensity);
+  const firstPhotoId = photos[0]?.id;
+  const firstPreviewThumbUrl =
+    firstPhotoId && loadedMap[firstPhotoId]
+      ? getCachedDecodedMedia(photos[0].image_url)?.objectUrl
+      : undefined;
 
   return (
     <div className="min-h-screen bg-[#F7F7F5] text-[#111110]">
@@ -788,8 +824,8 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
                   </span>
                 ) : (
                   <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 shrink-0">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 animate-ping" />
-                    {isLive ? 'Live' : 'Đồng bộ'}
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 ring-3 ring-emerald-500/20" />
+                    Live
                   </span>
                 )}
               </div>
@@ -871,15 +907,25 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
 
       {/* Direct Photo List (Masonry Grid) */}
       <main className="max-w-6xl mx-auto px-3 sm:px-6 py-4 pb-24">
-        {/* Standalone Copy Album Link Button */}
-        {!isSessionEnded && photos.length > 0 && (
-          <div className="mb-3.5 flex justify-end">
-            <ShareLinkButton
-              copied={copiedLink}
-              onCopy={handleCopyLink}
-              label="Sao chép link album"
-              copiedLabel="Đã chép link album"
+        {/* Quick Filter Presets (MagiMir style) + Standalone Copy Album Link Button */}
+        {photos.length > 0 && (
+          <div className="mb-3.5 flex flex-wrap items-start justify-between gap-2.5">
+            <FilterStrip
+              selectedFilter={activeFilter}
+              intensity={filterIntensity}
+              previewImageUrl={firstPreviewThumbUrl}
+              onSelectFilter={setActiveFilter}
+              onChangeIntensity={setFilterIntensity}
+              variant="light"
             />
+            {!isSessionEnded && (
+              <ShareLinkButton
+                copied={copiedLink}
+                onCopy={handleCopyLink}
+                label="Sao chép link album"
+                copiedLabel="Đã chép link album"
+              />
+            )}
           </div>
         )}
         {/* Editorial Session Archive Banner when Session Ended and has photos */}
@@ -1073,6 +1119,7 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
                       filenameHint={`shotdrop_${photo.id}.jpg`}
                       loading={isAboveFold ? 'eager' : 'lazy'}
                       onDecoded={() => markImageLoaded(photo.id)}
+                      style={{ filter: activeCssFilter }}
                       className={`w-full h-auto object-cover block transition-all duration-300 group-hover:scale-[1.015] ${
                         isImageLoaded ? 'opacity-100' : 'opacity-0'
                       }`}
@@ -1138,6 +1185,10 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
           totalCount={photos.length}
           isAppleMobile={isAppleMobile}
           isDownloading={downloadingId === activePhoto.image_url}
+          activeFilter={activeFilter}
+          filterIntensity={filterIntensity}
+          onSelectFilter={setActiveFilter}
+          onChangeFilterIntensity={setFilterIntensity}
           onClose={() => setActivePhotoId(null)}
           onPrev={handlePrevPhoto}
           onNext={handleNextPhoto}
