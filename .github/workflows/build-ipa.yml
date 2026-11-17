@@ -1,0 +1,308 @@
+name: Build & Release iOS IPA
+
+on:
+  push:
+    branches:
+      - main
+      - mobile-main
+    paths:
+      - 'mobile/**'
+      - 'version.json'
+      - '.github/workflows/build-ipa.yml'
+  workflow_dispatch:
+    inputs:
+      signing_mode:
+        description: 'Chế độ ký IPA (auto = tự ký nếu có Secrets, không thì xuất IPA cho Sideloadly/AltStore)'
+        required: false
+        default: 'auto'
+        type: choice
+        options:
+          - auto
+          - unsigned
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build Release iOS IPA
+    runs-on: macos-26
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Verify Xcode Toolchain
+        run: |
+          if ! xcodebuild -version 2>/dev/null | grep -q "Xcode 26"; then
+            XCODE26=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -n 1 || true)
+            if [ -n "$XCODE26" ]; then
+              sudo xcode-select -s "$XCODE26"
+            fi
+          fi
+          xcodebuild -version
+          xcrun ibtool --version >/dev/null 2>&1 || true
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'npm'
+          cache-dependency-path: 'mobile/package-lock.json'
+
+      - name: Read Current Version
+        run: |
+          VERSION=$(node -e "try { console.log(require('./version.json').version); } catch { console.log('1.2.24'); }")
+          BUILD=$(node -e "try { console.log(require('./version.json').buildNumber); } catch { console.log('27'); }")
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "BUILD=$BUILD" >> "$GITHUB_ENV"
+          echo "Current Version: $VERSION (Build $BUILD)"
+
+      - name: Install Mobile Dependencies
+        run: |
+          cd mobile
+          npm ci --prefer-offline --no-audit
+
+      - name: Patch ExpoModulesJSI for Xcode 26 Swift 6.2
+        run: |
+          node - <<'EOF'
+          const fs = require('fs');
+          const target = 'mobile/node_modules/expo-modules-jsi/apple/Sources/ExpoModulesJSI/Runtime/Values/JavaScriptObject.swift';
+          if (!fs.existsSync(target)) process.exit(0);
+          const src = fs.readFileSync(target, 'utf8');
+          const oldBlock = [
+            '    nonisolated(unsafe) let slot = buffer.baseAddress!',
+            '    expo.emplaceUndefined(slot)',
+            '    defer {',
+            '      expo.destroyValues(slot, 1)',
+            '    }',
+            '    // The runtime can\'t be deallocated during a call on its JavaScript thread, so it\'s borrowed without',
+            '    // a retain.',
+            '    try runtime._withUnsafeGuaranteedRef { runtime in',
+            '      try JavaScriptActor.assumeIsolated {',
+            '        try encode(JavaScriptValue.Slot(slot), runtime)',
+            '      }',
+            '    }',
+            '    body(slot.pointee)',
+          ].join('\n');
+          const newBlock = [
+            '    let slot = UncheckedSendable(buffer.baseAddress!)',
+            '    expo.emplaceUndefined(slot.value)',
+            '    defer {',
+            '      expo.destroyValues(slot.value, 1)',
+            '    }',
+            '    // The runtime can\'t be deallocated during a call on its JavaScript thread, so it\'s borrowed without',
+            '    // a retain.',
+            '    try runtime._withUnsafeGuaranteedRef { runtime in',
+            '      try JavaScriptActor.assumeIsolated {',
+            '        try encode(JavaScriptValue.Slot(slot.value), runtime)',
+            '      }',
+            '    }',
+            '    body(slot.value.pointee)',
+          ].join('\n');
+          if (src.includes(oldBlock)) {
+            fs.writeFileSync(target, src.replace(oldBlock, newBlock), 'utf8');
+            console.log('Patched ExpoModulesJSI JavaScriptObject.swift for Swift 6.2');
+          }
+          EOF
+
+      - name: Prebuild Native iOS Project & Sync Version
+        run: |
+          cd mobile
+          CI=1 npx expo prebuild --platform ios --no-install
+          PLIST="ios/ShotDropVN/Info.plist"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${{ env.VERSION }}" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${{ env.BUILD }}" "$PLIST"
+
+      - name: Cache React Native iOS Artifacts
+        uses: actions/cache@v4
+        with:
+          path: ~/Library/Caches/ReactNative
+          key: ${{ runner.os }}-rn-ios-artifacts-${{ hashFiles('mobile/package-lock.json') }}
+          restore-keys: |
+            ${{ runner.os }}-rn-ios-artifacts-
+
+      - name: Install CocoaPods Dependencies
+        run: |
+          cd mobile/ios
+          pod install
+
+      - name: Determine Signing Mode
+        env:
+          APPLE_P12_BASE64: ${{ secrets.APPLE_P12_BASE64 }}
+          APPLE_PROVISION_PROFILE_BASE64: ${{ secrets.APPLE_PROVISION_PROFILE_BASE64 }}
+          REQUESTED_MODE: ${{ github.event.inputs.signing_mode || 'auto' }}
+        run: |
+          if [ "$REQUESTED_MODE" != "unsigned" ] && [ -n "$APPLE_P12_BASE64" ] && [ -n "$APPLE_PROVISION_PROFILE_BASE64" ]; then
+            echo "IS_SIGNED=true" >> "$GITHUB_ENV"
+            echo "SIGNING_LABEL=Signed Release IPA" >> "$GITHUB_ENV"
+          else
+            echo "IS_SIGNED=false" >> "$GITHUB_ENV"
+            echo "SIGNING_LABEL=Unsigned IPA (dùng cho Sideloadly / AltStore / SideStore)" >> "$GITHUB_ENV"
+          fi
+
+      - name: Setup Apple Certificate & Provisioning Profile
+        if: env.IS_SIGNED == 'true'
+        env:
+          APPLE_P12_BASE64: ${{ secrets.APPLE_P12_BASE64 }}
+          APPLE_P12_PASSWORD: ${{ secrets.APPLE_P12_PASSWORD }}
+          APPLE_PROVISION_PROFILE_BASE64: ${{ secrets.APPLE_PROVISION_PROFILE_BASE64 }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_EXPORT_METHOD: ${{ secrets.APPLE_EXPORT_METHOD }}
+        run: |
+          mkdir -p /tmp/ci-signing
+          KEYCHAIN_PATH="/tmp/ci-signing/ci-signing.keychain-db"
+          KEYCHAIN_PASS="shotdrop-ci-$(date +%s)"
+          echo "KEYCHAIN_PATH=$KEYCHAIN_PATH" >> "$GITHUB_ENV"
+
+          echo "$APPLE_P12_BASE64" | base64 --decode > /tmp/ci-signing/cert.p12
+          echo "$APPLE_PROVISION_PROFILE_BASE64" | base64 --decode > /tmp/ci-signing/profile.mobileprovision
+
+          security create-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+          security import /tmp/ci-signing/cert.p12 -k "$KEYCHAIN_PATH" -P "$APPLE_P12_PASSWORD" -T /usr/bin/codesign -T /usr/bin/security
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+          security list-keychains -d user -s "$KEYCHAIN_PATH" login.keychain-db
+
+          security cms -D -i /tmp/ci-signing/profile.mobileprovision > /tmp/ci-signing/profile.plist
+          PROFILE_UUID=$(/usr/libexec/PlistBuddy -c "Print :UUID" /tmp/ci-signing/profile.plist)
+          TEAM_ID="${APPLE_TEAM_ID:-$(/usr/libexec/PlistBuddy -c "Print :TeamIdentifier:0" /tmp/ci-signing/profile.plist)}"
+
+          mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles" "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
+          cp /tmp/ci-signing/profile.mobileprovision "$HOME/Library/MobileDevice/Provisioning Profiles/$PROFILE_UUID.mobileprovision"
+          cp /tmp/ci-signing/profile.mobileprovision "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles/$PROFILE_UUID.mobileprovision"
+
+          SIGN_IDENTITY=$(security find-identity -v -p codesigning "$KEYCHAIN_PATH" | awk -F'"' '/Apple Distribution|iPhone Distribution|Apple Development|iPhone Developer/{print $2; exit}')
+          if [ -z "$SIGN_IDENTITY" ]; then
+            echo "Error: No valid Apple code signing identity found in imported .p12"
+            exit 1
+          fi
+
+          if [ -n "$APPLE_EXPORT_METHOD" ]; then
+            EXPORT_METHOD="$APPLE_EXPORT_METHOD"
+          elif echo "$SIGN_IDENTITY" | grep -q "Distribution"; then
+            EXPORT_METHOD="ad-hoc"
+          else
+            EXPORT_METHOD="debugging"
+          fi
+
+          echo "PROFILE_UUID=$PROFILE_UUID" >> "$GITHUB_ENV"
+          echo "TEAM_ID=$TEAM_ID" >> "$GITHUB_ENV"
+          echo "SIGN_IDENTITY=$SIGN_IDENTITY" >> "$GITHUB_ENV"
+          echo "EXPORT_METHOD=$EXPORT_METHOD" >> "$GITHUB_ENV"
+          echo "Configured Team=$TEAM_ID Identity='$SIGN_IDENTITY' Method=$EXPORT_METHOD"
+
+      - name: Build Signed Archive & Export IPA
+        if: env.IS_SIGNED == 'true'
+        run: |
+          mkdir -p /tmp/ios-export
+          cat > /tmp/ios-export/ExportOptions.plist <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key>
+            <string>${{ env.EXPORT_METHOD }}</string>
+            <key>signingStyle</key>
+            <string>manual</string>
+            <key>teamID</key>
+            <string>${{ env.TEAM_ID }}</string>
+            <key>provisioningProfiles</key>
+            <dict>
+              <key>vn.shotdrop.mobile</key>
+              <string>${{ env.PROFILE_UUID }}</string>
+            </dict>
+          </dict>
+          </plist>
+          EOF
+
+          xcodebuild \
+            -workspace mobile/ios/ShotDropVN.xcworkspace \
+            -scheme ShotDropVN \
+            -sdk iphoneos \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath /tmp/ios-export/ShotDropVN.xcarchive \
+            DEVELOPMENT_TEAM="${{ env.TEAM_ID }}" \
+            CODE_SIGN_STYLE=Manual \
+            CODE_SIGN_IDENTITY="${{ env.SIGN_IDENTITY }}" \
+            PROVISIONING_PROFILE_SPECIFIER="${{ env.PROFILE_UUID }}" \
+            archive
+
+          xcodebuild -exportArchive \
+            -archivePath /tmp/ios-export/ShotDropVN.xcarchive \
+            -exportPath /tmp/ios-export/out \
+            -exportOptionsPlist /tmp/ios-export/ExportOptions.plist
+
+          IPA_DEST="ShotDropVN-v${{ env.VERSION }}.ipa"
+          cp /tmp/ios-export/out/ShotDropVN.ipa "$IPA_DEST"
+          cp /tmp/ios-export/out/ShotDropVN.ipa "ShotDropVN-release.ipa"
+          ls -lh "$IPA_DEST"
+
+      - name: Build Unsigned Release IPA (Sideload Ready)
+        if: env.IS_SIGNED != 'true'
+        run: |
+          xcodebuild \
+            -workspace mobile/ios/ShotDropVN.xcworkspace \
+            -scheme ShotDropVN \
+            -sdk iphoneos \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath /tmp/ios-derived \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+          APP_PATH="/tmp/ios-derived/Build/Products/Release-iphoneos/ShotDropVN.app"
+          if [ ! -d "$APP_PATH" ]; then
+            echo "Error: Built ShotDropVN.app not found at $APP_PATH"
+            exit 1
+          fi
+
+          rm -rf /tmp/ios-payload && mkdir -p /tmp/ios-payload/Payload
+          cp -R "$APP_PATH" /tmp/ios-payload/Payload/ShotDropVN.app
+
+          IPA_DEST="$PWD/ShotDropVN-v${{ env.VERSION }}.ipa"
+          (cd /tmp/ios-payload && zip -qry "$IPA_DEST" Payload)
+          cp "$IPA_DEST" "$PWD/ShotDropVN-release.ipa"
+          ls -lh "$IPA_DEST"
+
+      - name: Cleanup Temporary Signing Keychain
+        if: always() && env.IS_SIGNED == 'true'
+        run: |
+          if [ -n "${KEYCHAIN_PATH:-}" ] && [ -f "$KEYCHAIN_PATH" ]; then
+            security delete-keychain "$KEYCHAIN_PATH" || true
+          fi
+          rm -rf /tmp/ci-signing /tmp/ios-export
+
+      - name: Upload IPA as Workflow Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ShotDropVN-ios-v${{ env.VERSION }}
+          path: |
+            ShotDropVN-v${{ env.VERSION }}.ipa
+            ShotDropVN-release.ipa
+          retention-days: 30
+
+      - name: Attach IPA to GitHub Release
+        uses: softprops/action-gh-release@v2
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/mobile-main'
+        with:
+          tag_name: v${{ env.VERSION }}
+          name: ShotDropVN v${{ env.VERSION }} (Build ${{ env.BUILD }})
+          append_body: true
+          body: |
+            ### Tải về iOS IPA (${{ env.SIGNING_LABEL }}):
+            - **[ShotDropVN-v${{ env.VERSION }}.ipa](https://github.com/${{ github.repository }}/releases/download/v${{ env.VERSION }}/ShotDropVN-v${{ env.VERSION }}.ipa)**
+            - Ghi chú cài test trên iPhone: nếu là bản chưa ký (`Unsigned IPA`), mở bằng **Sideloadly / AltStore / SideStore** trên máy tính để tự ký bằng Apple ID miễn phí và cài sang iPhone bất kỳ.
+          files: |
+            ShotDropVN-v${{ env.VERSION }}.ipa
+            ShotDropVN-release.ipa
+          draft: false
+          prerelease: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
