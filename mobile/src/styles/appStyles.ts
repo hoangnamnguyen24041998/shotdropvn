@@ -1317,4 +1317,70 @@ export const styles = StyleSheet.create({
   otgBtnDisabled: {
     opacity: 0.6,
   },
+  wifiConsoleCompact: {
+    paddingVertical: spacing.md,
+  },
+  wifiEndpointBox: {
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radii.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 10,
+    gap: 6,
+  },
+  wifiEndpointRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+    flexWrap: 'wrap',
+  },
+  wifiEndpointCol: {
+    gap: 2,
+    flexShrink: 1,
+  },
+  wifiEndpointMiniGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  wifiMiniBadge: {
+    gap: 2,
+  },
+  wifiFieldLabel: {
+    fontSize: 9.5,
+    fontWeight: '700',
+    color: colors.textMuted,
+    letterSpacing: 0.4,
+  },
+  wifiFieldValue: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: colors.textPrimary,
+    fontFamily: Platform.OS === 'android' ? 'monospace' : 'Menlo',
+  },
+  wifiMiniValue: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: colors.textPrimary,
+    fontFamily: Platform.OS === 'android' ? 'monospace' : 'Menlo',
+  },
+  wifiGuideBox: {
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radii.md,
+    padding: spacing.md,
+    gap: 6,
+  },
+  wifiGuideStep: {
+    fontSize: 12,
+    color: colors.textSecondary,
+    lineHeight: 17.5,
+  },
+  wifiGuideBold: {
+    fontWeight: '700',
+    color: colors.textPrimary,
+  },
 });

@@ -17,6 +17,7 @@ import {
   type ImportedOtgPhoto,
   type UsbCameraStatus,
 } from '../lib/usbOtg';
+import type { ReceivedWifiFtpPhoto } from '../lib/wifiFtp';
 import { SupabaseNotConfiguredError } from './useActiveSession';
 
 const ACTIVE_PHOTOS_FILE = 'shotdrop_active_photos.json';
@@ -112,6 +113,13 @@ export function usePhotoSync({
   // Deleting Photos State (Loading Spinner & Toast notification)
   const [isDeletingPhotos, setIsDeletingPhotos] = useState<boolean>(false);
   const [deletingCount, setDeletingCount] = useState<number>(0);
+
+  // Failed Wi-Fi FTP uploads queued for 1-tap retry if cellular/Wi-Fi drops mid-shoot
+  const [failedWifiPhotos, setFailedWifiPhotos] = useState<LocalPhotoItem[]>(
+    []
+  );
+  const failedWifiPhotosRef = useRef<LocalPhotoItem[]>([]);
+  failedWifiPhotosRef.current = failedWifiPhotos;
 
   // Refs to prevent stale closures and race conditions
   const uploadingRef = useRef<boolean>(uploading);
@@ -556,6 +564,13 @@ export function usePhotoSync({
             if (item.cameraKey) {
               uploadedCameraKeysSetRef.current.add(item.cameraKey);
             }
+            if (item.id.startsWith('wifi-ftp-')) {
+              setFailedWifiPhotos((prev) =>
+                prev.some((p) => p.id === item.id)
+                  ? prev.filter((p) => p.id !== item.id)
+                  : prev
+              );
+            }
             successCount += 1;
 
             setRecentPhotos((prev) => {
@@ -572,6 +587,11 @@ export function usePhotoSync({
             failedCount += 1;
             lastItemError =
               itemErr instanceof Error ? itemErr.message : String(itemErr);
+            if (item.id.startsWith('wifi-ftp-')) {
+              setFailedWifiPhotos((prev) =>
+                prev.some((p) => p.id === item.id) ? prev : [...prev, item]
+              );
+            }
             console.warn('[ShotDropVN] Item upload failed:', lastItemError);
           }
 
@@ -606,6 +626,23 @@ export function usePhotoSync({
           );
         }
       } catch (err) {
+        const queuedWifi = [
+          ...workQueue.slice(0),
+          ...pendingUploadQueueRef.current,
+        ].filter(
+          (p) =>
+            p.id.startsWith('wifi-ftp-') &&
+            !uploadedIdsSetRef.current.has(p.id)
+        );
+        if (queuedWifi.length > 0) {
+          setFailedWifiPhotos((prev) => {
+            const merged = [...prev];
+            for (const q of queuedWifi) {
+              if (!merged.some((m) => m.id === q.id)) merged.push(q);
+            }
+            return merged;
+          });
+        }
         pendingUploadQueueRef.current = [];
         const msg = err instanceof Error ? err.message : String(err);
         console.error('[ShotDropVN] Upload to Supabase failed:', err);
@@ -1266,6 +1303,7 @@ export function usePhotoSync({
     setRecentPhotos([]);
     setSelectedPhotoIds([]);
     setUploadedPhotoIds([]);
+    setFailedWifiPhotos([]);
     setSessionPhotosCount(0);
     uploadedIdsSetRef.current.clear();
     uploadedUrisSetRef.current.clear();
@@ -1280,6 +1318,32 @@ export function usePhotoSync({
     setStatusMessage('Chọn ảnh để upload và tạo mã QR');
   }, [addCardItemsToBaseline, refreshOtgBaselineFromCard]);
 
+  // Receive auto-pushed JPEG files from built-in Canon Wi-Fi FTP server and upload immediately to active/new QR
+  const handleIncomingWifiFtpPhotos = useCallback(
+    (incoming: ReceivedWifiFtpPhoto[]) => {
+      if (incoming.length === 0) return;
+      const items: LocalPhotoItem[] = incoming.map((p) => ({
+        id: p.id,
+        uri: p.uri,
+        filename: p.filename,
+        creationTime: p.creationTime,
+        cameraKey: p.cameraKey,
+        fileSize: p.size,
+      }));
+      setStatusMessage(
+        `Đã nhận ${items.length} ảnh qua Wi-Fi Canon → đang đẩy lên QR...`
+      );
+      void uploadPhotosBatch(items);
+    },
+    [uploadPhotosBatch]
+  );
+
+  const handleRetryFailedWifiPhotos = useCallback(async () => {
+    const retryItems = failedWifiPhotosRef.current;
+    if (retryItems.length === 0) return;
+    await uploadPhotosBatch(retryItems);
+  }, [uploadPhotosBatch]);
+
   return {
     recentPhotos,
     selectedPhotoIds,
@@ -1289,6 +1353,7 @@ export function usePhotoSync({
     uploading,
     isDeletingPhotos,
     deletingCount,
+    failedWifiCount: failedWifiPhotos.length,
     statusMessage,
     sessionPhotosCount,
     isCameraPickerVisible,
@@ -1307,6 +1372,8 @@ export function usePhotoSync({
     syncCameraUnsyncedBatch,
     handleImportSelectedCameraHandles,
     handlePullLatestFromOtgCard,
+    handleIncomingWifiFtpPhotos,
+    handleRetryFailedWifiPhotos,
     toggleSelectPhoto,
     handleLongPressPhoto,
     handleSelectAll,

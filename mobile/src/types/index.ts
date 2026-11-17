@@ -1,4 +1,5 @@
 import type { UsbCameraStatus } from '../lib/usbOtg';
+import type { WifiFtpStatus } from '../lib/wifiFtp';
 
 export interface ActiveSession {
   id: string;
@@ -24,4 +25,4 @@ export interface ToastMessage {
   message: string;
 }
 
-export type { UsbCameraStatus };
+export type { UsbCameraStatus, WifiFtpStatus };

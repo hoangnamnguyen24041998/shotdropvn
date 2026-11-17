@@ -7,11 +7,13 @@ interface AppHeaderProps {
   appVersion: string;
   activeSession: ActiveSession | null;
   usbCameraStatus: UsbCameraStatus;
+  wifiFtpRunning?: boolean;
 }
 
 export const AppHeader: React.FC<AppHeaderProps> = ({
   appVersion,
   usbCameraStatus,
+  wifiFtpRunning = false,
 }) => {
   return (
     <View style={styles.header}>
@@ -31,7 +33,15 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
       </View>
 
       <View style={styles.headerActionsRow}>
-        {/* Only show hardware OTG LIVE badge when physical USB cable is connected; NO 'LIVE QR' text */}
+        {/* Show live hardware / wireless transport badges */}
+        {wifiFtpRunning && (
+          <View style={[styles.statusBadge, styles.statusBadgeLive]}>
+            <View style={[styles.statusDot, styles.dotLive]} />
+            <Text style={[styles.statusBadgeText, styles.statusBadgeTextLive]}>
+              WIFI FTP
+            </Text>
+          </View>
+        )}
         {usbCameraStatus.connected && (
           <View style={[styles.statusBadge, styles.statusBadgeLive]}>
             <View style={[styles.statusDot, styles.dotLive]} />

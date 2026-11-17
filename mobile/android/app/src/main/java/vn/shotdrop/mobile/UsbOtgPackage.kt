@@ -9,7 +9,10 @@ class UsbOtgPackage : ReactPackage {
   override fun createNativeModules(
     reactContext: ReactApplicationContext
   ): List<NativeModule> {
-    return listOf(UsbOtgModule(reactContext))
+    return listOf(
+      UsbOtgModule(reactContext),
+      WifiFtpModule(reactContext)
+    )
   }
 
   override fun createViewManagers(

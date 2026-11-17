@@ -14,11 +14,13 @@ import { useToast } from './src/hooks/useToast';
 import { useActiveSession } from './src/hooks/useActiveSession';
 import { useUsbCamera } from './src/hooks/useUsbCamera';
 import { usePhotoSync } from './src/hooks/usePhotoSync';
+import { useWifiFtp } from './src/hooks/useWifiFtp';
 
 // Modular UI Components
 import { AppHeader } from './src/components/AppHeader';
 import { QrStudioDeck } from './src/components/QrStudioDeck';
 import { OtgTetherConsole } from './src/components/OtgTetherConsole';
+import { WifiFtpConsole } from './src/components/WifiFtpConsole';
 import { PhotoTile } from './src/components/PhotoTile';
 import { EmptyPhotoView } from './src/components/EmptyPhotoView';
 import { SelectionFloatingBar } from './src/components/SelectionFloatingBar';
@@ -30,8 +32,8 @@ import { ToastBanner } from './src/components/ToastBanner';
 // Styles
 import { styles } from './src/styles/appStyles';
 
-export const APP_VERSION = '1.2.14';
-export const APP_BUILD = 17;
+export const APP_VERSION = '1.2.15';
+export const APP_BUILD = 18;
 
 export default function App() {
   const { toast, showToast } = useToast();
@@ -56,6 +58,7 @@ export default function App() {
 
   // Photo Synchronization Hook forward declarations
   const clearSessionPhotosRef = useRef<() => void>(() => {});
+  const clearWifiInboxRef = useRef<() => void>(() => {});
   const restoreSessionPhotosRef = useRef<
     (session: NonNullable<typeof activeSession>) => Promise<void>
   >(async () => {});
@@ -81,6 +84,7 @@ export default function App() {
     onShowToast: showToast,
     onSessionEnded: () => {
       clearSessionPhotosRef.current();
+      clearWifiInboxRef.current();
     },
     onSessionRestored: (restoredSession) => {
       void restoreSessionPhotosRef.current(restoredSession);
@@ -97,6 +101,7 @@ export default function App() {
     uploading,
     isDeletingPhotos,
     deletingCount,
+    failedWifiCount,
     statusMessage,
     sessionPhotosCount,
     isCameraPickerVisible,
@@ -113,6 +118,8 @@ export default function App() {
     handleSyncCameraPhotos,
     syncCameraUnsyncedBatch,
     handleImportSelectedCameraHandles,
+    handleIncomingWifiFtpPhotos,
+    handleRetryFailedWifiPhotos,
     toggleSelectPhoto,
     handleLongPressPhoto,
     handleSelectAll,
@@ -136,9 +143,26 @@ export default function App() {
     setUsbCameraStatus,
   });
 
+  // Built-in Canon Wi-Fi FTP Receiver Hook
+  const {
+    wifiFtpStatus,
+    isWifiFtpEnabled,
+    isNativeWifiFtpAvailable,
+    toggleWifiFtpEnabled,
+    refreshWifiFtpStatus,
+    clearWifiFtpReceiverInbox,
+  } = useWifiFtp({
+    onPhotoReceived: handleIncomingWifiFtpPhotos,
+    onStatusMessage: (msg) => showToast('info', msg),
+  });
+
   useEffect(() => {
     clearSessionPhotosRef.current = clearSessionPhotos;
   }, [clearSessionPhotos]);
+
+  useEffect(() => {
+    clearWifiInboxRef.current = clearWifiFtpReceiverInbox;
+  }, [clearWifiFtpReceiverInbox]);
 
   useEffect(() => {
     restoreSessionPhotosRef.current = restoreSessionPhotos;
@@ -275,6 +299,7 @@ export default function App() {
         appVersion={APP_VERSION}
         activeSession={activeSession}
         usbCameraStatus={usbCameraStatus}
+        wifiFtpRunning={isWifiFtpEnabled && wifiFtpStatus.running}
       />
 
       <FlatList
@@ -314,6 +339,18 @@ export default function App() {
               onConnectOtg={handleConnectUsbOtgCamera}
               onSelectOtgFolder={handleSelectOtgFolder}
               onSyncCameraPhotos={() => void handleSyncCameraPhotos()}
+            />
+
+            {/* 3. Canon Wi-Fi FTP Receiver Console */}
+            <WifiFtpConsole
+              wifiFtpStatus={wifiFtpStatus}
+              isWifiFtpEnabled={isWifiFtpEnabled}
+              isAvailable={isNativeWifiFtpAvailable}
+              uploading={uploading}
+              failedWifiCount={failedWifiCount}
+              onToggleWifiFtp={toggleWifiFtpEnabled}
+              onRefreshStatus={() => void refreshWifiFtpStatus()}
+              onRetryFailed={() => void handleRetryFailedWifiPhotos()}
             />
           </View>
         }
