@@ -41,6 +41,7 @@ import {
   CheckIcon,
   CloseIcon,
   DownloadIcon,
+  FilterPaletteIcon,
   GridLayoutIcon,
   RefreshIcon,
 } from '@/components/WebIcons';
@@ -238,6 +239,7 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
   const [sessionJustEndedNotice, setSessionJustEndedNotice] = useState<boolean>(false);
   const [activeFilter, setActiveFilter] = useState<PhotoFilterId>('original');
   const [filterIntensity, setFilterIntensity] = useState<number>(85);
+  const [showFilterStudio, setShowFilterStudio] = useState<boolean>(true);
 
   // iPhone / iPad Photo Library save support (hydration-safe via useSyncExternalStore)
   const emptySubscribe = useCallback(() => () => {}, []);
@@ -844,6 +846,25 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setShowFilterStudio((prev) => !prev)}
+              aria-pressed={showFilterStudio}
+              aria-label="Mở hoặc đóng bộ lọc màu nhanh"
+              className={`min-h-[40px] px-3 py-1.5 rounded-full border text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer ${
+                activeFilter !== 'original'
+                  ? 'bg-emerald-600 border-emerald-600 text-white shadow-xs'
+                  : showFilterStudio
+                    ? 'bg-stone-900 border-stone-900 text-white shadow-xs'
+                    : 'bg-white border-stone-200/90 hover:bg-stone-100 text-stone-800'
+              }`}
+            >
+              <FilterPaletteIcon className="w-3.5 h-3.5" />
+              <span>
+                {activeFilter !== 'original' ? 'Đang lọc' : 'Bộ lọc'}
+              </span>
+            </button>
+
             {photos.length > 1 && (
               <button
                 type="button"
@@ -907,24 +928,28 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
 
       {/* Direct Photo List (Masonry Grid) */}
       <main className="max-w-6xl mx-auto px-3 sm:px-6 py-4 pb-24">
-        {/* Quick Filter Presets (MagiMir style) + Standalone Copy Album Link Button */}
-        {photos.length > 0 && (
-          <div className="mb-3.5 flex flex-wrap items-start justify-between gap-2.5">
-            <FilterStrip
-              selectedFilter={activeFilter}
-              intensity={filterIntensity}
-              previewImageUrl={firstPreviewThumbUrl}
-              onSelectFilter={setActiveFilter}
-              onChangeIntensity={setFilterIntensity}
-              variant="light"
-            />
-            {!isSessionEnded && (
-              <ShareLinkButton
-                copied={copiedLink}
-                onCopy={handleCopyLink}
-                label="Sao chép link album"
-                copiedLabel="Đã chép link album"
+        {/* Studio Quick Filter Panel + Standalone Copy Album Link Button */}
+        {(showFilterStudio || (!isSessionEnded && photos.length > 0)) && (
+          <div className="mb-4 space-y-2.5">
+            {showFilterStudio && (
+              <FilterStrip
+                selectedFilter={activeFilter}
+                intensity={filterIntensity}
+                previewImageUrl={firstPreviewThumbUrl}
+                onSelectFilter={setActiveFilter}
+                onChangeIntensity={setFilterIntensity}
+                variant="light"
               />
+            )}
+            {!isSessionEnded && photos.length > 0 && (
+              <div className="flex justify-end">
+                <ShareLinkButton
+                  copied={copiedLink}
+                  onCopy={handleCopyLink}
+                  label="Sao chép link album"
+                  copiedLabel="Đã chép link album"
+                />
+              </div>
             )}
           </div>
         )}

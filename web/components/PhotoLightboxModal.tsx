@@ -149,6 +149,7 @@ export function PhotoLightboxModal({
           onSelectFilter={onSelectFilter}
           onChangeIntensity={onChangeFilterIntensity}
           variant="dark"
+          compact
         />
 
         <div className="max-w-sm w-full mx-auto space-y-1.5">
