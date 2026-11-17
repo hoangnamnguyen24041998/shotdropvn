@@ -8,6 +8,7 @@ interface AppHeaderProps {
   activeSession: ActiveSession | null;
   usbCameraStatus: UsbCameraStatus;
   wifiFtpRunning?: boolean;
+  connectionMode?: 'otg' | 'wifi';
 }
 
 export const AppHeader: React.FC<AppHeaderProps> = ({
@@ -15,6 +16,8 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   usbCameraStatus,
   wifiFtpRunning = false,
 }) => {
+  const showStandbyBadge = !usbCameraStatus.connected && !wifiFtpRunning;
+
   return (
     <View style={styles.header}>
       <View style={styles.brandRow}>
@@ -33,7 +36,6 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
       </View>
 
       <View style={styles.headerActionsRow}>
-        {/* Show live hardware / wireless transport badges */}
         {wifiFtpRunning && (
           <View style={[styles.statusBadge, styles.statusBadgeLive]}>
             <View style={[styles.statusDot, styles.dotLive]} />
@@ -48,6 +50,12 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
             <Text style={[styles.statusBadgeText, styles.statusBadgeTextLive]}>
               OTG LIVE
             </Text>
+          </View>
+        )}
+        {showStandbyBadge && (
+          <View style={[styles.statusBadge, styles.statusBadgeStandby]}>
+            <View style={[styles.statusDot, styles.dotStandby]} />
+            <Text style={styles.statusBadgeText}>CHỜ KẾT NỐI</Text>
           </View>
         )}
       </View>

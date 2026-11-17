@@ -10,6 +10,7 @@ import {
   useSyncExternalStore,
 } from 'react';
 import Image from 'next/image';
+import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import {
@@ -259,7 +260,7 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
     } catch {
       return null;
     }
-  }, [session?.ended_at]);
+  }, [session]);
 
   const markImageLoaded = useCallback((photoId: string) => {
     setLoadedMap((prev) =>
@@ -655,7 +656,7 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
       clearInterval(pollInterval);
       void supabase.removeChannel(channel);
     };
-  }, [fetchLocalRelay, hash, session?.id]);
+  }, [fetchLocalRelay, hash, session?.ended_at, session?.id, session?.is_active]);
 
   // 3. Smart Download:
   //    - iPhone / iPad: opens native Share Sheet ("Lưu ảnh / Save Image" directly into Photos Album)
@@ -921,9 +922,9 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
                 type="button"
                 onClick={handleToggleSelectionMode}
                 aria-pressed={selectionMode}
-                className={`min-h-[36px] px-2.5 py-1.5 rounded-full border text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer ${
+                className={`min-h-[40px] px-3 py-1.5 rounded-full border text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer ${
                   selectionMode
-                    ? 'bg-stone-900 border-stone-900 text-white'
+                    ? 'bg-stone-900 border-stone-900 text-white shadow-xs'
                     : 'bg-white border-stone-200/90 hover:bg-stone-100 text-stone-800'
                 }`}
               >
@@ -954,7 +955,7 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
                     ? 'Chuyển sang lưới thu gọn'
                     : 'Chuyển sang lưới ảnh lớn'
                 }
-                className="min-h-[36px] px-2.5 py-1.5 rounded-full bg-white border border-stone-200/90 hover:bg-stone-100 text-xs font-bold text-stone-800 inline-flex items-center gap-1.5 transition cursor-pointer"
+                className="min-h-[40px] px-3 py-1.5 rounded-full bg-white border border-stone-200/90 hover:bg-stone-100 text-xs font-bold text-stone-800 inline-flex items-center gap-1.5 transition cursor-pointer"
               >
                 <svg
                   className="w-3.5 h-3.5 text-stone-700"
@@ -1013,7 +1014,34 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
       )}
 
       {/* Direct Photo List (Masonry Grid) */}
-      <main className="max-w-6xl mx-auto px-3 sm:px-6 py-4 pb-16">
+      <main className="max-w-6xl mx-auto px-3 sm:px-6 py-4 pb-24">
+        {/* Live Session Utility Strip (copy link + clear save hint for mobile/iOS) */}
+        {!isSessionEnded && photos.length > 0 && (
+          <section
+            aria-label="Thông tin album đang phát trực tiếp"
+            className="mb-4 px-4 py-3 rounded-2xl bg-white border border-stone-200/90 shadow-2xs flex flex-wrap items-center justify-between gap-2.5"
+          >
+            <p className="text-xs text-stone-700 font-medium leading-relaxed">
+              {isAppleMobile ? (
+                <>
+                  Chạm <strong className="text-stone-900">Lưu ảnh</strong> hoặc chọn <strong className="text-stone-900">Lưu nhiều</strong> → <strong className="text-stone-900">Lưu ảnh (Save Image)</strong> để lưu thẳng vào Album Ảnh.
+                </>
+              ) : (
+                <>
+                  Chạm vào ảnh để phóng to chất lượng gốc hoặc bấm <strong className="text-stone-900">Tải ảnh</strong> về máy.
+                </>
+              )}
+            </p>
+
+            <button
+              type="button"
+              onClick={handleCopyLink}
+              className="min-h-[38px] px-3.5 py-1.5 rounded-full bg-stone-100 hover:bg-stone-200/80 text-xs font-bold text-stone-800 border border-stone-200/90 inline-flex items-center gap-1.5 transition active:scale-95 cursor-pointer shrink-0"
+            >
+              <span>{copiedLink ? 'Đã chép link album' : 'Sao chép link album'}</span>
+            </button>
+          </section>
+        )}
         {/* Editorial Session Archive Banner when Session Ended and has photos */}
         {isSessionEnded && photos.length > 0 && (
           <section
@@ -1204,12 +1232,12 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
                   >
                     <span>{copiedLink ? 'Đã sao chép link' : 'Sao chép link'}</span>
                   </button>
-                  <a
+                  <Link
                     href="/"
                     className="min-h-[40px] px-4 py-2 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-800 text-xs font-bold border border-stone-200/90 inline-flex items-center gap-2 transition active:scale-95 cursor-pointer"
                   >
                     <span>Về trang chủ</span>
-                  </a>
+                  </Link>
                 </div>
               </div>
             ) : (
@@ -1359,7 +1387,7 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
                         );
                       }}
                       disabled={isDownloading}
-                      className="absolute bottom-2.5 right-2.5 z-20 min-h-[36px] bg-black/80 hover:bg-black text-white text-xs font-bold px-3.5 py-1.5 rounded-full backdrop-blur-xs flex items-center gap-1.5 shadow-sm transition active:scale-95 disabled:opacity-50 cursor-pointer"
+                      className="absolute bottom-2.5 right-2.5 z-20 min-h-[40px] bg-stone-950/85 hover:bg-black text-white text-xs font-bold px-3.5 py-2 rounded-full backdrop-blur-xs flex items-center gap-1.5 shadow-sm transition active:scale-95 disabled:opacity-50 cursor-pointer"
                     >
                       {isDownloading ? (
                         <>
@@ -1400,7 +1428,7 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
           role="dialog"
           aria-modal="true"
           aria-label="Xem ảnh kích thước gốc"
-          className="fixed inset-0 z-50 bg-black/94 backdrop-blur-xs flex flex-col justify-between p-3 sm:p-5"
+          className="fixed inset-0 z-50 bg-black/94 backdrop-blur-xs flex flex-col justify-between px-3 sm:px-5 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))]"
           onClick={() => setActivePhotoId(null)}
         >
           {/* Top Bar */}
@@ -1557,7 +1585,7 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
 
       {/* Floating Multi-Select Batch Save Bar */}
       {selectionMode && (
-        <div className="fixed bottom-4 inset-x-3 z-40 flex justify-center pointer-events-none">
+        <div className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] inset-x-3 z-40 flex justify-center pointer-events-none">
           <div className="pointer-events-auto max-w-lg w-full rounded-2xl bg-stone-900/95 backdrop-blur-md text-white px-3.5 py-2.5 shadow-2xl border border-white/15 flex items-center justify-between gap-2 flex-wrap">
             <div className="flex items-center gap-2 text-xs font-bold">
               <span>Đã chọn {selectedPhotoIds.length}</span>

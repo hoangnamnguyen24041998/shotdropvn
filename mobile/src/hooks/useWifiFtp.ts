@@ -31,7 +31,8 @@ export function useWifiFtp({
   const onStatusMessageRef = useRef(onStatusMessage);
   onStatusMessageRef.current = onStatusMessage;
 
-  const [isWifiFtpEnabled, setIsWifiFtpEnabled] = useState<boolean>(true);
+  // Start OFF on fresh launch so unconnected empty UI stays clean until user turns Wi-Fi connect mode ON
+  const [isWifiFtpEnabled, setIsWifiFtpEnabled] = useState<boolean>(false);
   const [prefLoaded, setPrefLoaded] = useState<boolean>(false);
   const [wifiFtpStatus, setWifiFtpStatus] = useState<WifiFtpStatus>(
     DEFAULT_WIFI_FTP_STATUS

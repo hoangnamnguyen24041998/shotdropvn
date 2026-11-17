@@ -4,6 +4,8 @@ import {
   Animated,
   FlatList,
   PanResponder,
+  Platform,
+  Pressable,
   Text,
   View,
 } from 'react-native';
@@ -15,12 +17,22 @@ import { useActiveSession } from './src/hooks/useActiveSession';
 import { useUsbCamera } from './src/hooks/useUsbCamera';
 import { usePhotoSync } from './src/hooks/usePhotoSync';
 import { useWifiFtp } from './src/hooks/useWifiFtp';
+import { getAndroidSystemBottomInset } from './src/lib/usbOtg';
 
 // Modular UI Components
 import { AppHeader } from './src/components/AppHeader';
 import { QrStudioDeck } from './src/components/QrStudioDeck';
 import { OtgTetherConsole } from './src/components/OtgTetherConsole';
 import { WifiFtpConsole } from './src/components/WifiFtpConsole';
+import {
+  ConnectionGuideModal,
+  type ConnectionMode,
+} from './src/components/ConnectionGuideModal';
+import {
+  BookGuideIcon,
+  UsbCableIcon,
+  WifiSignalIcon,
+} from './src/components/Icons';
 import { PhotoTile } from './src/components/PhotoTile';
 import { EmptyPhotoView } from './src/components/EmptyPhotoView';
 import { SelectionFloatingBar } from './src/components/SelectionFloatingBar';
@@ -29,17 +41,28 @@ import { CameraOtgPickerModal } from './src/components/CameraOtgPickerModal';
 import { DeletingSpinnerModal } from './src/components/DeletingSpinnerModal';
 import { ToastBanner } from './src/components/ToastBanner';
 
-// Styles
+// Styles & Tokens
 import { styles } from './src/styles/appStyles';
+import { colors } from './src/theme/tokens';
 
-export const APP_VERSION = '1.2.15';
-export const APP_BUILD = 18;
+export const APP_VERSION = '1.2.16';
+export const APP_BUILD = 19;
 
 export default function App() {
   const { toast, showToast } = useToast();
 
   const [isSelectionMenuExpanded, setIsSelectionMenuExpanded] =
     useState<boolean>(false);
+  const [connectionMode, setConnectionMode] = useState<ConnectionMode>('otg');
+  const [isGuideVisible, setIsGuideVisible] = useState<boolean>(false);
+  const [androidBottomInset, setAndroidBottomInset] = useState<number>(
+    Platform.OS === 'android' ? 48 : 0
+  );
+
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    void getAndroidSystemBottomInset().then(setAndroidBottomInset);
+  }, []);
 
   // USB Camera Hook
   const {
@@ -55,6 +78,21 @@ export default function App() {
   });
 
   const isOtgConnected = usbCameraStatus.connected || Boolean(otgDirectoryUri);
+  const hasUsbHardwareActivity =
+    usbCameraStatus.connected ||
+    Boolean(usbCameraStatus.usbAttached) ||
+    Boolean(otgDirectoryUri) ||
+    (usbCameraStatus.status !== 'NO_USB_DEVICE' &&
+      usbCameraStatus.status !== 'UNSUPPORTED_PLATFORM');
+  const prevUsbActivityRef = useRef<boolean>(false);
+
+  // Auto-focus USB OTG tab whenever a physical USB OTG device is newly plugged in
+  useEffect(() => {
+    if (hasUsbHardwareActivity && !prevUsbActivityRef.current) {
+      setConnectionMode('otg');
+    }
+    prevUsbActivityRef.current = hasUsbHardwareActivity;
+  }, [hasUsbHardwareActivity]);
 
   // Photo Synchronization Hook forward declarations
   const clearSessionPhotosRef = useRef<() => void>(() => {});
@@ -294,12 +332,13 @@ export default function App() {
     <View style={styles.safeArea}>
       <ExpoStatusBar style="dark" />
 
-      {/* App Header (No STANDBY view, no sub description, no URL config button) */}
+      {/* App Header */}
       <AppHeader
         appVersion={APP_VERSION}
         activeSession={activeSession}
         usbCameraStatus={usbCameraStatus}
         wifiFtpRunning={isWifiFtpEnabled && wifiFtpStatus.running}
+        connectionMode={connectionMode}
       />
 
       <FlatList
@@ -309,6 +348,9 @@ export default function App() {
         columnWrapperStyle={styles.gridRow}
         contentContainerStyle={[
           styles.listContent,
+          Platform.OS === 'android' && {
+            paddingBottom: Math.max(56, androidBottomInset + 24),
+          },
           selectedPhotoIds.length > 0 && styles.listContentWithBottomBar,
         ]}
         showsVerticalScrollIndicator={false}
@@ -327,8 +369,87 @@ export default function App() {
               onEndSession={handleEndSession}
             />
 
-            {/* 2. USB OTG Tether Console (ONLY rendered when USB OTG / Hub / Camera / SAF folder is present) */}
+            {/* 2. Mode Switcher (USB OTG <-> Wi-Fi Canon) + Guide Trigger */}
+            <View style={styles.modeToolbar}>
+              <View style={styles.modeSegmentTrack} accessibilityRole="tablist">
+                <Pressable
+                  onPress={() => setConnectionMode('otg')}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: connectionMode === 'otg' }}
+                  accessibilityLabel="Chế độ cắm cáp USB OTG"
+                  style={[
+                    styles.modeSegmentBtn,
+                    connectionMode === 'otg' && styles.modeSegmentBtnActive,
+                  ]}
+                >
+                  <UsbCableIcon
+                    size={15}
+                    color={
+                      connectionMode === 'otg'
+                        ? colors.textPrimary
+                        : colors.textSecondary
+                    }
+                  />
+                  <Text
+                    style={[
+                      styles.modeSegmentText,
+                      connectionMode === 'otg' && styles.modeSegmentTextActive,
+                    ]}
+                  >
+                    USB OTG
+                  </Text>
+                  {isOtgConnected && <View style={styles.modeLiveDot} />}
+                </Pressable>
+
+                <Pressable
+                  onPress={() => setConnectionMode('wifi')}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: connectionMode === 'wifi' }}
+                  accessibilityLabel="Chế độ Wi-Fi Canon FTP"
+                  style={[
+                    styles.modeSegmentBtn,
+                    connectionMode === 'wifi' && styles.modeSegmentBtnActive,
+                  ]}
+                >
+                  <WifiSignalIcon
+                    size={15}
+                    color={
+                      connectionMode === 'wifi'
+                        ? colors.textPrimary
+                        : colors.textSecondary
+                    }
+                  />
+                  <Text
+                    style={[
+                      styles.modeSegmentText,
+                      connectionMode === 'wifi' && styles.modeSegmentTextActive,
+                    ]}
+                  >
+                    Wi-Fi Canon
+                  </Text>
+                  {isWifiFtpEnabled && wifiFtpStatus.running && (
+                    <View style={styles.modeLiveDot} />
+                  )}
+                </Pressable>
+              </View>
+
+              <Pressable
+                onPress={() => setIsGuideVisible(true)}
+                accessibilityRole="button"
+                accessibilityLabel="Xem hướng dẫn kết nối"
+                style={({ pressed }) => [
+                  styles.guidePillBtn,
+                  pressed && styles.subtlePressed,
+                ]}
+              >
+                <BookGuideIcon size={16} color={colors.textPrimary} />
+                <Text style={styles.guidePillText}>Hướng dẫn</Text>
+              </Pressable>
+            </View>
+
+            {/* 3. USB OTG Console (Clean empty state until OTG plugged in) */}
             <OtgTetherConsole
+              visible={connectionMode === 'otg'}
               usbCameraStatus={usbCameraStatus}
               isOtgLiveEnabled={isOtgLiveEnabled}
               otgDirectoryUri={otgDirectoryUri}
@@ -339,10 +460,12 @@ export default function App() {
               onConnectOtg={handleConnectUsbOtgCamera}
               onSelectOtgFolder={handleSelectOtgFolder}
               onSyncCameraPhotos={() => void handleSyncCameraPhotos()}
+              onOpenGuide={() => setIsGuideVisible(true)}
             />
 
-            {/* 3. Canon Wi-Fi FTP Receiver Console */}
+            {/* 4. Canon Wi-Fi FTP Receiver Console (Clean empty state until Wi-Fi turned ON) */}
             <WifiFtpConsole
+              visible={connectionMode === 'wifi'}
               wifiFtpStatus={wifiFtpStatus}
               isWifiFtpEnabled={isWifiFtpEnabled}
               isAvailable={isNativeWifiFtpAvailable}
@@ -351,6 +474,7 @@ export default function App() {
               onToggleWifiFtp={toggleWifiFtpEnabled}
               onRefreshStatus={() => void refreshWifiFtpStatus()}
               onRetryFailed={() => void handleRetryFailedWifiPhotos()}
+              onOpenGuide={() => setIsGuideVisible(true)}
             />
           </View>
         }
@@ -379,7 +503,22 @@ export default function App() {
             }}
           />
         )}
-        ListEmptyComponent={<EmptyPhotoView />}
+        ListEmptyComponent={
+          isOtgConnected ||
+          (isWifiFtpEnabled &&
+            wifiFtpStatus.running &&
+            Boolean(wifiFtpStatus.primaryIp)) ? (
+            <EmptyPhotoView
+              connectionMode={connectionMode}
+              isOtgConnected={isOtgConnected}
+              isWifiReady={
+                isWifiFtpEnabled &&
+                wifiFtpStatus.running &&
+                Boolean(wifiFtpStatus.primaryIp)
+              }
+            />
+          ) : undefined
+        }
         ListFooterComponent={
           <View style={styles.versionFooterWrap}>
             <Text style={styles.versionFooterText}>
@@ -438,6 +577,14 @@ export default function App() {
         }
         onSyncUnsynced={(limit) => void syncCameraUnsyncedBatch(limit)}
         onSwitchToPhoneGallery={() => void handlePickFromPhoneGallery()}
+      />
+
+      {/* Connection Guide Modal (USB OTG & Wi-Fi Canon FTP) */}
+      <ConnectionGuideModal
+        visible={isGuideVisible}
+        initialTab={connectionMode}
+        wifiFtpStatus={wifiFtpStatus}
+        onClose={() => setIsGuideVisible(false)}
       />
 
       {/* Deleting Spinner Modal */}

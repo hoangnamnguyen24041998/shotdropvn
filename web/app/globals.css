@@ -38,6 +38,12 @@ body {
   outline-offset: 2px;
 }
 
+button,
+a,
+[role="button"] {
+  touch-action: manipulation;
+}
+
 /* Custom themed scrollbar */
 ::-webkit-scrollbar {
   width: 8px;

@@ -1,11 +1,17 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { Platform, Pressable, Text, View } from 'react-native';
-import { DownloadTrayIcon, WifiSignalIcon } from './Icons';
+import {
+  BookGuideIcon,
+  DownloadTrayIcon,
+  RefreshIcon,
+  WifiSignalIcon,
+} from './Icons';
 import { styles } from '../styles/appStyles';
 import { colors } from '../theme/tokens';
 import type { WifiFtpStatus } from '../types';
 
 interface WifiFtpConsoleProps {
+  visible: boolean;
   wifiFtpStatus: WifiFtpStatus;
   isWifiFtpEnabled: boolean;
   isAvailable: boolean;
@@ -14,9 +20,11 @@ interface WifiFtpConsoleProps {
   onToggleWifiFtp: () => void;
   onRefreshStatus: () => void;
   onRetryFailed: () => void;
+  onOpenGuide: () => void;
 }
 
 export const WifiFtpConsole: React.FC<WifiFtpConsoleProps> = ({
+  visible,
   wifiFtpStatus,
   isWifiFtpEnabled,
   isAvailable,
@@ -25,42 +33,119 @@ export const WifiFtpConsole: React.FC<WifiFtpConsoleProps> = ({
   onToggleWifiFtp,
   onRefreshStatus,
   onRetryFailed,
+  onOpenGuide,
 }) => {
-  const [showGuide, setShowGuide] = useState<boolean>(false);
-
-  if (Platform.OS !== 'android' || !isAvailable) {
+  if (!visible || Platform.OS !== 'android' || !isAvailable) {
     return null;
   }
 
   const isRunning = isWifiFtpEnabled && wifiFtpStatus.running;
   const hasIp = Boolean(wifiFtpStatus.primaryIp);
 
-  // Compact single-row collapsed state when user explicitly turns Wi-Fi FTP OFF
+  // Clean Empty / Unconnected UI when user hasn't enabled Wi-Fi FTP connect mode yet
   if (!isWifiFtpEnabled) {
     return (
-      <View style={[styles.tetherConsole, styles.wifiConsoleCompact]}>
+      <View style={styles.connectionEmptyCard}>
+        <View style={styles.connectionEmptyIconBadge}>
+          <WifiSignalIcon size={22} color={colors.textPrimary} />
+        </View>
+        <Text style={styles.connectionEmptyTitle}>
+          Chưa bật kết nối Wi-Fi Canon
+        </Text>
+        <Text style={styles.connectionEmptySub}>
+          Bật chế độ Wi-Fi FTP để điện thoại làm trạm nhận ảnh trực tiếp từ Canon FTP Transfer và tự đẩy lên mã QR.
+        </Text>
+
+        <View style={styles.otgActionButtonsRow}>
+          <Pressable
+            onPress={onToggleWifiFtp}
+            accessibilityRole="button"
+            accessibilityLabel="Bật kết nối Wi-Fi FTP"
+            style={({ pressed }) => [
+              styles.otgPrimaryBtn,
+              { flex: 1.15 },
+              pressed && styles.primaryPressed,
+            ]}
+          >
+            <WifiSignalIcon size={16} color={colors.textInverse} />
+            <Text style={styles.otgPrimaryBtnText}>Bật kết nối Wi-Fi</Text>
+          </Pressable>
+
+          <Pressable
+            onPress={onOpenGuide}
+            accessibilityRole="button"
+            accessibilityLabel="Xem hướng dẫn kết nối Wi-Fi Canon"
+            style={({ pressed }) => [
+              styles.otgSecondaryBtn,
+              { flex: 0.85 },
+              pressed && styles.subtlePressed,
+            ]}
+          >
+            <BookGuideIcon size={16} color={colors.textPrimary} />
+            <Text style={styles.otgSecondaryBtnText}>Hướng dẫn</Text>
+          </Pressable>
+        </View>
+      </View>
+    );
+  }
+
+  // Enabled, but no Hotspot / Wi-Fi LAN IP detected yet -> clean waiting empty state
+  if (isRunning && !hasIp && !wifiFtpStatus.error) {
+    return (
+      <View style={[styles.tetherConsole, styles.tetherConsoleWarning]}>
         <View style={styles.otgHeaderRow}>
           <View style={styles.otgTitleCol}>
             <View style={styles.otgStatusHeadlineRow}>
-              <View style={[styles.statusDot, styles.dotStandby]} />
+              <View style={[styles.statusDot, styles.dotWarning]} />
               <Text style={styles.otgHeadline} numberOfLines={1}>
-                Wi-Fi Canon (FTP) • Đang tắt
+                Wi-Fi FTP • Chưa có mạng
               </Text>
             </View>
-            <Text style={styles.otgSubtext} numberOfLines={1}>
-              Bật để nhận ảnh tự động từ Canon FTP Transfer → QR
+            <Text style={styles.otgSubtext}>
+              Hãy bật Điểm phát sóng (Hotspot) trên điện thoại để giữ 4G/5G đẩy lên server, hoặc kết nối chung router Wi-Fi với máy ảnh.
             </Text>
           </View>
 
           <Pressable
             onPress={onToggleWifiFtp}
-            hitSlop={8}
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
             accessibilityRole="switch"
-            accessibilityState={{ checked: false }}
-            style={[styles.otgToggleBtn, styles.otgToggleBtnOff]}
+            accessibilityState={{ checked: true }}
+            accessibilityLabel="Tắt chế độ nhận ảnh Wi-Fi FTP"
+            style={[styles.otgToggleBtn, styles.otgToggleBtnOn]}
           >
-            <WifiSignalIcon size={13} color={colors.textSecondary} />
-            <Text style={styles.otgToggleBtnText}>BẬT FTP</Text>
+            <WifiSignalIcon size={13} color={colors.textInverse} />
+            <Text style={[styles.otgToggleBtnText, styles.otgToggleBtnTextOn]}>
+              BẬT
+            </Text>
+          </Pressable>
+        </View>
+
+        <View style={styles.otgActionButtonsRow}>
+          <Pressable
+            onPress={onRefreshStatus}
+            accessibilityRole="button"
+            accessibilityLabel="Làm mới địa chỉ IP Wi-Fi"
+            style={({ pressed }) => [
+              styles.otgPrimaryBtn,
+              pressed && styles.primaryPressed,
+            ]}
+          >
+            <RefreshIcon size={16} color={colors.textInverse} />
+            <Text style={styles.otgPrimaryBtnText}>Làm mới IP</Text>
+          </Pressable>
+
+          <Pressable
+            onPress={onOpenGuide}
+            accessibilityRole="button"
+            accessibilityLabel="Xem hướng dẫn kết nối Wi-Fi Canon"
+            style={({ pressed }) => [
+              styles.otgSecondaryBtn,
+              pressed && styles.subtlePressed,
+            ]}
+          >
+            <BookGuideIcon size={16} color={colors.textPrimary} />
+            <Text style={styles.otgSecondaryBtnText}>Hướng dẫn</Text>
           </Pressable>
         </View>
       </View>
@@ -77,9 +162,7 @@ export const WifiFtpConsole: React.FC<WifiFtpConsoleProps> = ({
     ? 'Lỗi Wi-Fi FTP'
     : wifiFtpStatus.receivedCount > 0
       ? `Wi-Fi FTP • Đã nhận ${wifiFtpStatus.receivedCount}`
-      : hasIp
-        ? 'Wi-Fi Canon FTP'
-        : 'Wi-Fi FTP • Chờ mạng';
+      : 'Wi-Fi Canon FTP';
 
   return (
     <View style={[styles.tetherConsole, cardVariant]}>
@@ -102,15 +185,13 @@ export const WifiFtpConsole: React.FC<WifiFtpConsoleProps> = ({
               ? wifiFtpStatus.error
               : wifiFtpStatus.lastFilename
                 ? `Mới nhận: ${wifiFtpStatus.lastFilename} → tự đẩy lên QR.`
-                : hasIp
-                  ? 'Sẵn sàng — bật FTP Transfer trên Canon & chụp để tự động đẩy lên QR.'
-                  : 'Bật Điểm phát sóng (Hotspot) để giữ 4G/5G up server, hoặc nối chung Wi-Fi với máy ảnh.'}
+                : 'Sẵn sàng — bật FTP Transfer trên Canon & chụp để tự động đẩy lên QR.'}
           </Text>
         </View>
 
         <Pressable
           onPress={onToggleWifiFtp}
-          hitSlop={8}
+          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
           accessibilityRole="switch"
           accessibilityState={{ checked: true }}
           accessibilityLabel="Bật hoặc tắt nhận ảnh Canon Wi-Fi FTP"
@@ -153,7 +234,7 @@ export const WifiFtpConsole: React.FC<WifiFtpConsoleProps> = ({
 
         {wifiFtpStatus.allIps.length > 1 && (
           <Text style={styles.otgDiagnosticText} numberOfLines={1}>
-            {`IP khác trên máy: ${wifiFtpStatus.allIps.slice(1).join(', ')}`}
+            {`IP khác: ${wifiFtpStatus.allIps.slice(1).join(', ')}`}
           </Text>
         )}
       </View>
@@ -162,26 +243,27 @@ export const WifiFtpConsole: React.FC<WifiFtpConsoleProps> = ({
         <Pressable
           onPress={onRefreshStatus}
           accessibilityRole="button"
+          accessibilityLabel="Làm mới địa chỉ IP Wi-Fi"
           style={({ pressed }) => [
             styles.otgSecondaryBtn,
             pressed && styles.subtlePressed,
           ]}
         >
-          <WifiSignalIcon size={15} color={colors.textPrimary} />
+          <RefreshIcon size={15} color={colors.textPrimary} />
           <Text style={styles.otgSecondaryBtnText}>Làm mới IP</Text>
         </Pressable>
 
         <Pressable
-          onPress={() => setShowGuide((prev) => !prev)}
+          onPress={onOpenGuide}
           accessibilityRole="button"
+          accessibilityLabel="Xem hướng dẫn cài đặt Canon FTP"
           style={({ pressed }) => [
             styles.otgSecondaryBtn,
             pressed && styles.subtlePressed,
           ]}
         >
-          <Text style={styles.otgSecondaryBtnText}>
-            {showGuide ? 'Ẩn hướng dẫn' : 'Cài đặt trên Canon'}
-          </Text>
+          <BookGuideIcon size={15} color={colors.textPrimary} />
+          <Text style={styles.otgSecondaryBtnText}>Hướng dẫn</Text>
         </Pressable>
       </View>
 
@@ -203,37 +285,6 @@ export const WifiFtpConsole: React.FC<WifiFtpConsoleProps> = ({
               : `Đẩy lại ${failedWifiCount} ảnh Wi-Fi bị lỗi`}
           </Text>
         </Pressable>
-      )}
-
-      {showGuide && (
-        <View style={styles.wifiGuideBox}>
-          <Text style={styles.wifiGuideStep}>
-            1. Bật <Text style={styles.wifiGuideBold}>Điểm phát sóng (Hotspot)</Text> trên điện thoại để máy giữ 4G/5G up server, rồi cho Canon nối vào Wi-Fi Hotspot này (hoặc nối cả 2 vào cùng 1 router Wi-Fi).
-          </Text>
-          <Text style={styles.wifiGuideStep}>
-            2. Trên Canon: vào{' '}
-            <Text style={styles.wifiGuideBold}>
-              Wi-Fi / Communication → FTP transfer
-            </Text>{' '}
-            → chọn <Text style={styles.wifiGuideBold}>FTP</Text>, nhập Address{' '}
-            <Text style={styles.wifiGuideBold}>
-              {wifiFtpStatus.primaryIp ?? '192.168.x.x'}
-            </Text>
-            , Port <Text style={styles.wifiGuideBold}>{wifiFtpStatus.port}</Text>,
-            Passive Mode <Text style={styles.wifiGuideBold}>Enable</Text>.
-          </Text>
-          <Text style={styles.wifiGuideStep}>
-            3. Login: nhập User{' '}
-            <Text style={styles.wifiGuideBold}>{wifiFtpStatus.username}</Text>,
-            Pass{' '}
-            <Text style={styles.wifiGuideBold}>{wifiFtpStatus.password}</Text>{' '}
-            (hoặc Anonymous).
-          </Text>
-          <Text style={styles.wifiGuideStep}>
-            4. Bật <Text style={styles.wifiGuideBold}>Automatic transfer</Text>{' '}
-            trên Canon → mỗi lần bấm chụp, ảnh JPEG tự gửi qua Wi-Fi vào app và lên mã QR ngay.
-          </Text>
-        </View>
       )}
     </View>
   );

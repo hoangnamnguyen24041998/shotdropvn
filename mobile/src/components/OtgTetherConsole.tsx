@@ -2,7 +2,9 @@ import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 import {
   BoltIcon,
+  BookGuideIcon,
   DownloadTrayIcon,
+  RefreshIcon,
   UsbCableIcon,
 } from './Icons';
 import { styles } from '../styles/appStyles';
@@ -10,6 +12,7 @@ import { colors } from '../theme/tokens';
 import type { UsbCameraStatus } from '../types';
 
 interface OtgTetherConsoleProps {
+  visible: boolean;
   usbCameraStatus: UsbCameraStatus;
   isOtgLiveEnabled: boolean;
   otgDirectoryUri: string | null;
@@ -20,9 +23,11 @@ interface OtgTetherConsoleProps {
   onConnectOtg: () => void;
   onSelectOtgFolder: () => void;
   onSyncCameraPhotos: () => void;
+  onOpenGuide: () => void;
 }
 
 export const OtgTetherConsole: React.FC<OtgTetherConsoleProps> = ({
+  visible,
   usbCameraStatus,
   isOtgLiveEnabled,
   otgDirectoryUri,
@@ -33,8 +38,12 @@ export const OtgTetherConsole: React.FC<OtgTetherConsoleProps> = ({
   onConnectOtg,
   onSelectOtgFolder,
   onSyncCameraPhotos,
+  onOpenGuide,
 }) => {
-  // Only render OTG console when a physical USB device / Hub / camera / SAF OTG folder is present
+  if (!visible) {
+    return null;
+  }
+
   const hasUsbActivity =
     usbCameraStatus.connected ||
     Boolean(usbCameraStatus.usbAttached) ||
@@ -42,8 +51,52 @@ export const OtgTetherConsole: React.FC<OtgTetherConsoleProps> = ({
     (usbCameraStatus.status !== 'NO_USB_DEVICE' &&
       usbCameraStatus.status !== 'UNSUPPORTED_PLATFORM');
 
+  // Clean Empty / Unconnected State when no USB OTG cable or Hub is plugged in yet
   if (!hasUsbActivity) {
-    return null;
+    return (
+      <View style={styles.connectionEmptyCard}>
+        <View style={styles.connectionEmptyIconBadge}>
+          <UsbCableIcon size={22} color={colors.textPrimary} />
+        </View>
+        <Text style={styles.connectionEmptyTitle}>
+          Chưa kết nối máy ảnh USB OTG
+        </Text>
+        <Text style={styles.connectionEmptySub}>
+          Cắm cáp Mini-USB hoặc đầu đọc thẻ qua Hub OTG vào điện thoại. Các tính năng đồng bộ máy ảnh sẽ tự hiện ngay khi nhận thiết bị.
+        </Text>
+
+        <View style={styles.otgActionButtonsRow}>
+          <Pressable
+            onPress={onConnectOtg}
+            disabled={uploading}
+            accessibilityRole="button"
+            accessibilityLabel="Quét kết nối USB OTG"
+            style={({ pressed }) => [
+              styles.otgPrimaryBtn,
+              { flex: 1.15 },
+              pressed && styles.primaryPressed,
+            ]}
+          >
+            <RefreshIcon size={16} color={colors.textInverse} />
+            <Text style={styles.otgPrimaryBtnText}>Quét kết nối OTG</Text>
+          </Pressable>
+
+          <Pressable
+            onPress={onOpenGuide}
+            accessibilityRole="button"
+            accessibilityLabel="Xem hướng dẫn cắm USB OTG"
+            style={({ pressed }) => [
+              styles.otgSecondaryBtn,
+              { flex: 0.85 },
+              pressed && styles.subtlePressed,
+            ]}
+          >
+            <BookGuideIcon size={16} color={colors.textPrimary} />
+            <Text style={styles.otgSecondaryBtnText}>Hướng dẫn</Text>
+          </Pressable>
+        </View>
+      </View>
+    );
   }
 
   // Pending / Hub-only / Mass-storage / Error state while physical USB OTG hardware is plugged in
@@ -61,7 +114,7 @@ export const OtgTetherConsole: React.FC<OtgTetherConsoleProps> = ({
       subtext =
         'Hãy bấm "Cho phép" (OK) trên hộp thoại hệ thống Android, hoặc nhấn Cấp quyền & Kết nối OTG bên dưới.';
     } else if (usbCameraStatus.status === 'HUB_ONLY') {
-      headline = `Đã nhận Hub Type-C • Chưa thấy máy ảnh`;
+      headline = 'Đã nhận Hub Type-C • Chưa thấy máy ảnh';
       subtext =
         `Android đã nhận ${usbCameraStatus.deviceName ?? 'Hub Type-C'}, nhưng chưa thấy máy ảnh qua cáp Mini-USB.\n` +
         '1. Bật nguồn máy ảnh.\n' +
@@ -152,7 +205,7 @@ export const OtgTetherConsole: React.FC<OtgTetherConsoleProps> = ({
 
         <Pressable
           onPress={onToggleOtgLive}
-          hitSlop={8}
+          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
           accessibilityRole="switch"
           accessibilityState={{ checked: isOtgLiveEnabled }}
           accessibilityLabel="Tự động đồng bộ ảnh qua cáp OTG"
