@@ -1,9 +1,23 @@
 'use client';
 
-import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import Image from 'next/image';
 import { useParams } from 'next/navigation';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import {
+  canShareImageFiles,
+  detectAppleTouchDevice,
+  prepareShareableImageFile,
+  triggerBlobDownload,
+} from '@/lib/iosSaveToAlbum';
 
 export interface Session {
   id: string;
@@ -204,6 +218,27 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
   const [copiedLink, setCopiedLink] = useState<boolean>(false);
   const [sessionJustEndedNotice, setSessionJustEndedNotice] = useState<boolean>(false);
 
+  // iPhone / iPad Photo Library save support (hydration-safe via useSyncExternalStore)
+  const emptySubscribe = useCallback(() => () => {}, []);
+  const isAppleMobile = useSyncExternalStore(
+    emptySubscribe,
+    detectAppleTouchDevice,
+    () => false
+  );
+  const [iosSaveSheet, setIosSaveSheet] = useState<{
+    imageUrl: string;
+    previewSrc: string;
+    isBlobPreview: boolean;
+    filename: string;
+    cachedFiles: File[];
+    canShare: boolean;
+    isBatch: boolean;
+  } | null>(null);
+  const [selectionMode, setSelectionMode] = useState<boolean>(false);
+  const [selectedPhotoIds, setSelectedPhotoIds] = useState<string[]>([]);
+  const [batchSaving, setBatchSaving] = useState<boolean>(false);
+  const fileCacheRef = useRef<Map<string, File>>(new Map());
+
   const handleCopyLink = useCallback(() => {
     if (typeof window === 'undefined') return;
     void navigator.clipboard.writeText(window.location.href);
@@ -240,6 +275,42 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
 
   const activePhoto =
     activePhotoIndex >= 0 ? photos[activePhotoIndex] : null;
+
+  const getCachedOrFetchFile = useCallback(
+    async (imageUrl: string, preferredName?: string): Promise<File> => {
+      const existing = fileCacheRef.current.get(imageUrl);
+      if (existing) return existing;
+
+      const { file } = await prepareShareableImageFile(imageUrl, preferredName);
+      if (fileCacheRef.current.size >= 20) {
+        const oldestKey = fileCacheRef.current.keys().next().value;
+        if (oldestKey) fileCacheRef.current.delete(oldestKey);
+      }
+      fileCacheRef.current.set(imageUrl, file);
+      return file;
+    },
+    []
+  );
+
+  // Pre-warm currently opened Lightbox image on iPhone/iPad so tapping Save fires navigator.share() synchronously within user gesture
+  useEffect(() => {
+    if (!isAppleMobile || !activePhoto) return;
+    if (fileCacheRef.current.has(activePhoto.image_url)) return;
+
+    void getCachedOrFetchFile(
+      activePhoto.image_url,
+      `shotdrop_${activePhoto.id}.jpg`
+    ).catch(() => undefined);
+  }, [activePhoto, getCachedOrFetchFile, isAppleMobile]);
+
+  const closeIosSaveSheet = useCallback(() => {
+    setIosSaveSheet((prev) => {
+      if (prev?.isBlobPreview) {
+        window.URL.revokeObjectURL(prev.previewSrc);
+      }
+      return null;
+    });
+  }, []);
 
   const handlePrevPhoto = useCallback(() => {
     if (photos.length <= 1 || activePhotoIndex < 0) return;
@@ -586,33 +657,193 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
     };
   }, [fetchLocalRelay, hash, session?.id]);
 
-  // 3. Blob-based Force Download
+  // 3. Smart Download:
+  //    - iPhone / iPad: opens native Share Sheet ("Lưu ảnh / Save Image" directly into Photos Album)
+  //      with instant synchronous fallback modal if gesture window expired or in-app browser blocks Share files.
+  //    - Desktop / Android: direct Blob download.
+  const openIosFallbackModal = useCallback(
+    (
+      imageUrl: string,
+      filename: string,
+      files: File[],
+      isBatch = false
+    ) => {
+      const firstFile = files[0] ?? null;
+      const isBlobPreview = Boolean(firstFile);
+      const previewSrc = firstFile
+        ? window.URL.createObjectURL(firstFile)
+        : imageUrl;
+      setIosSaveSheet((prev) => {
+        if (prev?.isBlobPreview) {
+          window.URL.revokeObjectURL(prev.previewSrc);
+        }
+        return {
+          imageUrl,
+          previewSrc,
+          isBlobPreview,
+          filename,
+          cachedFiles: files,
+          canShare: files.length > 0 && canShareImageFiles(files),
+          isBatch,
+        };
+      });
+    },
+    []
+  );
+
   const handleForceDownload = useCallback(
     async (imageUrl: string, filename?: string) => {
+      const fallbackName =
+        filename || `shotdrop_${session?.qr_code_hash || 'photo'}.jpg`;
+
       try {
         setDownloadingId(imageUrl);
+
+        if (isAppleMobile) {
+          try {
+            const file = await getCachedOrFetchFile(imageUrl, fallbackName);
+            if (canShareImageFiles([file])) {
+              try {
+                await navigator.share({ files: [file] });
+                return;
+              } catch (shareErr) {
+                if (
+                  shareErr instanceof Error &&
+                  shareErr.name === 'AbortError'
+                ) {
+                  return;
+                }
+                // User gesture expired during network fetch (NotAllowedError) or WebView blocked:
+                // open instant zero-latency modal where 1 tap invokes navigator.share synchronously or long-press saves to Photos.
+                openIosFallbackModal(imageUrl, file.name, [file], false);
+                return;
+              }
+            }
+            openIosFallbackModal(imageUrl, file.name, [file], false);
+            return;
+          } catch {
+            // CORS/network fetch error on iOS: still open modal with direct image URL so user can long-press -> Save to Photos
+            openIosFallbackModal(imageUrl, fallbackName, [], false);
+            return;
+          }
+        }
+
         const res = await fetch(imageUrl);
         if (!res.ok) throw new Error('Download failed');
         const blob = await res.blob();
-        const blobUrl = window.URL.createObjectURL(blob);
-
-        const link = document.createElement('a');
-        link.href = blobUrl;
-        link.download =
-          filename || `shotdrop_${session?.qr_code_hash || 'photo'}.jpg`;
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-
-        window.URL.revokeObjectURL(blobUrl);
+        triggerBlobDownload(blob, fallbackName);
       } catch {
         window.open(imageUrl, '_blank');
       } finally {
         setDownloadingId(null);
       }
     },
-    [session]
+    [
+      getCachedOrFetchFile,
+      isAppleMobile,
+      openIosFallbackModal,
+      session?.qr_code_hash,
+    ]
   );
+
+  const toggleSelectPhoto = useCallback((photoId: string) => {
+    setSelectedPhotoIds((prev) =>
+      prev.includes(photoId)
+        ? prev.filter((id) => id !== photoId)
+        : [...prev, photoId]
+    );
+  }, []);
+
+  const handleToggleSelectionMode = useCallback(() => {
+    setSelectionMode((prev) => {
+      if (prev) setSelectedPhotoIds([]);
+      return !prev;
+    });
+  }, []);
+
+  const handleSelectAllPhotos = useCallback(() => {
+    setSelectedPhotoIds(photos.map((p) => p.id));
+  }, [photos]);
+
+  const handleBatchSaveSelected = useCallback(async () => {
+    const selected = photos.filter((p) => selectedPhotoIds.includes(p.id));
+    if (selected.length === 0 || batchSaving) return;
+
+    setBatchSaving(true);
+    try {
+      if (isAppleMobile) {
+        const fetchedFiles: File[] = [];
+        for (const p of selected.slice(0, 15)) {
+          try {
+            const f = await getCachedOrFetchFile(
+              p.image_url,
+              `shotdrop_${p.id}.jpg`
+            );
+            fetchedFiles.push(f);
+          } catch {
+            // Skip failed item and keep remaining
+          }
+        }
+
+        if (fetchedFiles.length === 0) {
+          const first = selected[0];
+          openIosFallbackModal(
+            first.image_url,
+            `shotdrop_${first.id}.jpg`,
+            [],
+            false
+          );
+          return;
+        }
+
+        if (canShareImageFiles(fetchedFiles)) {
+          try {
+            await navigator.share({ files: fetchedFiles });
+            setSelectionMode(false);
+            setSelectedPhotoIds([]);
+            return;
+          } catch (shareErr) {
+            if (shareErr instanceof Error && shareErr.name === 'AbortError') {
+              return;
+            }
+            openIosFallbackModal(
+              selected[0].image_url,
+              fetchedFiles[0].name,
+              fetchedFiles,
+              fetchedFiles.length > 1
+            );
+            return;
+          }
+        }
+
+        openIosFallbackModal(
+          selected[0].image_url,
+          fetchedFiles[0].name,
+          fetchedFiles,
+          fetchedFiles.length > 1
+        );
+        return;
+      }
+
+      for (const p of selected) {
+        const res = await fetch(p.image_url);
+        if (!res.ok) continue;
+        const blob = await res.blob();
+        triggerBlobDownload(blob, `shotdrop_${p.id}.jpg`);
+      }
+      setSelectionMode(false);
+      setSelectedPhotoIds([]);
+    } finally {
+      setBatchSaving(false);
+    }
+  }, [
+    batchSaving,
+    getCachedOrFetchFile,
+    isAppleMobile,
+    openIosFallbackModal,
+    photos,
+    selectedPhotoIds,
+  ]);
 
   if (loading) {
     return <ShotDropLoadingSkeleton hash={hash} />;
@@ -685,6 +916,35 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            {photos.length > 1 && (
+              <button
+                type="button"
+                onClick={handleToggleSelectionMode}
+                aria-pressed={selectionMode}
+                className={`min-h-[36px] px-2.5 py-1.5 rounded-full border text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer ${
+                  selectionMode
+                    ? 'bg-stone-900 border-stone-900 text-white'
+                    : 'bg-white border-stone-200/90 hover:bg-stone-100 text-stone-800'
+                }`}
+              >
+                <svg
+                  className="w-3.5 h-3.5"
+                  fill="none"
+                  stroke="currentColor"
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2.2}
+                    d="M5 13l4 4L19 7"
+                  />
+                </svg>
+                <span>{selectionMode ? 'Xong' : isAppleMobile ? 'Lưu nhiều' : 'Chọn nhiều'}</span>
+              </button>
+            )}
+
             {photos.length > 0 && (
               <button
                 type="button"
@@ -972,6 +1232,7 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
               const isNew = photo.id === newlyAddedId;
               const isDownloading = downloadingId === photo.image_url;
               const isImageLoaded = Boolean(loadedMap[photo.id]);
+              const isSelected = selectedPhotoIds.includes(photo.id);
               // Above-the-fold images (first 4) use loading="eager" to satisfy Next.js LCP optimization
               const isAboveFold = index < 4;
 
@@ -979,21 +1240,37 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
                 <article
                   key={photo.id}
                   className={`group relative break-inside-avoid rounded-2xl overflow-hidden bg-stone-200/80 border transition-all duration-300 animate-slide-up-fade ${
-                    isNew
-                      ? 'border-emerald-500 ring-3 ring-emerald-500/25 shadow-lg'
-                      : 'border-stone-200/90 hover:border-stone-300 shadow-2xs'
+                    selectionMode && isSelected
+                      ? 'border-emerald-600 ring-3 ring-emerald-500/35 shadow-md'
+                      : isNew
+                        ? 'border-emerald-500 ring-3 ring-emerald-500/25 shadow-lg'
+                        : 'border-stone-200/90 hover:border-stone-300 shadow-2xs'
                   }`}
                   style={{ animationDelay: `${Math.min(index * 30, 260)}ms` }}
                 >
                   <div
                     role="button"
                     tabIndex={0}
-                    aria-label={`Xem phóng to ảnh số ${photos.length - index}`}
-                    onClick={() => setActivePhotoId(photo.id)}
+                    aria-label={
+                      selectionMode
+                        ? `${isSelected ? 'Bỏ chọn' : 'Chọn'} ảnh số ${photos.length - index}`
+                        : `Xem phóng to ảnh số ${photos.length - index}`
+                    }
+                    onClick={() => {
+                      if (selectionMode) {
+                        toggleSelectPhoto(photo.id);
+                      } else {
+                        setActivePhotoId(photo.id);
+                      }
+                    }}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' || e.key === ' ') {
                         e.preventDefault();
-                        setActivePhotoId(photo.id);
+                        if (selectionMode) {
+                          toggleSelectPhoto(photo.id);
+                        } else {
+                          setActivePhotoId(photo.id);
+                        }
                       }
                     }}
                     className="cursor-pointer relative min-h-[180px] overflow-hidden"
@@ -1010,6 +1287,32 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
                     {isNew && (
                       <span className="absolute top-2.5 left-2.5 z-20 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-emerald-600 text-white shadow-sm">
                         MỚI VỪA CHỤP
+                      </span>
+                    )}
+
+                    {/* Multi-select checkbox indicator */}
+                    {selectionMode && (
+                      <span
+                        className={`absolute top-2.5 right-2.5 z-20 w-7 h-7 rounded-full border-2 flex items-center justify-center shadow-sm transition ${
+                          isSelected
+                            ? 'bg-emerald-600 border-emerald-600 text-white'
+                            : 'bg-black/45 border-white/85 text-transparent'
+                        }`}
+                      >
+                        <svg
+                          className="w-4 h-4"
+                          fill="none"
+                          stroke="currentColor"
+                          viewBox="0 0 24 24"
+                          aria-hidden="true"
+                        >
+                          <path
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            strokeWidth={2.5}
+                            d="M5 13l4 4L19 7"
+                          />
+                        </svg>
                       </span>
                     )}
 
@@ -1040,44 +1343,50 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
                   </span>
 
                   {/* Floating Tactile Download Button on Bottom-Right */}
-                  <button
-                    type="button"
-                    aria-label={`Tải ảnh số ${photos.length - index} về máy`}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      void handleForceDownload(
-                        photo.image_url,
-                        `shotdrop_${photo.id}.jpg`
-                      );
-                    }}
-                    disabled={isDownloading}
-                    className="absolute bottom-2.5 right-2.5 z-20 min-h-[36px] bg-black/80 hover:bg-black text-white text-xs font-bold px-3.5 py-1.5 rounded-full backdrop-blur-xs flex items-center gap-1.5 shadow-sm transition active:scale-95 disabled:opacity-50 cursor-pointer"
-                  >
-                    {isDownloading ? (
-                      <>
-                        <span className="w-3.5 h-3.5 rounded-full border-2 border-white/35 border-t-white animate-spin" />
-                        <span>Đang tải</span>
-                      </>
-                    ) : (
-                      <>
-                        <svg
-                          className="w-3.5 h-3.5"
-                          fill="none"
-                          stroke="currentColor"
-                          viewBox="0 0 24 24"
-                          aria-hidden="true"
-                        >
-                          <path
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            strokeWidth={2.2}
-                            d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"
-                          />
-                        </svg>
-                        <span>Tải ảnh</span>
-                      </>
-                    )}
-                  </button>
+                  {!selectionMode && (
+                    <button
+                      type="button"
+                      aria-label={
+                        isAppleMobile
+                          ? `Lưu ảnh số ${photos.length - index} vào Album`
+                          : `Tải ảnh số ${photos.length - index} về máy`
+                      }
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void handleForceDownload(
+                          photo.image_url,
+                          `shotdrop_${photo.id}.jpg`
+                        );
+                      }}
+                      disabled={isDownloading}
+                      className="absolute bottom-2.5 right-2.5 z-20 min-h-[36px] bg-black/80 hover:bg-black text-white text-xs font-bold px-3.5 py-1.5 rounded-full backdrop-blur-xs flex items-center gap-1.5 shadow-sm transition active:scale-95 disabled:opacity-50 cursor-pointer"
+                    >
+                      {isDownloading ? (
+                        <>
+                          <span className="w-3.5 h-3.5 rounded-full border-2 border-white/35 border-t-white animate-spin" />
+                          <span>Đang tải</span>
+                        </>
+                      ) : (
+                        <>
+                          <svg
+                            className="w-3.5 h-3.5"
+                            fill="none"
+                            stroke="currentColor"
+                            viewBox="0 0 24 24"
+                            aria-hidden="true"
+                          >
+                            <path
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              strokeWidth={2.2}
+                              d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"
+                            />
+                          </svg>
+                          <span>{isAppleMobile ? 'Lưu ảnh' : 'Tải ảnh'}</span>
+                        </>
+                      )}
+                    </button>
+                  )}
                 </article>
               );
             })}
@@ -1163,6 +1472,11 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
               width={1600}
               height={1200}
               loading="eager"
+              style={{
+                WebkitTouchCallout: 'default',
+                WebkitUserSelect: 'auto',
+                userSelect: 'auto',
+              }}
               className="max-h-[76vh] w-auto max-w-full object-contain rounded-xl shadow-2xl"
               unoptimized
             />
@@ -1194,9 +1508,14 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
 
           {/* Bottom Download CTA */}
           <div
-            className="max-w-sm w-full mx-auto pb-2"
+            className="max-w-sm w-full mx-auto pb-2 space-y-2"
             onClick={(e) => e.stopPropagation()}
           >
+            {isAppleMobile && (
+              <p className="text-[11px] text-white/75 text-center font-medium">
+                Bấm nút dưới rồi chọn <strong className="text-white">Lưu ảnh (Save Image)</strong> — hoặc chạm giữ ảnh trên để lưu thẳng vào Album Ảnh
+              </p>
+            )}
             <button
               type="button"
               onClick={() =>
@@ -1224,10 +1543,162 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
               </svg>
               <span>
                 {downloadingId === activePhoto.image_url
-                  ? 'Đang tải ảnh gốc về máy...'
-                  : 'Tải ảnh gốc về máy'}
+                  ? isAppleMobile
+                    ? 'Đang chuẩn bị ảnh...'
+                    : 'Đang tải ảnh gốc về máy...'
+                  : isAppleMobile
+                    ? 'Lưu vào Album Ảnh'
+                    : 'Tải ảnh gốc về máy'}
               </span>
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* Floating Multi-Select Batch Save Bar */}
+      {selectionMode && (
+        <div className="fixed bottom-4 inset-x-3 z-40 flex justify-center pointer-events-none">
+          <div className="pointer-events-auto max-w-lg w-full rounded-2xl bg-stone-900/95 backdrop-blur-md text-white px-3.5 py-2.5 shadow-2xl border border-white/15 flex items-center justify-between gap-2 flex-wrap">
+            <div className="flex items-center gap-2 text-xs font-bold">
+              <span>Đã chọn {selectedPhotoIds.length}</span>
+              <button
+                type="button"
+                onClick={handleSelectAllPhotos}
+                className="px-2.5 py-1 rounded-full bg-white/15 hover:bg-white/25 text-white cursor-pointer transition"
+              >
+                Chọn tất cả
+              </button>
+              {selectedPhotoIds.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedPhotoIds([])}
+                  className="px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 text-white/85 cursor-pointer transition"
+                >
+                  Bỏ chọn
+                </button>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => void handleBatchSaveSelected()}
+              disabled={selectedPhotoIds.length === 0 || batchSaving}
+              className="min-h-[38px] px-4 py-1.5 rounded-full bg-emerald-600 hover:bg-emerald-500 disabled:opacity-45 text-white text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer transition"
+            >
+              {batchSaving ? (
+                <>
+                  <span className="w-3.5 h-3.5 rounded-full border-2 border-white/35 border-t-white animate-spin" />
+                  <span>Đang xử lý...</span>
+                </>
+              ) : (
+                <span>
+                  {isAppleMobile
+                    ? `Lưu ${selectedPhotoIds.length} ảnh vào Album`
+                    : `Tải ${selectedPhotoIds.length} ảnh`}
+                </span>
+              )}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* iPhone / iPad Photo Library Save Sheet (handles zero-latency synchronous Share or direct Touch-and-Hold save) */}
+      {iosSaveSheet && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Lưu ảnh vào Album iPhone / iPad"
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-end sm:items-center justify-center p-3 sm:p-5"
+          onClick={closeIosSaveSheet}
+        >
+          <div
+            className="max-w-md w-full rounded-3xl bg-white text-stone-900 p-4 sm:p-5 shadow-2xl space-y-3.5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="text-base font-extrabold text-stone-900">
+                  {iosSaveSheet.isBatch
+                    ? `Lưu ${iosSaveSheet.cachedFiles.length} ảnh vào Album Ảnh`
+                    : 'Lưu vào Album Ảnh (iPhone / iPad)'}
+                </h2>
+                <p className="text-xs text-stone-600 mt-1 leading-relaxed">
+                  {iosSaveSheet.canShare
+                    ? 'Bấm nút xanh bên dưới và chọn "Lưu ảnh" (Save Image), hoặc chạm giữ trực tiếp vào ảnh → Lưu vào Ảnh.'
+                    : 'Chạm và giữ trực tiếp vào ảnh bên dưới rồi chọn "Lưu vào Ảnh" (Add to Photos) để lưu vào thư viện ảnh.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Đóng"
+                onClick={closeIosSaveSheet}
+                className="w-8 h-8 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-700 font-bold flex items-center justify-center shrink-0 cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="rounded-2xl bg-stone-100 border border-stone-200 overflow-hidden flex items-center justify-center max-h-[46vh]">
+              {/* Native <img> preserves iOS Safari long-press "Add to Photos" context menu */}
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={iosSaveSheet.previewSrc}
+                alt="Xem trước ảnh để lưu vào Album"
+                style={{
+                  WebkitTouchCallout: 'default',
+                  WebkitUserSelect: 'auto',
+                  userSelect: 'auto',
+                }}
+                className="max-h-[45vh] w-auto max-w-full object-contain"
+              />
+            </div>
+
+            <div className="space-y-2">
+              {iosSaveSheet.canShare && iosSaveSheet.cachedFiles.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const filesToShare = iosSaveSheet.cachedFiles;
+                    void navigator
+                      .share({ files: filesToShare })
+                      .then(() => {
+                        closeIosSaveSheet();
+                        setSelectionMode(false);
+                        setSelectedPhotoIds([]);
+                      })
+                      .catch((err) => {
+                        if (err instanceof Error && err.name === 'AbortError') {
+                          return;
+                        }
+                      });
+                  }}
+                  className="w-full min-h-[46px] py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm flex items-center justify-center gap-2 cursor-pointer transition"
+                >
+                  <span>
+                    {iosSaveSheet.cachedFiles.length > 1
+                      ? `Mở bảng Lưu ${iosSaveSheet.cachedFiles.length} ảnh vào Album`
+                      : 'Mở bảng Lưu vào Album Ảnh'}
+                  </span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => {
+                  const cached = iosSaveSheet.cachedFiles[0];
+                  if (cached) {
+                    triggerBlobDownload(cached, iosSaveSheet.filename);
+                  } else {
+                    window.open(iosSaveSheet.imageUrl, '_blank');
+                  }
+                }}
+                className="w-full min-h-[42px] py-2 px-4 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-800 font-bold text-xs flex items-center justify-center cursor-pointer transition"
+              >
+                {iosSaveSheet.cachedFiles[0]
+                  ? 'Tải về mục Tệp (Files) / Mở ảnh gốc'
+                  : 'Mở ảnh gốc ở tab mới để chạm giữ Lưu'}
+              </button>
+            </div>
           </div>
         </div>
       )}
