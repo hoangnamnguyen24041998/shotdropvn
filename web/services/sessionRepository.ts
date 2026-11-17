@@ -190,7 +190,7 @@ export async function pollActiveSessionState(
 }
 
 export function subscribeToSessionRealtime(
-  session: SessionRecord,
+  session: Pick<SessionRecord, 'id' | 'is_active' | 'ended_at'>,
   handlers: {
     onPhotoInsert: (photo: PhotoRecord) => void;
     onPhotoDelete: (photoId: string) => void;
@@ -203,6 +203,7 @@ export function subscribeToSessionRealtime(
     return () => {};
   }
 
+  let disposed = false;
   const { photosTable, sessionsTable } = webBackendConfig.supabase;
 
   const channel = supabase
@@ -267,14 +268,16 @@ export function subscribeToSessionRealtime(
       }
     )
     .subscribe((status) => {
+      if (disposed) return;
       if (session.is_active === false || session.ended_at) {
         handlers.onLiveStateChange(false);
-      } else {
-        handlers.onLiveStateChange(status === 'SUBSCRIBED');
+      } else if (status === 'SUBSCRIBED') {
+        handlers.onLiveStateChange(true);
       }
     });
 
   return () => {
+    disposed = true;
     void supabase.removeChannel(channel);
   };
 }

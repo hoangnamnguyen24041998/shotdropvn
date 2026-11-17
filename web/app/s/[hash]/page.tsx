@@ -376,9 +376,29 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
     };
   }, [hash]);
 
+  const sessionId = session?.id;
+  const sessionIsActive = session?.is_active;
+  const sessionEndedAt = session?.ended_at;
+
   // 2. Realtime Subscription + Polling Fallback (configurable via webBackendConfig)
   useEffect(() => {
     let isMounted = true;
+
+    const mergeSessionIfChanged = (next: Session) => {
+      setSession((prev) => {
+        if (
+          prev &&
+          prev.id === next.id &&
+          prev.event_name === next.event_name &&
+          prev.qr_code_hash === next.qr_code_hash &&
+          prev.is_active === next.is_active &&
+          prev.ended_at === next.ended_at
+        ) {
+          return prev;
+        }
+        return prev ? { ...prev, ...next } : next;
+      });
+    };
 
     const applyFreshPhotos = (freshPhotos: Photo[]) => {
       setPhotos((prev) => {
@@ -409,7 +429,7 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
 
     const pollInterval = setInterval(async () => {
       try {
-        const update = await pollActiveSessionState(session?.id, hash);
+        const update = await pollActiveSessionState(sessionId, hash);
         if (!isMounted || !update) return;
 
         if (update.sessionEnded) {
@@ -418,9 +438,7 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
         }
 
         if (update.session) {
-          setSession((prev) =>
-            prev ? { ...prev, ...update.session } : update.session!
-          );
+          mergeSessionIfChanged(update.session);
           const isActive =
             update.session.is_active !== false && !update.session.ended_at;
           setIsLive(isActive);
@@ -433,28 +451,35 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
       }
     }, webBackendConfig.customRest.pollIntervalMs);
 
-    const unsubscribeRealtime = session?.id
-      ? subscribeToSessionRealtime(session, {
-          onPhotoInsert: (newPhoto) => {
-            setPhotos((prev) => {
-              if (prev.some((p) => p.id === newPhoto.id)) return prev;
-              return [newPhoto, ...prev];
-            });
-            setNewlyAddedId(newPhoto.id);
-            setTimeout(() => {
-              setNewlyAddedId((curr) => (curr === newPhoto.id ? null : curr));
-            }, 3500);
+    const unsubscribeRealtime = sessionId
+      ? subscribeToSessionRealtime(
+          {
+            id: sessionId,
+            is_active: sessionIsActive,
+            ended_at: sessionEndedAt,
           },
-          onPhotoDelete: (photoId) => {
-            setPhotos((prev) => prev.filter((p) => p.id !== photoId));
-          },
-          onSessionEnded: resetSessionView,
-          onSessionUpdated: (updated) => {
-            setSession((prev) => (prev ? { ...prev, ...updated } : updated));
-            setIsLive(true);
-          },
-          onLiveStateChange: setIsLive,
-        })
+          {
+            onPhotoInsert: (newPhoto) => {
+              setPhotos((prev) => {
+                if (prev.some((p) => p.id === newPhoto.id)) return prev;
+                return [newPhoto, ...prev];
+              });
+              setNewlyAddedId(newPhoto.id);
+              setTimeout(() => {
+                setNewlyAddedId((curr) => (curr === newPhoto.id ? null : curr));
+              }, 3500);
+            },
+            onPhotoDelete: (photoId) => {
+              setPhotos((prev) => prev.filter((p) => p.id !== photoId));
+            },
+            onSessionEnded: resetSessionView,
+            onSessionUpdated: (updated) => {
+              mergeSessionIfChanged(updated);
+              setIsLive(true);
+            },
+            onLiveStateChange: setIsLive,
+          }
+        )
       : () => {};
 
     return () => {
@@ -462,7 +487,7 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
       clearInterval(pollInterval);
       unsubscribeRealtime();
     };
-  }, [hash, session]);
+  }, [hash, sessionEndedAt, sessionId, sessionIsActive]);
 
   // 3. Smart Download:
   //    - iPhone / iPad: opens native Share Sheet ("Lưu ảnh / Save Image" directly into Photos Album)
