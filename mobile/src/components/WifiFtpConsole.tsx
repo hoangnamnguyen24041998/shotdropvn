@@ -49,7 +49,7 @@ export const WifiFtpConsole: React.FC<WifiFtpConsoleProps> = ({
       <ConnectionEmptyCard
         icon={<WifiSignalIcon size={22} color={colors.textPrimary} />}
         title="Chưa bật kết nối Wi-Fi Canon"
-        subtitle="Bật chế độ Wi-Fi FTP để điện thoại làm trạm nhận ảnh trực tiếp từ Canon FTP Transfer và tự đẩy lên mã QR."
+        subtitle="Hỗ trợ trực tiếp các dòng có FTP Transfer (R6, R5, 5D IV, R3). Với Canon 6D / 6D II / RP không có FTP, hãy dùng Cáp USB OTG."
         primaryLabel="Bật kết nối Wi-Fi"
         primaryA11yLabel="Bật kết nối Wi-Fi FTP"
         primaryIcon={<WifiSignalIcon size={16} color={colors.textInverse} />}
@@ -155,8 +155,8 @@ export const WifiFtpConsole: React.FC<WifiFtpConsoleProps> = ({
             {wifiFtpStatus.error
               ? wifiFtpStatus.error
               : wifiFtpStatus.lastFilename
-                ? `Mới nhận: ${wifiFtpStatus.lastFilename} → tự đẩy lên QR.`
-                : 'Sẵn sàng — bật FTP Transfer trên Canon & chụp để tự động đẩy lên QR.'}
+                ? `Mới nhận: ${wifiFtpStatus.lastFilename} → đẩy lên QR.`
+                : 'Sẵn sàng — bật FTP Transfer (R6/R5/5D4) để tự đẩy lên QR.'}
           </Text>
         </View>
 

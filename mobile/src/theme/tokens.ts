@@ -20,6 +20,7 @@ export const colors = {
   warning: '#D97706',
   warningDark: '#92400E',
   warningSoft: '#FEF3C7',
+  warningBorder: '#FDE68A',
   syncing: '#EA580C',
   syncingSoft: '#FFEDD5',
   error: '#DC2626',

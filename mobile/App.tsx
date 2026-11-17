@@ -46,8 +46,8 @@ import { ToastBanner } from './src/components/ToastBanner';
 import { styles } from './src/styles/appStyles';
 import { colors } from './src/theme/tokens';
 
-export const APP_VERSION = "1.2.18";
-export const APP_BUILD = 21;
+export const APP_VERSION = '1.2.20';
+export const APP_BUILD = 23;
 
 export default function App() {
   const { toast, showToast } = useToast();
@@ -603,6 +603,7 @@ export default function App() {
         visible={isGuideVisible}
         initialTab={connectionMode}
         wifiFtpStatus={wifiFtpStatus}
+        onSwitchConnectionMode={(mode) => setConnectionMode(mode)}
         onClose={() => setIsGuideVisible(false)}
       />
 
