@@ -35,6 +35,7 @@ export const styles = StyleSheet.create({
   brandTitleRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    flexWrap: 'wrap',
     gap: 6,
   },
   brandTitle: {
@@ -42,6 +43,7 @@ export const styles = StyleSheet.create({
     fontWeight: '800',
     color: colors.textPrimary,
     letterSpacing: -0.4,
+    flexShrink: 1,
   },
   versionBadge: {
     backgroundColor: colors.subtle,
@@ -455,10 +457,10 @@ export const styles = StyleSheet.create({
     color: colors.textInverse,
   },
   canonConnectHeroBtn: {
-    height: 64,
+    minHeight: 64,
     backgroundColor: colors.accent,
     borderRadius: radii.lg,
-    paddingVertical: 10,
+    paddingVertical: 12,
     paddingHorizontal: spacing.lg,
     alignItems: 'center',
     justifyContent: 'center',
@@ -482,6 +484,7 @@ export const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '800',
     textAlign: 'center',
+    flexShrink: 1,
   },
   canonConnectHeroBtnSub: {
     color: colors.textInverseMuted,

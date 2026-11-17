@@ -610,8 +610,15 @@ class WifiFtpModule(private val reactContext: ReactApplicationContext) :
                   if (nums.size == 6 && nums.all { it in 0..255 }) {
                     val host = "${nums[0]}.${nums[1]}.${nums[2]}.${nums[3]}"
                     val peerPort = (nums[4] shl 8) + nums[5]
-                    activePeerAddress = InetSocketAddress(host, peerPort)
-                    sendReply("200 PORT command successful")
+                    val peerMatchesControl = runCatching {
+                      InetAddress.getByName(host) == controlSocket.inetAddress
+                    }.getOrDefault(false)
+                    if (!peerMatchesControl || peerPort <= 0) {
+                      sendReply("504 PORT rejected: target IP must match control peer")
+                    } else {
+                      activePeerAddress = InetSocketAddress(host, peerPort)
+                      sendReply("200 PORT command successful")
+                    }
                   } else {
                     sendReply("501 Syntax error in PORT parameters")
                   }
@@ -677,58 +684,75 @@ class WifiFtpModule(private val reactContext: ReactApplicationContext) :
                   } else {
                     val tempFile = File(ftpTempDir, "upload_${System.nanoTime()}.part")
                     var ok = false
+                    var sizeExceeded = false
                     var writtenBytes = 0L
                     try {
-                      if (offsetToUse > 0L && destFile.isFile && destFile.length() >= offsetToUse) {
-                        FileInputStream(destFile).use { existingIn ->
-                          FileOutputStream(tempFile).use { tempOut ->
-                            val buf = ByteArray(64 * 1024)
-                            var remaining = offsetToUse
-                            while (remaining > 0) {
-                              val toRead = minOf(buf.size.toLong(), remaining).toInt()
-                              val read = existingIn.read(buf, 0, toRead)
-                              if (read <= 0) break
-                              tempOut.write(buf, 0, read)
-                              remaining -= read
+                      if (offsetToUse > MAX_FTP_UPLOAD_BYTES) {
+                        sizeExceeded = true
+                      } else {
+                        if (offsetToUse > 0L && destFile.isFile && destFile.length() >= offsetToUse) {
+                          FileInputStream(destFile).use { existingIn ->
+                            FileOutputStream(tempFile).use { tempOut ->
+                              val buf = ByteArray(64 * 1024)
+                              var remaining = offsetToUse
+                              while (remaining > 0) {
+                                val toRead = minOf(buf.size.toLong(), remaining).toInt()
+                                val read = existingIn.read(buf, 0, toRead)
+                                if (read <= 0) break
+                                tempOut.write(buf, 0, read)
+                                remaining -= read
+                              }
                             }
                           }
                         }
-                      }
 
-                      BufferedInputStream(dataSock.getInputStream(), 64 * 1024).use { dataIn ->
-                        if (offsetToUse > 0L && tempFile.exists()) {
-                          RandomAccessFile(tempFile, "rw").use { raf ->
-                            raf.seek(offsetToUse)
-                            val buf = ByteArray(64 * 1024)
-                            while (true) {
-                              val n = dataIn.read(buf)
-                              if (n <= 0) break
-                              raf.write(buf, 0, n)
-                              writtenBytes += n
+                        BufferedInputStream(dataSock.getInputStream(), 64 * 1024).use { dataIn ->
+                          if (offsetToUse > 0L && tempFile.exists()) {
+                            RandomAccessFile(tempFile, "rw").use { raf ->
+                              raf.seek(offsetToUse)
+                              val buf = ByteArray(64 * 1024)
+                              while (true) {
+                                val n = dataIn.read(buf)
+                                if (n <= 0) break
+                                if (offsetToUse + writtenBytes + n > MAX_FTP_UPLOAD_BYTES) {
+                                  sizeExceeded = true
+                                  break
+                                }
+                                raf.write(buf, 0, n)
+                                writtenBytes += n
+                              }
+                            }
+                          } else {
+                            BufferedOutputStream(FileOutputStream(tempFile), 64 * 1024).use { out ->
+                              val buf = ByteArray(64 * 1024)
+                              while (true) {
+                                val n = dataIn.read(buf)
+                                if (n <= 0) break
+                                if (writtenBytes + n > MAX_FTP_UPLOAD_BYTES) {
+                                  sizeExceeded = true
+                                  break
+                                }
+                                out.write(buf, 0, n)
+                                writtenBytes += n
+                              }
+                              out.flush()
                             }
                           }
+                        }
+
+                        if (!sizeExceeded) {
+                          if (destFile.exists()) {
+                            destFile.delete()
+                          }
+                          if (!tempFile.renameTo(destFile)) {
+                            tempFile.copyTo(destFile, overwrite = true)
+                            tempFile.delete()
+                          }
+                          ok = true
                         } else {
-                          BufferedOutputStream(FileOutputStream(tempFile), 64 * 1024).use { out ->
-                            val buf = ByteArray(64 * 1024)
-                            while (true) {
-                              val n = dataIn.read(buf)
-                              if (n <= 0) break
-                              out.write(buf, 0, n)
-                              writtenBytes += n
-                            }
-                            out.flush()
-                          }
+                          tempFile.delete()
                         }
                       }
-
-                      if (destFile.exists()) {
-                        destFile.delete()
-                      }
-                      if (!tempFile.renameTo(destFile)) {
-                        tempFile.copyTo(destFile, overwrite = true)
-                        tempFile.delete()
-                      }
-                      ok = true
                     } catch (e: Exception) {
                       Log.w(TAG, "STOR error for ${destFile.name}: ${e.message}")
                       tempFile.delete()
@@ -736,7 +760,9 @@ class WifiFtpModule(private val reactContext: ReactApplicationContext) :
                       runCatching { dataSock.close() }
                     }
 
-                    if (ok) {
+                    if (sizeExceeded) {
+                      sendReply("452 Exceeded storage allocation (max 50MB)")
+                    } else if (ok) {
                       sendReply("226 Transfer complete")
                       Log.i(TAG, "FTP received file: ${destFile.name} (${destFile.length()} bytes)")
                       if (isSupportedImageFile(destFile)) {
@@ -913,6 +939,7 @@ class WifiFtpModule(private val reactContext: ReactApplicationContext) :
     private const val DEFAULT_PASSWORD = "1234"
     private const val MAX_CACHED_DISPATCH_FILES = 120
     private const val MAX_CACHED_ROOT_FILES = 60
+    private const val MAX_FTP_UPLOAD_BYTES = 50L * 1024L * 1024L
     const val PHOTO_RECEIVED_EVENT = "ShotDropWifiFtpPhotoReceived"
     const val STATUS_CHANGED_EVENT = "ShotDropWifiFtpStatusChanged"
   }

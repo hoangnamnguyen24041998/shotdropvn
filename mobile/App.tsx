@@ -1,6 +1,7 @@
 import './src/lib/suppressWarnings';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  AccessibilityInfo,
   Animated,
   FlatList,
   PanResponder,
@@ -8,7 +9,7 @@ import {
   Pressable,
   Text,
   View,
-} from 'react-native';
+} from "react-native";
 import { StatusBar as ExpoStatusBar } from 'expo-status-bar';
 
 // Modular Custom Hooks
@@ -45,22 +46,22 @@ import { ToastBanner } from './src/components/ToastBanner';
 import { styles } from './src/styles/appStyles';
 import { colors } from './src/theme/tokens';
 
-export const APP_VERSION = '1.2.16';
-export const APP_BUILD = 19;
+export const APP_VERSION = "1.2.17";
+export const APP_BUILD = 20;
 
 export default function App() {
   const { toast, showToast } = useToast();
 
   const [isSelectionMenuExpanded, setIsSelectionMenuExpanded] =
     useState<boolean>(false);
-  const [connectionMode, setConnectionMode] = useState<ConnectionMode>('otg');
+  const [connectionMode, setConnectionMode] = useState<ConnectionMode>("otg");
   const [isGuideVisible, setIsGuideVisible] = useState<boolean>(false);
   const [androidBottomInset, setAndroidBottomInset] = useState<number>(
-    Platform.OS === 'android' ? 48 : 0
+    Platform.OS === "android" ? 48 : 0,
   );
 
   useEffect(() => {
-    if (Platform.OS !== 'android') return;
+    if (Platform.OS !== "android") return;
     void getAndroidSystemBottomInset().then(setAndroidBottomInset);
   }, []);
 
@@ -74,7 +75,7 @@ export default function App() {
     handleConnectUsbOtgCamera,
     handleSelectOtgFolder,
   } = useUsbCamera({
-    onStatusMessage: (msg) => showToast('info', msg),
+    onStatusMessage: (msg) => showToast("info", msg),
   });
 
   const isOtgConnected = usbCameraStatus.connected || Boolean(otgDirectoryUri);
@@ -82,14 +83,14 @@ export default function App() {
     usbCameraStatus.connected ||
     Boolean(usbCameraStatus.usbAttached) ||
     Boolean(otgDirectoryUri) ||
-    (usbCameraStatus.status !== 'NO_USB_DEVICE' &&
-      usbCameraStatus.status !== 'UNSUPPORTED_PLATFORM');
+    (usbCameraStatus.status !== "NO_USB_DEVICE" &&
+      usbCameraStatus.status !== "UNSUPPORTED_PLATFORM");
   const prevUsbActivityRef = useRef<boolean>(false);
 
   // Auto-focus USB OTG tab whenever a physical USB OTG device is newly plugged in
   useEffect(() => {
     if (hasUsbHardwareActivity && !prevUsbActivityRef.current) {
-      setConnectionMode('otg');
+      setConnectionMode("otg");
     }
     prevUsbActivityRef.current = hasUsbHardwareActivity;
   }, [hasUsbHardwareActivity]);
@@ -191,7 +192,7 @@ export default function App() {
     clearWifiFtpReceiverInbox,
   } = useWifiFtp({
     onPhotoReceived: handleIncomingWifiFtpPhotos,
-    onStatusMessage: (msg) => showToast('info', msg),
+    onStatusMessage: (msg) => showToast("info", msg),
   });
 
   useEffect(() => {
@@ -206,11 +207,24 @@ export default function App() {
     restoreSessionPhotosRef.current = restoreSessionPhotos;
   }, [restoreSessionPhotos]);
 
-  // Pulse animation for live sync indicator
+  // Pulse animation for live sync indicator (respects system Reduce Motion)
   const pulseAnim = useRef(new Animated.Value(1)).current;
+  const [reduceMotionEnabled, setReduceMotionEnabled] =
+    useState<boolean>(false);
 
   useEffect(() => {
-    if (activeSession || usbCameraStatus.connected) {
+    void AccessibilityInfo.isReduceMotionEnabled()
+      .then(setReduceMotionEnabled)
+      .catch(() => undefined);
+    const sub = AccessibilityInfo.addEventListener(
+      "reduceMotionChanged",
+      setReduceMotionEnabled,
+    );
+    return () => sub.remove();
+  }, []);
+
+  useEffect(() => {
+    if (!reduceMotionEnabled && (activeSession || usbCameraStatus.connected)) {
       const loop = Animated.loop(
         Animated.sequence([
           Animated.timing(pulseAnim, {
@@ -223,14 +237,19 @@ export default function App() {
             duration: 900,
             useNativeDriver: true,
           }),
-        ])
+        ]),
       );
       loop.start();
       return () => loop.stop();
     } else {
       pulseAnim.setValue(1);
     }
-  }, [activeSession, pulseAnim, usbCameraStatus.connected]);
+  }, [
+    activeSession,
+    pulseAnim,
+    reduceMotionEnabled,
+    usbCameraStatus.connected,
+  ]);
 
   // Floating Selection Popup / Modal animations
   const popupPan = useRef(new Animated.ValueXY({ x: 0, y: 0 })).current;
@@ -253,7 +272,7 @@ export default function App() {
         mass: 0.8,
       }).start();
     },
-    [popupPan]
+    [popupPan],
   );
 
   useEffect(() => {
@@ -280,11 +299,11 @@ export default function App() {
       onPanResponderMove: (_, gesture) => {
         const nextX = Math.max(
           -28,
-          Math.min(28, popupOffsetRef.current.x + gesture.dx * 0.45)
+          Math.min(28, popupOffsetRef.current.x + gesture.dx * 0.45),
         );
         const nextY = Math.max(
           -340,
-          Math.min(70, popupOffsetRef.current.y + gesture.dy)
+          Math.min(70, popupOffsetRef.current.y + gesture.dy),
         );
         popupPan.setValue({ x: nextX, y: nextY });
       },
@@ -303,7 +322,7 @@ export default function App() {
         const clampedY = Math.max(-280, Math.min(12, totalY));
         snapPopupTo(0, clampedY);
       },
-    })
+    }),
   ).current;
 
   const handleToggleSelectPhoto = (id: string) => {
@@ -312,7 +331,7 @@ export default function App() {
 
   const handleUploadSelected = async (forceNewSession = false) => {
     const selectedItems = recentPhotos.filter((a) =>
-      selectedPhotoIds.includes(a.id)
+      selectedPhotoIds.includes(a.id),
     );
     if (selectedItems.length === 0) {
       handlePickUploadPhotos();
@@ -348,7 +367,7 @@ export default function App() {
         columnWrapperStyle={styles.gridRow}
         contentContainerStyle={[
           styles.listContent,
-          Platform.OS === 'android' && {
+          Platform.OS === "android" && {
             paddingBottom: Math.max(56, androidBottomInset + 24),
           },
           selectedPhotoIds.length > 0 && styles.listContentWithBottomBar,
@@ -373,19 +392,19 @@ export default function App() {
             <View style={styles.modeToolbar}>
               <View style={styles.modeSegmentTrack} accessibilityRole="tablist">
                 <Pressable
-                  onPress={() => setConnectionMode('otg')}
+                  onPress={() => setConnectionMode("otg")}
                   accessibilityRole="tab"
-                  accessibilityState={{ selected: connectionMode === 'otg' }}
+                  accessibilityState={{ selected: connectionMode === "otg" }}
                   accessibilityLabel="Chế độ cắm cáp USB OTG"
                   style={[
                     styles.modeSegmentBtn,
-                    connectionMode === 'otg' && styles.modeSegmentBtnActive,
+                    connectionMode === "otg" && styles.modeSegmentBtnActive,
                   ]}
                 >
                   <UsbCableIcon
                     size={15}
                     color={
-                      connectionMode === 'otg'
+                      connectionMode === "otg"
                         ? colors.textPrimary
                         : colors.textSecondary
                     }
@@ -393,28 +412,28 @@ export default function App() {
                   <Text
                     style={[
                       styles.modeSegmentText,
-                      connectionMode === 'otg' && styles.modeSegmentTextActive,
+                      connectionMode === "otg" && styles.modeSegmentTextActive,
                     ]}
                   >
-                    USB OTG
+                    OTG
                   </Text>
                   {isOtgConnected && <View style={styles.modeLiveDot} />}
                 </Pressable>
 
                 <Pressable
-                  onPress={() => setConnectionMode('wifi')}
+                  onPress={() => setConnectionMode("wifi")}
                   accessibilityRole="tab"
-                  accessibilityState={{ selected: connectionMode === 'wifi' }}
+                  accessibilityState={{ selected: connectionMode === "wifi" }}
                   accessibilityLabel="Chế độ Wi-Fi Canon FTP"
                   style={[
                     styles.modeSegmentBtn,
-                    connectionMode === 'wifi' && styles.modeSegmentBtnActive,
+                    connectionMode === "wifi" && styles.modeSegmentBtnActive,
                   ]}
                 >
                   <WifiSignalIcon
                     size={15}
                     color={
-                      connectionMode === 'wifi'
+                      connectionMode === "wifi"
                         ? colors.textPrimary
                         : colors.textSecondary
                     }
@@ -422,10 +441,10 @@ export default function App() {
                   <Text
                     style={[
                       styles.modeSegmentText,
-                      connectionMode === 'wifi' && styles.modeSegmentTextActive,
+                      connectionMode === "wifi" && styles.modeSegmentTextActive,
                     ]}
                   >
-                    Wi-Fi Canon
+                    Wi-Fi
                   </Text>
                   {isWifiFtpEnabled && wifiFtpStatus.running && (
                     <View style={styles.modeLiveDot} />
@@ -449,7 +468,7 @@ export default function App() {
 
             {/* 3. USB OTG Console (Clean empty state until OTG plugged in) */}
             <OtgTetherConsole
-              visible={connectionMode === 'otg'}
+              visible={connectionMode === "otg"}
               usbCameraStatus={usbCameraStatus}
               isOtgLiveEnabled={isOtgLiveEnabled}
               otgDirectoryUri={otgDirectoryUri}
@@ -465,7 +484,7 @@ export default function App() {
 
             {/* 4. Canon Wi-Fi FTP Receiver Console (Clean empty state until Wi-Fi turned ON) */}
             <WifiFtpConsole
-              visible={connectionMode === 'wifi'}
+              visible={connectionMode === "wifi"}
               wifiFtpStatus={wifiFtpStatus}
               isWifiFtpEnabled={isWifiFtpEnabled}
               isAvailable={isNativeWifiFtpAvailable}
@@ -588,10 +607,7 @@ export default function App() {
       />
 
       {/* Deleting Spinner Modal */}
-      <DeletingSpinnerModal
-        visible={isDeletingPhotos}
-        count={deletingCount}
-      />
+      <DeletingSpinnerModal visible={isDeletingPhotos} count={deletingCount} />
 
       {/* Floating Toast Banner */}
       <ToastBanner toast={toast} />

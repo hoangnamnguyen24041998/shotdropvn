@@ -29,6 +29,28 @@ interface LiveStoreData {
 const LOCAL_STORE_PATH = path.join(process.cwd(), '.live-store.json');
 const TMP_STORE_PATH = path.join(os.tmpdir(), 'shotdrop-live-store.json');
 const UPLOADS_DIR = path.join(process.cwd(), 'public', 'uploads');
+const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
+const ALLOWED_IMAGE_EXT_RE = /\.(jpe?g|png|webp|heic|heif)$/i;
+
+function isValidSafeImageUrl(rawUrl: string): boolean {
+  if (rawUrl.startsWith('/uploads/') && !rawUrl.includes('..')) {
+    return true;
+  }
+  try {
+    const parsed = new URL(rawUrl);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
+function sanitizeQrHash(raw?: string): string {
+  const cleaned = (raw ?? '')
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]/g, '')
+    .slice(0, 32);
+  return cleaned || Math.random().toString(36).substring(2, 8);
+}
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -183,9 +205,7 @@ export async function POST(request: NextRequest) {
     }
 
     if (body.action === 'create_session') {
-      const qrHash = (
-        body.qr_code_hash || Math.random().toString(36).substring(2, 8)
-      ).toLowerCase();
+      const qrHash = sanitizeQrHash(body.qr_code_hash);
 
       const existing = store.sessions.find(
         (s) => s.qr_code_hash.toLowerCase() === qrHash
@@ -263,9 +283,7 @@ export async function POST(request: NextRequest) {
       );
 
       if (!targetSession) {
-        const qrHash = (
-          body.qr_code_hash || Math.random().toString(36).substring(2, 8)
-        ).toLowerCase();
+        const qrHash = sanitizeQrHash(body.qr_code_hash);
         targetSession = {
           id: body.session_id || `sess-${Date.now()}-${qrHash}`,
           event_name: `Phiên chụp #${qrHash}`,
@@ -275,24 +293,39 @@ export async function POST(request: NextRequest) {
         store.sessions.unshift(targetSession);
       }
 
-      const cleanFilename = (body.filename || `IMG_${Date.now()}.jpg`).replace(
+      const rawClean = (body.filename || `IMG_${Date.now()}.jpg`).replace(
         /[^a-zA-Z0-9._-]/g,
         '_'
       );
+      const cleanFilename = ALLOWED_IMAGE_EXT_RE.test(rawClean)
+        ? rawClean
+        : `${rawClean}.jpg`;
 
       let imageUrl: string;
       if (remoteImageUrl) {
+        if (!isValidSafeImageUrl(remoteImageUrl)) {
+          return NextResponse.json(
+            { error: 'Invalid image_url scheme' },
+            { status: 400, headers: corsHeaders }
+          );
+        }
         // Photo already lives in Supabase Storage: just register its public URL
         imageUrl = remoteImageUrl;
       } else {
-        const savedFilename = `${targetSession.qr_code_hash}_${Date.now()}_${cleanFilename}`;
+        const savedFilename = `${sanitizeQrHash(targetSession.qr_code_hash)}_${Date.now()}_${cleanFilename}`;
         const filePath = path.join(UPLOADS_DIR, savedFilename);
 
         const cleanBase64 = (body.base64 ?? '').replace(
-          /^data:image\/\w+;base64,/,
+          /^data:image\/(jpeg|jpg|png|webp|heic|heif);base64,/i,
           ''
         );
         const buffer = Buffer.from(cleanBase64, 'base64');
+        if (buffer.length === 0 || buffer.length > MAX_UPLOAD_BYTES) {
+          return NextResponse.json(
+            { error: 'Image size must be between 1 byte and 20MB' },
+            { status: 413, headers: corsHeaders }
+          );
+        }
 
         imageUrl = `/uploads/${savedFilename}`;
         try {

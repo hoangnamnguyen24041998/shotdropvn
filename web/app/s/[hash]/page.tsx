@@ -88,15 +88,15 @@ export function ShotDropLogoSpinner({
             <span>{label}</span>
             <span className="inline-flex gap-0.5 ml-0.5" aria-hidden="true">
               <span
-                className="w-1 h-1 rounded-full bg-emerald-600 animate-bounce"
+                className="w-1 h-1 rounded-full bg-emerald-600 animate-pulse"
                 style={{ animationDelay: '0ms' }}
               />
               <span
-                className="w-1 h-1 rounded-full bg-emerald-600 animate-bounce"
+                className="w-1 h-1 rounded-full bg-emerald-600 animate-pulse"
                 style={{ animationDelay: '150ms' }}
               />
               <span
-                className="w-1 h-1 rounded-full bg-emerald-600 animate-bounce"
+                className="w-1 h-1 rounded-full bg-emerald-600 animate-pulse"
                 style={{ animationDelay: '300ms' }}
               />
             </span>
