@@ -1,3 +1,4 @@
+import * as FileSystem from 'expo-file-system/legacy';
 import { getBackendConfig } from '../config/backendConfig';
 import { getSupabaseClient, isSupabaseReady } from '../lib/supabase';
 import type { EncodedMediaPayload } from '../lib/mediaCodec';
@@ -177,23 +178,77 @@ const supabaseAdapter: StorageBackendAdapter = {
     payload,
   }: UploadPhotoInput): Promise<UploadPhotoOutput> {
     const cfg = getBackendConfig();
-    const { storageBucket, photosTable } = cfg.supabase;
+    const { url: supabaseUrl, anonKey, storageBucket, photosTable } =
+      cfg.supabase;
     const client = getSupabaseClient();
     const storagePath = `${session.id}/${Date.now()}_${cleanFilename}`;
 
-    const { error: storageErr } = await client.storage
-      .from(storageBucket)
-      .upload(storagePath, payload.arrayBuffer, {
-        contentType: payload.uploadContentType,
-        upsert: false,
-      });
+    if (FileSystem.cacheDirectory) {
+      const tempUploadPath = `${FileSystem.cacheDirectory}shotdrop_up_${Date.now()}_${Math.random()
+        .toString(36)
+        .slice(2, 8)}.bin`;
+      try {
+        await FileSystem.writeAsStringAsync(tempUploadPath, payload.base64, {
+          encoding: FileSystem.EncodingType.Base64,
+        });
 
-    if (storageErr) {
-      const statusCode =
-        (storageErr as { statusCode?: string | number }).statusCode ?? '';
-      throw new Error(
-        `Lỗi Supabase Storage${statusCode ? ` (${statusCode})` : ''}: ${storageErr.message}`
-      );
+        const encodedPath = storagePath
+          .split('/')
+          .map((seg) => encodeURIComponent(seg))
+          .join('/');
+        const uploadEndpoint = `${supabaseUrl.replace(/\/$/, '')}/storage/v1/object/${encodeURIComponent(storageBucket)}/${encodedPath}`;
+
+        const uploadRes = await FileSystem.uploadAsync(
+          uploadEndpoint,
+          tempUploadPath,
+          {
+            httpMethod: 'POST',
+            uploadType: FileSystem.FileSystemUploadType.BINARY_CONTENT,
+            sessionType: FileSystem.FileSystemSessionType.FOREGROUND,
+            headers: {
+              apikey: anonKey,
+              Authorization: `Bearer ${anonKey}`,
+              'Content-Type': payload.uploadContentType,
+              'x-upsert': 'false',
+            },
+          }
+        );
+
+        if (uploadRes.status < 200 || uploadRes.status >= 300) {
+          let detail = uploadRes.body || `HTTP ${uploadRes.status}`;
+          try {
+            const parsed = JSON.parse(uploadRes.body) as {
+              message?: string;
+              error?: string;
+            };
+            detail = parsed.message || parsed.error || detail;
+          } catch {
+            // Keep raw response text
+          }
+          throw new Error(
+            `Lỗi Supabase Storage (${uploadRes.status}): ${detail}`
+          );
+        }
+      } finally {
+        await FileSystem.deleteAsync(tempUploadPath, { idempotent: true }).catch(
+          () => undefined
+        );
+      }
+    } else {
+      const { error: storageErr } = await client.storage
+        .from(storageBucket)
+        .upload(storagePath, payload.arrayBuffer, {
+          contentType: payload.uploadContentType,
+          upsert: false,
+        });
+
+      if (storageErr) {
+        const statusCode =
+          (storageErr as { statusCode?: string | number }).statusCode ?? '';
+        throw new Error(
+          `Lỗi Supabase Storage${statusCode ? ` (${statusCode})` : ''}: ${storageErr.message}`
+        );
+      }
     }
 
     const { data: urlData } = client.storage

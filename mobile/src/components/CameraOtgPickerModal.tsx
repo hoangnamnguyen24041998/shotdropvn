@@ -192,7 +192,11 @@ export const CameraOtgPickerModal: React.FC<CameraOtgPickerModalProps> = ({
               onPress={() => {
                 abortThumbLoadRef.current = true;
                 onClose();
-                onSwitchToPhoneGallery();
+                if (Platform.OS === 'ios') {
+                  setTimeout(onSwitchToPhoneGallery, 260);
+                } else {
+                  onSwitchToPhoneGallery();
+                }
               }}
               disabled={syncing}
               style={({ pressed }) => [

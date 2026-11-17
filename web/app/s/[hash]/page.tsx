@@ -255,7 +255,49 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
   const [selectionMode, setSelectionMode] = useState<boolean>(false);
   const [selectedPhotoIds, setSelectedPhotoIds] = useState<string[]>([]);
   const [batchSaving, setBatchSaving] = useState<boolean>(false);
+  const [saveToast, setSaveToast] = useState<{
+    status: 'saving' | 'saved' | 'error';
+    message: string;
+  } | null>(null);
+  const saveToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const fileCacheRef = useRef<Map<string, File>>(new Map());
+
+  const dismissSaveToast = useCallback(() => {
+    if (saveToastTimerRef.current) {
+      clearTimeout(saveToastTimerRef.current);
+      saveToastTimerRef.current = null;
+    }
+    setSaveToast(null);
+  }, []);
+
+  const showSaveToast = useCallback(
+    (
+      status: 'saving' | 'saved' | 'error',
+      message: string,
+      autoHideMs?: number
+    ) => {
+      if (saveToastTimerRef.current) {
+        clearTimeout(saveToastTimerRef.current);
+        saveToastTimerRef.current = null;
+      }
+      setSaveToast({ status, message });
+      if (autoHideMs && autoHideMs > 0) {
+        saveToastTimerRef.current = setTimeout(() => {
+          setSaveToast(null);
+          saveToastTimerRef.current = null;
+        }, autoHideMs);
+      }
+    },
+    []
+  );
+
+  useEffect(() => {
+    return () => {
+      if (saveToastTimerRef.current) {
+        clearTimeout(saveToastTimerRef.current);
+      }
+    };
+  }, []);
 
   const handleCopyLink = useCallback(() => {
     if (typeof window === 'undefined') return;
@@ -572,16 +614,20 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
 
       if (isAppleMobile && syncCached) {
         if (canShareImageFiles([syncCached])) {
+          showSaveToast('saving', 'Đang lưu ảnh vào Album...');
           try {
             await navigator.share({ files: [syncCached] });
+            showSaveToast('saved', 'Đã lưu ảnh!', 2600);
             return;
           } catch (shareErr) {
             if (
               shareErr instanceof Error &&
               shareErr.name === 'AbortError'
             ) {
+              dismissSaveToast();
               return;
             }
+            dismissSaveToast();
             openIosFallbackModal(imageUrl, syncCached.name, [syncCached], false);
             return;
           }
@@ -592,6 +638,12 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
 
       try {
         setDownloadingId(imageUrl);
+        showSaveToast(
+          'saving',
+          filterId === 'original'
+            ? 'Đang lưu ảnh...'
+            : 'Đang xử lý & lưu ảnh...'
+        );
 
         if (isAppleMobile) {
           try {
@@ -604,21 +656,26 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
             if (canShareImageFiles([file])) {
               try {
                 await navigator.share({ files: [file] });
+                showSaveToast('saved', 'Đã lưu ảnh!', 2600);
                 return;
               } catch (shareErr) {
                 if (
                   shareErr instanceof Error &&
                   shareErr.name === 'AbortError'
                 ) {
+                  dismissSaveToast();
                   return;
                 }
+                dismissSaveToast();
                 openIosFallbackModal(imageUrl, file.name, [file], false);
                 return;
               }
             }
+            dismissSaveToast();
             openIosFallbackModal(imageUrl, file.name, [file], false);
             return;
           } catch {
+            dismissSaveToast();
             openIosFallbackModal(imageUrl, fallbackName, [], false);
             return;
           }
@@ -635,17 +692,21 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
           );
           triggerBlobDownload(filteredAsset.blob, filteredAsset.file.name);
         }
+        showSaveToast('saved', 'Đã lưu ảnh!', 2600);
       } catch {
+        showSaveToast('error', 'Không tải trực tiếp được, đang mở ảnh gốc...', 3000);
         window.open(imageUrl, '_blank');
       } finally {
         setDownloadingId(null);
       }
     },
     [
+      dismissSaveToast,
       getCachedOrFetchFile,
       isAppleMobile,
       openIosFallbackModal,
       session?.qr_code_hash,
+      showSaveToast,
     ]
   );
 
@@ -688,15 +749,19 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
         syncFiles.length === batchSlice.length &&
         canShareImageFiles(syncFiles)
       ) {
+        showSaveToast('saving', `Đang lưu ${syncFiles.length} ảnh...`);
         try {
           await navigator.share({ files: syncFiles });
           setSelectionMode(false);
           setSelectedPhotoIds([]);
+          showSaveToast('saved', `Đã lưu ${syncFiles.length} ảnh!`, 2800);
           return;
         } catch (shareErr) {
           if (shareErr instanceof Error && shareErr.name === 'AbortError') {
+            dismissSaveToast();
             return;
           }
+          dismissSaveToast();
           openIosFallbackModal(
             batchSlice[0].image_url,
             syncFiles[0].name,
@@ -709,6 +774,7 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
     }
 
     setBatchSaving(true);
+    showSaveToast('saving', `Đang lưu ${selected.length} ảnh...`);
     try {
       if (isAppleMobile) {
         const fetchedFiles: File[] = [];
@@ -725,6 +791,7 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
         }
 
         if (fetchedFiles.length === 0) {
+          dismissSaveToast();
           const first = selected[0];
           openIosFallbackModal(
             first.image_url,
@@ -740,11 +807,14 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
             await navigator.share({ files: fetchedFiles });
             setSelectionMode(false);
             setSelectedPhotoIds([]);
+            showSaveToast('saved', `Đã lưu ${fetchedFiles.length} ảnh!`, 2800);
             return;
           } catch (shareErr) {
             if (shareErr instanceof Error && shareErr.name === 'AbortError') {
+              dismissSaveToast();
               return;
             }
+            dismissSaveToast();
             openIosFallbackModal(
               selected[0].image_url,
               fetchedFiles[0].name,
@@ -755,6 +825,7 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
           }
         }
 
+        dismissSaveToast();
         openIosFallbackModal(
           selected[0].image_url,
           fetchedFiles[0].name,
@@ -764,6 +835,7 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
         return;
       }
 
+      let savedCount = 0;
       for (const p of selected) {
         try {
           const decodedAsset = await resolveDecodedMedia(
@@ -771,22 +843,30 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
             `shotdrop_${p.id}.jpg`
           );
           triggerBlobDownload(decodedAsset.blob, decodedAsset.file.name);
+          savedCount += 1;
         } catch {
           // Skip unavailable photo in batch
         }
       }
       setSelectionMode(false);
       setSelectedPhotoIds([]);
+      if (savedCount > 0) {
+        showSaveToast('saved', `Đã lưu ${savedCount} ảnh!`, 2800);
+      } else {
+        showSaveToast('error', 'Không lưu được ảnh đã chọn.', 3000);
+      }
     } finally {
       setBatchSaving(false);
     }
   }, [
     batchSaving,
+    dismissSaveToast,
     getCachedOrFetchFile,
     isAppleMobile,
     openIosFallbackModal,
     photos,
     selectedPhotoIds,
+    showSaveToast,
   ]);
 
   if (loading) {
@@ -1258,8 +1338,35 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
           onShareSuccess={() => {
             setSelectionMode(false);
             setSelectedPhotoIds([]);
+            showSaveToast('saved', 'Đã lưu ảnh vào Album!', 2600);
           }}
         />
+      )}
+
+      {/* Save Status Toast (visible above Gallery and Lightbox) */}
+      {saveToast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed top-[max(0.85rem,env(safe-area-inset-top))] inset-x-3 z-[60] flex justify-center pointer-events-none"
+        >
+          <div
+            className={`px-4 py-2.5 rounded-full shadow-xl border text-xs font-extrabold inline-flex items-center gap-2 backdrop-blur-md transition-all ${
+              saveToast.status === 'saved'
+                ? 'bg-emerald-600 border-emerald-500 text-white'
+                : saveToast.status === 'error'
+                  ? 'bg-rose-600 border-rose-500 text-white'
+                  : 'bg-stone-900/95 border-white/15 text-white'
+            }`}
+          >
+            {saveToast.status === 'saving' ? (
+              <span className="w-3.5 h-3.5 rounded-full border-2 border-white/35 border-t-white animate-spin shrink-0" />
+            ) : saveToast.status === 'saved' ? (
+              <CheckIcon className="w-4 h-4 shrink-0" />
+            ) : null}
+            <span>{saveToast.message}</span>
+          </div>
+        </div>
       )}
     </div>
   );

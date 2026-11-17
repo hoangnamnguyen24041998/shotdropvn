@@ -14,6 +14,7 @@ export interface LocalPhotoItem {
   filename: string;
   creationTime: number;
   base64?: string | null;
+  assetId?: string | null;
   cameraHandle?: number;
   cameraKey?: string;
   fileSize?: number;

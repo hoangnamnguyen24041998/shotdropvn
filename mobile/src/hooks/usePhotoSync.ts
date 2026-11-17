@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert } from 'react-native';
+import { Alert, Linking, Platform } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
+import * as MediaLibrary from 'expo-media-library';
 import * as FileSystem from 'expo-file-system/legacy';
 import type { ActiveSession, LocalPhotoItem } from '../types';
 import {
@@ -47,6 +48,98 @@ function collectOtgIdentityTokens(item: {
   if (item.handle !== undefined) tokens.push(`h:${item.handle}:${lower}`);
   if (item.size && item.size > 0) tokens.push(`sz:${lower}#${item.size}`);
   return tokens;
+}
+
+async function ensurePhoneGalleryPermission(): Promise<boolean> {
+  let permission = await ImagePicker.getMediaLibraryPermissionsAsync(false);
+  if (!permission.granted || permission.status !== 'granted') {
+    if (permission.canAskAgain !== false) {
+      permission = await ImagePicker.requestMediaLibraryPermissionsAsync(false);
+    }
+  }
+
+  if (permission.granted && permission.status === 'granted') {
+    return true;
+  }
+
+  Alert.alert(
+    'Chưa có quyền truy cập Thư viện ảnh',
+    'ShotDropVN cần bạn cấp quyền truy cập Thư viện ảnh để chọn và tải ảnh từ điện thoại.',
+    [
+      { text: 'Đóng', style: 'cancel' },
+      {
+        text: 'Mở Cài đặt',
+        onPress: () => {
+          void Linking.openSettings();
+        },
+      },
+    ]
+  );
+  return false;
+}
+
+function resolvePickedPhotoFilename(
+  asset: ImagePicker.ImagePickerAsset,
+  idx: number
+): string {
+  const fallback = `PHOTO_${Date.now()}_${idx + 1}.jpg`;
+  const rawName = (asset.fileName || fallback).trim();
+  const uriLower = (asset.uri || '').toLowerCase();
+  const isJpegAsset =
+    asset.mimeType === 'image/jpeg' ||
+    uriLower.endsWith('.jpg') ||
+    uriLower.endsWith('.jpeg');
+
+  if (isJpegAsset && /\.(heic|heif)$/i.test(rawName)) {
+    return rawName.replace(/\.(heic|heif)$/i, '.jpg');
+  }
+  if (!/\.[a-z0-9]{2,5}$/i.test(rawName)) {
+    return `${rawName}.jpg`;
+  }
+  return rawName;
+}
+
+async function readPhotoItemAsBase64(item: LocalPhotoItem): Promise<string> {
+  if (item.base64) {
+    return item.base64;
+  }
+
+  let sourceUri = item.uri;
+  if (
+    (sourceUri.startsWith('ph://') ||
+      sourceUri.startsWith('assets-library://')) &&
+    item.assetId
+  ) {
+    const assetInfo = await MediaLibrary.getAssetInfoAsync(item.assetId, {
+      shouldDownloadFromNetwork: true,
+    });
+    if (assetInfo.localUri) {
+      sourceUri = assetInfo.localUri;
+    }
+  }
+
+  try {
+    return await FileSystem.readAsStringAsync(sourceUri, {
+      encoding: FileSystem.EncodingType.Base64,
+    });
+  } catch (directErr) {
+    if (!FileSystem.cacheDirectory) {
+      throw directErr;
+    }
+    const tempReadPath = `${FileSystem.cacheDirectory}shotdrop_read_${Date.now()}_${Math.random()
+      .toString(36)
+      .slice(2, 7)}.tmp`;
+    try {
+      await FileSystem.copyAsync({ from: sourceUri, to: tempReadPath });
+      return await FileSystem.readAsStringAsync(tempReadPath, {
+        encoding: FileSystem.EncodingType.Base64,
+      });
+    } finally {
+      await FileSystem.deleteAsync(tempReadPath, { idempotent: true }).catch(
+        () => undefined
+      );
+    }
+  }
 }
 
 interface UsePhotoSyncOptions {
@@ -447,11 +540,7 @@ export function usePhotoSync({
           try {
             let base64Data: string;
             try {
-              base64Data =
-                item.base64 ||
-                (await FileSystem.readAsStringAsync(item.uri, {
-                  encoding: FileSystem.EncodingType.Base64,
-                }));
+              base64Data = await readPhotoItemAsBase64(item);
             } catch (readErr) {
               const readMsg =
                 readErr instanceof Error ? readErr.message : String(readErr);
@@ -552,7 +641,9 @@ export function usePhotoSync({
           setStatusMessage(`Upload thất bại: ${lastItemError}`);
           onShowToast(
             'error',
-            `Upload thất bại — bấm "Sync ảnh mới nhất từ máy ảnh" để thử lại.`
+            lastItemError
+              ? `Upload thất bại: ${lastItemError}`
+              : 'Upload thất bại, vui lòng thử lại.'
           );
         }
       } catch (err) {
@@ -681,13 +772,23 @@ export function usePhotoSync({
   // Pick photos strictly from phone library and upload immediately into active/new QR
   const handlePickFromPhoneGallery = useCallback(async () => {
     try {
+      const hasPermission = await ensurePhoneGalleryPermission();
+      if (!hasPermission) {
+        return;
+      }
+
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images'],
         allowsMultipleSelection: true,
         orderedSelection: true,
         selectionLimit: 20,
         quality: 0.88,
-        base64: true,
+        base64: false,
+        shouldDownloadFromNetwork: true,
+        preferredAssetRepresentationMode:
+          Platform.OS === 'ios'
+            ? ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible
+            : undefined,
       });
 
       if (result.canceled || !result.assets || result.assets.length === 0) {
@@ -699,7 +800,8 @@ export function usePhotoSync({
         return {
           id: itemId,
           uri: asset.uri,
-          filename: asset.fileName || `PHOTO_${Date.now()}_${idx + 1}.JPG`,
+          assetId: asset.assetId,
+          filename: resolvePickedPhotoFilename(asset, idx),
           creationTime: Date.now() + idx,
           base64: asset.base64,
         };
