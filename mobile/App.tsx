@@ -47,8 +47,8 @@ import { ToastBanner } from './src/components/ToastBanner';
 import { styles } from './src/styles/appStyles';
 import { colors } from './src/theme/tokens';
 
-export const APP_VERSION = '1.2.23';
-export const APP_BUILD = 26;
+export const APP_VERSION = '1.2.24';
+export const APP_BUILD = 27;
 
 export default function App() {
   const { toast, showToast } = useToast();
