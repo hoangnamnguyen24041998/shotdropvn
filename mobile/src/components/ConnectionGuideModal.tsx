@@ -16,7 +16,7 @@ import { colors, radii, spacing } from '../theme/tokens';
 import type { WifiFtpStatus } from '../types';
 
 export type ConnectionMode = 'otg' | 'wifi';
-export type CanonModelOption = 'r5_r6_5d4' | 'eos_6d_dslr' | 'r8_r10_r50';
+export type CanonModelOption = 'r5_r6_5d4' | 'dslr_no_ftp' | 'r8_r10_r50';
 
 const CAMERA_MODEL_PREF_FILE = 'shotdrop_camera_model_pref.json';
 
@@ -41,8 +41,8 @@ interface CameraModelConfig {
 
 const CAMERA_MODELS: CameraModelConfig[] = [
   {
-    id: 'eos_6d_dslr',
-    label: '6D / 6D II / 80D',
+    id: 'dslr_no_ftp',
+    label: 'DSLR / 70D–90D / RP',
     tag: 'Không FTP',
     supportsDirectFtp: false,
   },
@@ -68,27 +68,27 @@ function getGuideContent(
   const ipLabel = wifiFtpStatus.primaryIp ?? 'hiển thị trên app';
 
   if (mode === 'wifi') {
-    if (model === 'eos_6d_dslr') {
+    if (model === 'dslr_no_ftp') {
       return {
         banner: {
           tone: 'warn',
-          title: 'Canon 6D / 6D II không có Wi-Fi FTP Transfer',
+          title: 'Canon DSLR / RP không có Wi-Fi FTP Transfer',
           desc:
-            'Wi-Fi tích hợp trên 6D, 6D II, 70D/80D/90D, RP chỉ hỗ trợ Camera Connect và EOS Utility (PTP/IP), nên không có mục FTP để tự đẩy ảnh vào app.',
+            'Wi-Fi tích hợp trên các dòng DSLR phổ thông (70D/80D/90D, RP…) chỉ hỗ trợ Camera Connect và EOS Utility (PTP/IP), nên không có mục FTP để tự đẩy ảnh vào app.',
           switchToOtgLabel: 'Chuyển sang hướng dẫn Cáp USB OTG',
         },
         steps: [
           {
             title: 'Vì sao không xài được Wi-Fi FTP trực tiếp?',
-            desc: 'Trong menu Communication/Wi-Fi của Canon 6D không có tuỳ chọn FTP Transfer (tính năng này chỉ có từ 5D Mark IV, EOS R5/R6/R3 trở lên).',
+            desc: 'Trong menu Communication/Wi-Fi của máy DSLR phổ thông không có tuỳ chọn FTP Transfer (tính năng này chỉ có từ 5D Mark IV, EOS R5/R6/R3 trở lên).',
           },
           {
             title: 'Cách 1 (Khuyên dùng): Cáp USB OTG tự động 100%',
-            desc: 'Tắt Wi-Fi trên Canon 6D rồi cắm cáp Mini-USB + đầu OTG vào điện thoại. ShotDrop VN dùng Canon EOS PTP kéo JPEG lên QR ngay khi bấm chụp.',
+            desc: 'Tắt Wi-Fi trên máy ảnh rồi cắm cáp Mini-USB + đầu OTG vào điện thoại. ShotDrop VN dùng Canon EOS PTP kéo JPEG lên QR ngay khi bấm chụp.',
           },
           {
             title: 'Cách 2 (Không dây): Canon Camera Connect → Thư viện',
-            desc: 'Nếu bắt buộc chụp không dây: bật Wi-Fi 6D nối app chính hãng Canon Camera Connect để chép ảnh về máy → bấm "Chọn ảnh từ thư viện điện thoại" trong ShotDrop VN.',
+            desc: 'Nếu bắt buộc chụp không dây: bật Wi-Fi máy ảnh nối app chính hãng Canon Camera Connect để chép ảnh về máy → bấm "Chọn ảnh từ thư viện điện thoại" trong ShotDrop VN.',
           },
         ],
       };
@@ -148,21 +148,21 @@ function getGuideContent(
   }
 
   // OTG mode instructions tailored to selected camera lineup
-  if (model === 'eos_6d_dslr') {
+  if (model === 'dslr_no_ftp') {
     return {
       banner: {
         tone: 'ok',
-        title: 'Canon 6D / DSLR chạy ổn định qua Cáp USB OTG',
-        desc: 'Đây là cách tối ưu nhất cho Canon 6D để ảnh tự động lên mã QR ngay khi bấm chụp (nhớ tắt Wi-Fi trên máy ảnh trước khi cắm cáp).',
+        title: 'DSLR chạy ổn định qua Cáp USB OTG',
+        desc: 'Đây là cách tối ưu nhất cho dòng máy DSLR để ảnh tự động lên mã QR ngay khi bấm chụp (nhớ tắt Wi-Fi trên máy ảnh trước khi cắm cáp).',
       },
       steps: [
         {
-          title: 'Bắt buộc tắt Wi-Fi trên Canon 6D (Wi-Fi: Disable)',
-          desc: 'Canon 6D tự khoá cổng Mini-USB nếu Wi-Fi còn bật. Vào MENU → Wi-Fi → Disable (nếu trước đó vừa bật Wi-Fi, hãy tắt nguồn máy ảnh rồi bật lại).',
+          title: 'Bắt buộc tắt Wi-Fi trên thân máy ảnh (Wi-Fi: Disable)',
+          desc: 'Nhiều dòng Canon DSLR tự khoá cổng Mini-USB nếu Wi-Fi còn bật. Vào MENU → Wi-Fi → Disable (nếu trước đó vừa bật Wi-Fi, hãy tắt nguồn máy ảnh rồi bật lại).',
         },
         {
           title: 'Cắm đúng cáp Mini-USB dữ liệu + đầu OTG',
-          desc: '6D dùng cổng Mini-USB (loại đầu thang 5-pin, không phải Micro-USB). Nối vào cổng Type-C điện thoại qua đầu chuyển OTG hoặc Hub Type-C.',
+          desc: 'Đa số DSLR đời trước dùng cổng Mini-USB (loại đầu thang 5-pin, không phải Micro-USB). Nối vào cổng Type-C điện thoại qua đầu chuyển OTG hoặc Hub Type-C.',
         },
         {
           title: 'Bấm Cho phép (OK) quyền USB Android',
@@ -170,7 +170,7 @@ function getGuideContent(
         },
         {
           title: 'Bật AUTO ON & chụp (ưu tiên JPEG hoặc RAW+S/M JPEG)',
-          desc: 'Để tiết kiệm băng thông tại sự kiện, đặt chất lượng chụp JPEG / S1 hoặc RAW+JPEG trên 6D — ảnh chụp mới tự động đẩy thẳng lên QR.',
+          desc: 'Để tiết kiệm băng thông tại sự kiện, đặt chất lượng chụp JPEG / S1 hoặc RAW+JPEG trên máy ảnh — ảnh chụp mới tự động đẩy thẳng lên QR.',
         },
       ],
     };
@@ -244,7 +244,7 @@ export const ConnectionGuideModal: React.FC<ConnectionGuideModalProps> = ({
 }) => {
   const [activeTab, setActiveTab] = useState<ConnectionMode>(initialTab);
   const [selectedModel, setSelectedModel] =
-    useState<CanonModelOption>('eos_6d_dslr');
+    useState<CanonModelOption>('dslr_no_ftp');
   const [androidBottomInset, setAndroidBottomInset] = useState<number>(
     Platform.OS === 'android' ? 48 : 0
   );

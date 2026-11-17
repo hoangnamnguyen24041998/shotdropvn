@@ -49,7 +49,7 @@ export const WifiFtpConsole: React.FC<WifiFtpConsoleProps> = ({
       <ConnectionEmptyCard
         icon={<WifiSignalIcon size={22} color={colors.textPrimary} />}
         title="Chưa bật kết nối Wi-Fi Canon"
-        subtitle="Hỗ trợ trực tiếp các dòng có FTP Transfer (R6, R5, 5D IV, R3). Với Canon 6D / 6D II / RP không có FTP, hãy dùng Cáp USB OTG."
+        subtitle="Hỗ trợ trực tiếp các dòng có FTP Transfer (R6, R5, 5D IV, R3). Với dòng DSLR / RP không có FTP, hãy dùng Cáp USB OTG."
         primaryLabel="Bật kết nối Wi-Fi"
         primaryA11yLabel="Bật kết nối Wi-Fi FTP"
         primaryIcon={<WifiSignalIcon size={16} color={colors.textInverse} />}
