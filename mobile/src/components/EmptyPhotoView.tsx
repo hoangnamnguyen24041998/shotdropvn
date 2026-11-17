@@ -50,26 +50,35 @@ export const EmptyPhotoView: React.FC<EmptyPhotoViewProps> = ({
   }
 
   return (
-    <View style={styles.emptyBox}>
-      <View
-        style={[
-          styles.emptyIconCircle,
-          isReady && styles.emptyIconCircleReady,
-        ]}
-      >
-        {connectionMode === 'wifi' ? (
-          <WifiSignalIcon
-            size={24}
-            color={isReady ? colors.liveDark : colors.textSecondary}
-          />
-        ) : isOtgConnected ? (
-          <UsbCableIcon size={24} color={colors.liveDark} />
-        ) : (
-          <CameraApertureIcon size={24} color={colors.textSecondary} />
-        )}
+    <View style={styles.emptySectionWrap}>
+      <View style={styles.emptySectionHeaderRow}>
+        <Text style={styles.emptySectionTitle}>ẢNH ĐÃ UPLOAD</Text>
+        <View style={styles.emptySectionCountPill}>
+          <Text style={styles.emptySectionCountText}>0 ảnh</Text>
+        </View>
       </View>
-      <Text style={styles.emptyTitle}>{title}</Text>
-      <Text style={styles.emptySub}>{subtitle}</Text>
+
+      <View style={styles.emptyBox}>
+        <View
+          style={[
+            styles.emptyIconCircle,
+            isReady && styles.emptyIconCircleReady,
+          ]}
+        >
+          {connectionMode === 'wifi' ? (
+            <WifiSignalIcon
+              size={24}
+              color={isReady ? colors.liveDark : colors.textSecondary}
+            />
+          ) : isOtgConnected ? (
+            <UsbCableIcon size={24} color={colors.liveDark} />
+          ) : (
+            <CameraApertureIcon size={24} color={colors.textSecondary} />
+          )}
+        </View>
+        <Text style={styles.emptyTitle}>{title}</Text>
+        <Text style={styles.emptySub}>{subtitle}</Text>
+      </View>
     </View>
   );
 };

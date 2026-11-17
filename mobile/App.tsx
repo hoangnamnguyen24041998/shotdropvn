@@ -34,6 +34,7 @@ import {
   UsbCableIcon,
   WifiSignalIcon,
 } from './src/components/Icons';
+import { PhotoGridHeader } from './src/components/PhotoGridHeader';
 import { PhotoTile } from './src/components/PhotoTile';
 import { EmptyPhotoView } from './src/components/EmptyPhotoView';
 import { SelectionFloatingBar } from './src/components/SelectionFloatingBar';
@@ -46,8 +47,8 @@ import { ToastBanner } from './src/components/ToastBanner';
 import { styles } from './src/styles/appStyles';
 import { colors } from './src/theme/tokens';
 
-export const APP_VERSION = '1.2.22';
-export const APP_BUILD = 25;
+export const APP_VERSION = '1.2.23';
+export const APP_BUILD = 26;
 
 export default function App() {
   const { toast, showToast } = useToast();
@@ -494,6 +495,16 @@ export default function App() {
               onRefreshStatus={() => void refreshWifiFtpStatus()}
               onRetryFailed={() => void handleRetryFailedWifiPhotos()}
               onOpenGuide={() => setIsGuideVisible(true)}
+            />
+
+            {/* 5. Uploaded Photos Section Header (clearly separates grid from connection console) */}
+            <PhotoGridHeader
+              totalCount={recentPhotos.length}
+              uploadedCount={uploadedPhotoIds.length}
+              selectedCount={selectedPhotoIds.length}
+              onSelectAllUploaded={handleSelectAllUploaded}
+              onSelectAll={handleSelectAll}
+              onClearSelection={clearSelection}
             />
           </View>
         }

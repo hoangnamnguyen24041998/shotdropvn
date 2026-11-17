@@ -1,11 +1,6 @@
 import React from 'react';
 import { Image, Pressable, Text, View } from 'react-native';
-import {
-  CheckIcon,
-  CloseIcon,
-  TrashIcon,
-  UploadArrowIcon,
-} from './Icons';
+import { CheckIcon, CloseIcon, TrashIcon } from './Icons';
 import { styles } from '../styles/appStyles';
 import { colors } from '../theme/tokens';
 import type { LocalPhotoItem } from '../types';
@@ -34,7 +29,6 @@ export const PhotoTile: React.FC<PhotoTileProps> = ({
   onPress,
   onLongPress,
   onCloseOverlay,
-  onUploadSingle,
   onDeleteSingle,
 }) => {
   return (
@@ -46,55 +40,63 @@ export const PhotoTile: React.FC<PhotoTileProps> = ({
       accessibilityState={{ selected: isSelected }}
       style={[styles.photoTile, isSelected && styles.photoTileSelected]}
     >
-      <Image source={{ uri: item.uri }} style={styles.photoImage} />
+      <View style={styles.photoImageWrap}>
+        <Image source={{ uri: item.uri }} style={styles.photoImage} />
 
-      {isUploaded && !isLongPressed && (
-        <View style={styles.uploadedBadge}>
-          <CheckIcon size={10} color={colors.textInverse} />
-          <Text style={styles.uploadedBadgeText}>Đã lên Web</Text>
-        </View>
-      )}
-
-      {!isLongPressed && (
-        <View
-          style={[
-            styles.checkCircle,
-            isSelected && styles.checkCircleSelected,
-          ]}
-        >
-          {isSelected && <CheckIcon size={13} color={colors.textInverse} />}
-        </View>
-      )}
-
-      {/* Long-Press Quick Action Overlay */}
-      {isLongPressed && (
-        <View style={styles.longPressOverlay}>
-          <Pressable
-            onPress={onCloseOverlay}
-            style={styles.overlayCloseBtn}
-            hitSlop={10}
-            accessibilityLabel="Đóng menu thao tác nhanh"
-          >
-            <CloseIcon size={12} color={colors.textInverse} />
-          </Pressable>
-
-          <View style={styles.longPressButtonsRow}>
-            <Pressable
-              onPress={() => onDeleteSingle(item.id)}
-              disabled={uploading || isDeletingPhotos}
-              accessibilityLabel="Xoá ảnh này"
-              style={({ pressed }) => [
-                styles.iconCircleBtn,
-                styles.iconCircleDelete,
-                pressed && styles.primaryPressed,
-              ]}
-            >
-              <TrashIcon size={17} color={colors.textInverse} />
-              <Text style={styles.iconCircleLabel}>Xoá</Text>
-            </Pressable>
+        {isUploaded && !isLongPressed && (
+          <View style={styles.uploadedBadge}>
+            <CheckIcon size={10} color={colors.textInverse} />
+            <Text style={styles.uploadedBadgeText}>Đã lên Web</Text>
           </View>
-        </View>
-      )}
+        )}
+
+        {!isLongPressed && (
+          <View
+            style={[
+              styles.checkCircle,
+              isSelected && styles.checkCircleSelected,
+            ]}
+          >
+            {isSelected && <CheckIcon size={13} color={colors.textInverse} />}
+          </View>
+        )}
+
+        {/* Long-Press Quick Action Overlay */}
+        {isLongPressed && (
+          <View style={styles.longPressOverlay}>
+            <Pressable
+              onPress={onCloseOverlay}
+              style={styles.overlayCloseBtn}
+              hitSlop={10}
+              accessibilityLabel="Đóng menu thao tác nhanh"
+            >
+              <CloseIcon size={12} color={colors.textInverse} />
+            </Pressable>
+
+            <View style={styles.longPressButtonsRow}>
+              <Pressable
+                onPress={() => onDeleteSingle(item.id)}
+                disabled={uploading || isDeletingPhotos}
+                accessibilityLabel="Xoá ảnh này"
+                style={({ pressed }) => [
+                  styles.iconCircleBtn,
+                  styles.iconCircleDelete,
+                  pressed && styles.primaryPressed,
+                ]}
+              >
+                <TrashIcon size={17} color={colors.textInverse} />
+                <Text style={styles.iconCircleLabel}>Xoá</Text>
+              </Pressable>
+            </View>
+          </View>
+        )}
+      </View>
+
+      <View style={styles.photoCaptionStrip}>
+        <Text style={styles.photoCaptionText} numberOfLines={1}>
+          {item.filename || 'IMG.JPG'}
+        </Text>
+      </View>
     </Pressable>
   );
 };
