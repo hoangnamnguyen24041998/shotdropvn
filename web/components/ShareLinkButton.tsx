@@ -12,18 +12,23 @@ export function ShareLinkButton({
   copied,
   onCopy,
   label = 'Sao chép link album',
-  copiedLabel = 'Đã chép link!',
+  copiedLabel = 'Đã chép link album',
 }: ShareLinkButtonProps) {
   return (
     <button
       type="button"
       onClick={onCopy}
-      className="min-h-[40px] px-3.5 py-1.5 rounded-full bg-stone-100 hover:bg-stone-200/80 text-xs font-bold text-stone-800 border border-stone-200/90 inline-flex items-center gap-1.5 transition active:scale-95 cursor-pointer shrink-0"
+      aria-live="polite"
+      className={`min-h-[40px] px-4 py-2 rounded-full border text-xs font-bold inline-flex items-center gap-2 transition-all active:scale-[0.97] cursor-pointer shrink-0 ${
+        copied
+          ? 'bg-emerald-600 border-emerald-600 text-white shadow-sm'
+          : 'bg-white hover:bg-stone-50 border-stone-200/95 hover:border-stone-300 text-stone-900 shadow-2xs hover:shadow-xs'
+      }`}
     >
       {copied ? (
         <>
-          <CheckIcon className="w-3.5 h-3.5 text-emerald-700" />
-          <span className="text-emerald-800">{copiedLabel}</span>
+          <CheckIcon className="w-3.5 h-3.5 text-white" />
+          <span>{copiedLabel}</span>
         </>
       ) : (
         <>

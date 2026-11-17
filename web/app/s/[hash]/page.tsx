@@ -13,7 +13,10 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { webBackendConfig } from '@/config/backendConfig';
-import { resolveDecodedMedia } from '@/lib/mediaCodec';
+import {
+  getCachedDecodedMedia,
+  resolveDecodedMedia,
+} from '@/lib/mediaCodec';
 import {
   loadInitialSessionSnapshot,
   pollActiveSessionState,
@@ -500,6 +503,32 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
       const fallbackName =
         filename || `shotdrop_${session?.qr_code_hash || 'photo'}.jpg`;
 
+      // Invoke Web Share synchronously when the decoded File is already cached
+      // so iOS Safari preserves the user-gesture window and opens Photos Save directly.
+      const syncCached =
+        fileCacheRef.current.get(imageUrl) ??
+        getCachedDecodedMedia(imageUrl)?.file;
+
+      if (isAppleMobile && syncCached) {
+        if (canShareImageFiles([syncCached])) {
+          try {
+            await navigator.share({ files: [syncCached] });
+            return;
+          } catch (shareErr) {
+            if (
+              shareErr instanceof Error &&
+              shareErr.name === 'AbortError'
+            ) {
+              return;
+            }
+            openIosFallbackModal(imageUrl, syncCached.name, [syncCached], false);
+            return;
+          }
+        }
+        openIosFallbackModal(imageUrl, syncCached.name, [syncCached], false);
+        return;
+      }
+
       try {
         setDownloadingId(imageUrl);
 
@@ -517,8 +546,6 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
                 ) {
                   return;
                 }
-                // User gesture expired during network fetch (NotAllowedError) or WebView blocked:
-                // open instant zero-latency modal where 1 tap invokes navigator.share synchronously or long-press saves to Photos.
                 openIosFallbackModal(imageUrl, file.name, [file], false);
                 return;
               }
@@ -526,7 +553,6 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
             openIosFallbackModal(imageUrl, file.name, [file], false);
             return;
           } catch {
-            // CORS/network fetch error on iOS: still open modal with direct image URL so user can long-press -> Save to Photos
             openIosFallbackModal(imageUrl, fallbackName, [], false);
             return;
           }
@@ -570,6 +596,40 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
   const handleBatchSaveSelected = useCallback(async () => {
     const selected = photos.filter((p) => selectedPhotoIds.includes(p.id));
     if (selected.length === 0 || batchSaving) return;
+
+    if (isAppleMobile) {
+      const batchSlice = selected.slice(0, 15);
+      const syncFiles = batchSlice
+        .map(
+          (p) =>
+            fileCacheRef.current.get(p.image_url) ??
+            getCachedDecodedMedia(p.image_url)?.file
+        )
+        .filter((f): f is File => Boolean(f));
+
+      if (
+        syncFiles.length === batchSlice.length &&
+        canShareImageFiles(syncFiles)
+      ) {
+        try {
+          await navigator.share({ files: syncFiles });
+          setSelectionMode(false);
+          setSelectedPhotoIds([]);
+          return;
+        } catch (shareErr) {
+          if (shareErr instanceof Error && shareErr.name === 'AbortError') {
+            return;
+          }
+          openIosFallbackModal(
+            batchSlice[0].image_url,
+            syncFiles[0].name,
+            syncFiles,
+            syncFiles.length > 1
+          );
+          return;
+        }
+      }
+    }
 
     setBatchSaving(true);
     try {
@@ -786,31 +846,16 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
 
       {/* Direct Photo List (Masonry Grid) */}
       <main className="max-w-6xl mx-auto px-3 sm:px-6 py-4 pb-24">
-        {/* Live Session Utility Strip (copy link + clear save hint for mobile/iOS) */}
+        {/* Standalone Copy Album Link Button */}
         {!isSessionEnded && photos.length > 0 && (
-          <section
-            aria-label="Thông tin album đang phát trực tiếp"
-            className="mb-4 px-4 py-3 rounded-2xl bg-white border border-stone-200/90 shadow-2xs flex flex-wrap items-center justify-between gap-2.5"
-          >
-            <p className="text-xs text-stone-700 font-medium leading-relaxed">
-              {isAppleMobile ? (
-                <>
-                  Chạm <strong className="text-stone-900">Lưu ảnh</strong> hoặc chọn <strong className="text-stone-900">Lưu nhiều</strong> → <strong className="text-stone-900">Lưu ảnh (Save Image)</strong> để lưu thẳng vào Album Ảnh.
-                </>
-              ) : (
-                <>
-                  Chạm vào ảnh để phóng to chất lượng gốc hoặc bấm <strong className="text-stone-900">Tải ảnh</strong> về máy.
-                </>
-              )}
-            </p>
-
+          <div className="mb-3.5 flex justify-end">
             <ShareLinkButton
               copied={copiedLink}
               onCopy={handleCopyLink}
               label="Sao chép link album"
               copiedLabel="Đã chép link album"
             />
-          </section>
+          </div>
         )}
         {/* Editorial Session Archive Banner when Session Ended and has photos */}
         {isSessionEnded && photos.length > 0 && (
