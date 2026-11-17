@@ -55,6 +55,14 @@ export interface CameraPhotosSummaryResult {
   error?: string;
 }
 
+export interface SelectOtgDirectoryResult {
+  granted: boolean;
+  directoryUri?: string;
+  deviceName?: string;
+  photoCount?: number;
+  error?: string;
+}
+
 interface ShotDropUsbOtgNativeModule {
   scanAndConnectCamera(): Promise<UsbCameraStatus>;
   pollNewPhotosFromCamera(fetchRecentCount: number): Promise<ImportedOtgPhoto[]>;
@@ -67,6 +75,8 @@ interface ShotDropUsbOtgNativeModule {
   importCameraHandles?(
     handles: number[]
   ): Promise<{ photos: ImportedOtgPhoto[]; error?: string }>;
+  selectOtgDirectory?(): Promise<SelectOtgDirectoryResult>;
+  listOtgDirectoryJpegs?(directoryUri: string): Promise<string[]>;
   getSystemInsets?(): Promise<{ bottom?: number }>;
 }
 
@@ -74,8 +84,10 @@ const NativeUsbOtg = NativeModules.ShotDropUsbOtg as
   | ShotDropUsbOtgNativeModule
   | undefined;
 
+export const nativeUsbOtgModule = NativeUsbOtg;
+
 export const isNativeUsbOtgAvailable =
-  Platform.OS === 'android' && Boolean(NativeUsbOtg);
+  (Platform.OS === 'android' || Platform.OS === 'ios') && Boolean(NativeUsbOtg);
 
 const UNSUPPORTED_STATUS: UsbCameraStatus = {
   connected: false,
@@ -89,7 +101,7 @@ export async function syncUsbCamera(options?: {
   manualRequest?: boolean;
   fetchRecentCount?: number;
 }): Promise<SyncUsbCameraResult> {
-  if (Platform.OS !== 'android' || !NativeUsbOtg) {
+  if (!isNativeUsbOtgAvailable || !NativeUsbOtg) {
     return { status: UNSUPPORTED_STATUS, newPhotos: [] };
   }
 
@@ -145,7 +157,7 @@ export async function scanAndConnectUsbCamera(
 export async function pollNewUsbCameraPhotos(
   fetchRecentCount = 0
 ): Promise<ImportedOtgPhoto[]> {
-  if (Platform.OS !== 'android' || !NativeUsbOtg) {
+  if (!isNativeUsbOtgAvailable || !NativeUsbOtg) {
     return [];
   }
 
@@ -161,7 +173,7 @@ export async function getCameraPhotosSummary(
   maxItems = 120
 ): Promise<CameraPhotosSummaryResult> {
   if (
-    Platform.OS !== 'android' ||
+    !isNativeUsbOtgAvailable ||
     !NativeUsbOtg ||
     typeof NativeUsbOtg.getCameraPhotosSummary !== 'function'
   ) {
@@ -187,7 +199,7 @@ export async function getCameraPhotoThumbnail(
   handle: number
 ): Promise<string | null> {
   if (
-    Platform.OS !== 'android' ||
+    !isNativeUsbOtgAvailable ||
     !NativeUsbOtg ||
     typeof NativeUsbOtg.getCameraPhotoThumbnail !== 'function'
   ) {
@@ -205,7 +217,7 @@ export async function importCameraHandles(
   handles: number[]
 ): Promise<{ photos: ImportedOtgPhoto[]; error?: string }> {
   if (
-    Platform.OS !== 'android' ||
+    !isNativeUsbOtgAvailable ||
     !NativeUsbOtg ||
     typeof NativeUsbOtg.importCameraHandles !== 'function'
   ) {
@@ -222,6 +234,43 @@ export async function importCameraHandles(
       photos: [],
       error: err instanceof Error ? err.message : 'Lỗi tải ảnh từ máy ảnh',
     };
+  }
+}
+
+export async function selectOtgDirectory(): Promise<SelectOtgDirectoryResult> {
+  if (
+    !isNativeUsbOtgAvailable ||
+    !NativeUsbOtg ||
+    typeof NativeUsbOtg.selectOtgDirectory !== 'function'
+  ) {
+    return { granted: false };
+  }
+  try {
+    const res = await NativeUsbOtg.selectOtgDirectory();
+    return res ?? { granted: false };
+  } catch (err) {
+    return {
+      granted: false,
+      error: err instanceof Error ? err.message : 'Không thể mở thư mục OTG',
+    };
+  }
+}
+
+export async function listOtgDirectoryJpegs(
+  directoryUri: string
+): Promise<string[]> {
+  if (
+    !isNativeUsbOtgAvailable ||
+    !NativeUsbOtg ||
+    typeof NativeUsbOtg.listOtgDirectoryJpegs !== 'function'
+  ) {
+    return [];
+  }
+  try {
+    const res = await NativeUsbOtg.listOtgDirectoryJpegs(directoryUri);
+    return Array.isArray(res) ? res : [];
+  } catch {
+    return [];
   }
 }
 

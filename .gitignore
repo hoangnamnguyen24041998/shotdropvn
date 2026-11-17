@@ -13,6 +13,9 @@ ICON_GUIDE.md
 # Builds & Android/iOS binaries
 *.apk
 *.aab
+*.ipa
+*.xcarchive
+mobile/build/
 ShotDropVN-release.apk
 
 # OS files

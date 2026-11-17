@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, DeviceEventEmitter, Platform } from 'react-native';
+import {
+  AppState,
+  DeviceEventEmitter,
+  NativeEventEmitter,
+  Platform,
+} from 'react-native';
 import * as FileSystem from 'expo-file-system/legacy';
 import {
   DEFAULT_WIFI_FTP_STATUS,
@@ -9,6 +14,7 @@ import {
   drainPendingWifiFtpPhotos,
   getWifiFtpStatus,
   isNativeWifiFtpAvailable,
+  nativeWifiFtpModule,
   startWifiFtpServer,
   stopWifiFtpServer,
   type ReceivedWifiFtpPhoto,
@@ -93,7 +99,7 @@ export function useWifiFtp({
 
   // Synchronize native FTP server lifecycle with enabled state & app foreground
   useEffect(() => {
-    if (!prefLoaded || Platform.OS !== 'android' || !isNativeWifiFtpAvailable) {
+    if (!prefLoaded || !isNativeWifiFtpAvailable) {
       return;
     }
 
@@ -116,24 +122,38 @@ export function useWifiFtp({
 
     void syncServer();
 
-    const photoSub = DeviceEventEmitter.addListener(
-      WIFI_FTP_PHOTO_EVENT,
-      (payload: ReceivedWifiFtpPhoto) => {
-        if (!isWifiFtpEnabled) return;
-        // Drain native queue cleanly instead of relying purely on single event delivery
-        forwardBatch([payload]);
-        void drainInbox();
+    const onPhotoReceived = (payload: ReceivedWifiFtpPhoto) => {
+      if (!isWifiFtpEnabled) return;
+      // Drain native queue cleanly instead of relying purely on single event delivery
+      forwardBatch([payload]);
+      void drainInbox();
+    };
+    const onStatusChanged = (status: WifiFtpStatus) => {
+      if (!cancelled && status) {
+        setWifiFtpStatus(status);
       }
-    );
+    };
 
-    const statusSub = DeviceEventEmitter.addListener(
-      WIFI_FTP_STATUS_EVENT,
-      (status: WifiFtpStatus) => {
-        if (!cancelled && status) {
-          setWifiFtpStatus(status);
-        }
-      }
-    );
+    const iosEmitter =
+      Platform.OS === 'ios' && nativeWifiFtpModule
+        ? new NativeEventEmitter(
+            nativeWifiFtpModule as unknown as ConstructorParameters<
+              typeof NativeEventEmitter
+            >[0]
+          )
+        : null;
+
+    const photoSub = iosEmitter
+      ? iosEmitter.addListener(WIFI_FTP_PHOTO_EVENT, (payload) =>
+          onPhotoReceived(payload as unknown as ReceivedWifiFtpPhoto)
+        )
+      : DeviceEventEmitter.addListener(WIFI_FTP_PHOTO_EVENT, onPhotoReceived);
+
+    const statusSub = iosEmitter
+      ? iosEmitter.addListener(WIFI_FTP_STATUS_EVENT, (status) =>
+          onStatusChanged(status as unknown as WifiFtpStatus)
+        )
+      : DeviceEventEmitter.addListener(WIFI_FTP_STATUS_EVENT, onStatusChanged);
 
     const appStateSub = AppState.addEventListener('change', (nextState) => {
       if (nextState === 'active') {

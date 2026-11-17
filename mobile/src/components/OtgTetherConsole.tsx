@@ -1,5 +1,5 @@
 import React from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Platform, Pressable, Text, View } from 'react-native';
 import {
   BoltIcon,
   DownloadTrayIcon,
@@ -92,11 +92,14 @@ export const OtgTetherConsole: React.FC<OtgTetherConsoleProps> = ({
         '3. Đảm bảo cáp Mini-USB truyền được dữ liệu (không phải cáp chỉ sạc).';
     } else if (usbCameraStatus.status === 'MASS_STORAGE' || otgDirectoryUri) {
       headline = otgDirectoryUri
-        ? 'Đang theo dõi thư mục thẻ nhớ OTG (SAF)'
+        ? 'Đang theo dõi thư mục thẻ nhớ OTG'
         : `Phát hiện bộ nhớ USB • ${usbCameraStatus.deviceName ?? 'Thẻ nhớ'}`;
       subtext = otgDirectoryUri
         ? 'Ảnh JPEG mới xuất hiện trong thư mục OTG đã chọn sẽ tự động upload lên QR.'
-        : 'Nếu máy ảnh ở chế độ Mass Storage hoặc cắm đầu đọc thẻ qua Hub, hãy chọn thư mục DCIM trên thẻ để đồng bộ tự động.';
+        : Platform.OS === 'ios'
+          ? usbCameraStatus.error ||
+            'Trên iPhone/iPad, cắm đầu đọc thẻ USB-C/Lightning rồi bấm "Chọn thư mục OTG" trỏ vào DCIM để đồng bộ tự động.'
+          : 'Nếu máy ảnh ở chế độ Mass Storage hoặc cắm đầu đọc thẻ qua Hub, hãy chọn thư mục DCIM trên thẻ để đồng bộ tự động.';
     }
 
     return (

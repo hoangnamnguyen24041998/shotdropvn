@@ -14,6 +14,7 @@ import {
   getCameraPhotosSummary,
   importCameraHandles,
   isNativeUsbOtgAvailable,
+  listOtgDirectoryJpegs,
   syncUsbCamera,
   type CameraCardPhotoItem,
   type ImportedOtgPhoto,
@@ -23,6 +24,15 @@ import type { ReceivedWifiFtpPhoto } from '../lib/wifiFtp';
 import { SupabaseNotConfiguredError } from './useActiveSession';
 
 const ACTIVE_PHOTOS_FILE = 'shotdrop_active_photos.json';
+
+async function readOtgJpegFiles(directoryUri: string): Promise<string[]> {
+  if (Platform.OS === 'ios') {
+    return listOtgDirectoryJpegs(directoryUri);
+  }
+  const files =
+    await FileSystem.StorageAccessFramework.readDirectoryAsync(directoryUri);
+  return files.filter((f) => /\.(jpe?g)$/i.test(decodeURIComponent(f)));
+}
 
 function mapImportedOtgPhoto(p: ImportedOtgPhoto): LocalPhotoItem {
   return {
@@ -923,17 +933,12 @@ export function usePhotoSync({
         }
 
         if (otgDirectoryUri) {
-          const files =
-            await FileSystem.StorageAccessFramework.readDirectoryAsync(
-              otgDirectoryUri
-            );
-          const jpegFiles = files
-            .filter((f) => /\.(jpe?g)$/i.test(decodeURIComponent(f)))
-            .filter(
-              (f) =>
-                !uploadedUrisSetRef.current.has(f) &&
-                (!onlySinceBaseline || !knownSafFilesSetRef.current.has(f))
-            );
+          const allJpegs = await readOtgJpegFiles(otgDirectoryUri);
+          const jpegFiles = allJpegs.filter(
+            (f) =>
+              !uploadedUrisSetRef.current.has(f) &&
+              (!onlySinceBaseline || !knownSafFilesSetRef.current.has(f))
+          );
           const toPull = limit > 0 ? jpegFiles.slice(-limit) : jpegFiles;
           if (toPull.length === 0) {
             onShowToast(
@@ -1176,13 +1181,7 @@ export function usePhotoSync({
 
         if (otgDirectoryUri) {
           try {
-            const files =
-              await FileSystem.StorageAccessFramework.readDirectoryAsync(
-                otgDirectoryUri
-              );
-            const jpegFiles = files.filter((f) =>
-              /\.(jpe?g)$/i.test(decodeURIComponent(f))
-            );
+            const jpegFiles = await readOtgJpegFiles(otgDirectoryUri);
 
             // Establish baseline for newly selected SAF folder so only freshly shot photos upload automatically
             if (seededOtgDirectoryRef.current !== otgDirectoryUri) {
@@ -1281,12 +1280,10 @@ export function usePhotoSync({
 
     const activeSafDir = otgDirectoryUriRef.current;
     if (activeSafDir) {
-      void FileSystem.StorageAccessFramework.readDirectoryAsync(activeSafDir)
+      void readOtgJpegFiles(activeSafDir)
         .then((files) => {
           for (const f of files) {
-            if (/\.(jpe?g)$/i.test(decodeURIComponent(f))) {
-              knownSafFilesSetRef.current.add(f);
-            }
+            knownSafFilesSetRef.current.add(f);
           }
         })
         .catch(() => undefined);

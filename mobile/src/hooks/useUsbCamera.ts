@@ -3,13 +3,16 @@ import {
   Alert,
   AppState,
   DeviceEventEmitter,
+  NativeEventEmitter,
   Platform,
 } from 'react-native';
 import * as FileSystem from 'expo-file-system/legacy';
 import {
   USB_OTG_CHANGED_EVENT,
   isNativeUsbOtgAvailable,
+  nativeUsbOtgModule,
   scanAndConnectUsbCamera,
+  selectOtgDirectory,
   type UsbCameraStatus,
 } from '../lib/usbOtg';
 
@@ -36,15 +39,23 @@ export function useUsbCamera(options?: {
     return status;
   }, []);
 
-  // Listen to native Android USB attach / detach / permission broadcasts and app foreground resume
+  // Listen to native USB / OTG change events (Android broadcast & iOS UIDocumentPicker) and app foreground resume
   useEffect(() => {
     void refreshUsbStatus(false);
 
-    if (Platform.OS !== 'android') return;
+    if (!isNativeUsbOtgAvailable) return;
 
-    const usbSub = DeviceEventEmitter.addListener(USB_OTG_CHANGED_EVENT, () => {
+    const onUsbChanged = () => {
       void refreshUsbStatus(false);
-    });
+    };
+    const usbSub =
+      Platform.OS === 'ios' && nativeUsbOtgModule
+        ? new NativeEventEmitter(
+            nativeUsbOtgModule as unknown as ConstructorParameters<
+              typeof NativeEventEmitter
+            >[0]
+          ).addListener(USB_OTG_CHANGED_EVENT, onUsbChanged)
+        : DeviceEventEmitter.addListener(USB_OTG_CHANGED_EVENT, onUsbChanged);
 
     const appStateSub = AppState.addEventListener('change', (nextState) => {
       if (nextState === 'active') {
@@ -101,6 +112,30 @@ export function useUsbCamera(options?: {
   }, []);
 
   const handleSelectOtgFolder = useCallback(async () => {
+    if (Platform.OS === 'ios') {
+      try {
+        const res = await selectOtgDirectory();
+        if (!res.granted) {
+          if (res.error) {
+            Alert.alert('Lỗi chọn thư mục OTG', res.error);
+          }
+          return;
+        }
+        if (res.directoryUri) {
+          setOtgDirectoryUri(res.directoryUri);
+        }
+        await refreshUsbStatus(false);
+        onStatusMessageRef.current?.(
+          `Đang theo dõi Live thư mục OTG (${res.photoCount ?? 0} ảnh sẵn có). Ảnh mới trong thẻ sẽ tự động đẩy lên QR!`
+        );
+      } catch (err) {
+        const msg =
+          err instanceof Error ? err.message : 'Không thể mở thư mục OTG';
+        Alert.alert('Lỗi chọn thư mục OTG', msg);
+      }
+      return;
+    }
+
     if (Platform.OS !== 'android') return;
     try {
       const perm =
@@ -122,7 +157,7 @@ export function useUsbCamera(options?: {
         err instanceof Error ? err.message : 'Không thể mở thư mục OTG';
       Alert.alert('Lỗi chọn thư mục OTG', msg);
     }
-  }, []);
+  }, [refreshUsbStatus]);
 
   return {
     usbCameraStatus,

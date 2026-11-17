@@ -38,11 +38,13 @@ interface ShotDropWifiFtpNativeModule {
 }
 
 const nativeWifiFtp: ShotDropWifiFtpNativeModule | undefined =
-  Platform.OS === 'android'
+  Platform.OS === 'android' || Platform.OS === 'ios'
     ? (NativeModules.ShotDropWifiFtp as
         | ShotDropWifiFtpNativeModule
         | undefined)
     : undefined;
+
+export const nativeWifiFtpModule = nativeWifiFtp;
 
 export const isNativeWifiFtpAvailable = Boolean(nativeWifiFtp);
 
@@ -67,7 +69,7 @@ export async function startWifiFtpServer(options?: {
   if (!nativeWifiFtp) {
     return {
       ...DEFAULT_WIFI_FTP_STATUS,
-      error: 'Wi-Fi FTP chỉ hỗ trợ trên Android.',
+      error: 'Wi-Fi FTP chỉ hỗ trợ trên thiết bị di động (iOS / Android).',
     };
   }
   try {

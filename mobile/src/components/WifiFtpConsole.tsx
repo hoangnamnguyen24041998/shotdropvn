@@ -1,5 +1,5 @@
 import React from 'react';
-import { Platform, Pressable, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import {
   BookGuideIcon,
   DownloadTrayIcon,
@@ -36,7 +36,7 @@ export const WifiFtpConsole: React.FC<WifiFtpConsoleProps> = ({
   onRetryFailed,
   onOpenGuide,
 }) => {
-  if (!visible || Platform.OS !== 'android' || !isAvailable) {
+  if (!visible || !isAvailable) {
     return null;
   }
 

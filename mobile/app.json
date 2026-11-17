@@ -13,7 +13,8 @@
     },
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "vn.shotdrop.mobile"
+      "bundleIdentifier": "vn.shotdrop.mobile",
+      "buildNumber": "27"
     },
     "android": {
       "package": "vn.shotdrop.mobile",
@@ -53,7 +54,8 @@
         {
           "photosPermission": "Cho phép ShotDrop chọn ảnh từ thư viện để tải lên phiên chụp."
         }
-      ]
+      ],
+      "./plugins/withIosNativeModules"
     ]
   }
 }
