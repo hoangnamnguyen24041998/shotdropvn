@@ -1,0 +1,337 @@
+import React, { useState } from 'react';
+import {
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import { CloseIcon } from './Icons';
+import { colors, radii, spacing } from '../theme/tokens';
+import type { ActiveSession, UserEntitlements } from '../types';
+
+interface SessionSwitcherModalProps {
+  visible: boolean;
+  sessions: ActiveSession[];
+  activeSessionId: string | null;
+  entitlements: UserEntitlements;
+  androidBottomInset?: number;
+  onSelectSession: (sessionId: string) => void;
+  onCreateSession: (eventName?: string) => Promise<void>;
+  onClose: () => void;
+}
+
+export const SessionSwitcherModal: React.FC<SessionSwitcherModalProps> = ({
+  visible,
+  sessions,
+  activeSessionId,
+  entitlements,
+  androidBottomInset = 0,
+  onSelectSession,
+  onCreateSession,
+  onClose,
+}) => {
+  const [newName, setNewName] = useState<string>('');
+  const [creating, setCreating] = useState<boolean>(false);
+
+  const isPro = entitlements.plan === 'pro';
+
+  const handleCreate = async () => {
+    if (creating) return;
+    setCreating(true);
+    try {
+      await onCreateSession(newName.trim() || undefined);
+      setNewName('');
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  return (
+    <Modal
+      visible={visible}
+      transparent
+      animationType="slide"
+      statusBarTranslucent
+      navigationBarTranslucent
+      onRequestClose={onClose}
+    >
+      <View style={sheetStyles.backdrop}>
+        <Pressable
+          style={StyleSheet.absoluteFill}
+          accessibilityLabel="Đóng danh sách phiên"
+          onPress={onClose}
+        />
+
+        <View
+          style={[
+            sheetStyles.sheet,
+            {
+              paddingBottom:
+                Platform.OS === 'android'
+                  ? Math.max(24, androidBottomInset + 12)
+                  : spacing.xl,
+            },
+          ]}
+        >
+          <View style={sheetStyles.handle} />
+
+          <View style={sheetStyles.headerRow}>
+            <View style={sheetStyles.headerTitleCol}>
+              <Text style={sheetStyles.title}>Phiên chụp</Text>
+              <Text style={sheetStyles.subtitle}>
+                {isPro
+                  ? `Pro • Tối đa ${entitlements.maxActiveSessions} phiên`
+                  : 'Free • Tối đa 1 phiên'}
+              </Text>
+            </View>
+            <Pressable
+              onPress={onClose}
+              hitSlop={10}
+              accessibilityRole="button"
+              accessibilityLabel="Đóng danh sách phiên"
+              style={({ pressed }) => [
+                sheetStyles.closeBtn,
+                pressed && sheetStyles.pressed,
+              ]}
+            >
+              <CloseIcon size={18} color={colors.textPrimary} />
+            </Pressable>
+          </View>
+
+          <View style={sheetStyles.createRow}>
+            <TextInput
+              value={newName}
+              onChangeText={setNewName}
+              placeholder="Tên sự kiện mới (VD: Tiệc Tối)"
+              placeholderTextColor={colors.textMuted}
+              style={sheetStyles.input}
+            />
+            <Pressable
+              onPress={() => void handleCreate()}
+              disabled={creating}
+              accessibilityRole="button"
+              accessibilityLabel="Tạo phiên chụp mới"
+              style={({ pressed }) => [
+                sheetStyles.createBtn,
+                pressed && sheetStyles.pressed,
+              ]}
+            >
+              <Text style={sheetStyles.createBtnText}>
+                {creating ? 'Đang tạo...' : '+ Tạo mới'}
+              </Text>
+            </Pressable>
+          </View>
+
+          <ScrollView
+            style={sheetStyles.listScroll}
+            contentContainerStyle={sheetStyles.listContent}
+            showsVerticalScrollIndicator={false}
+          >
+            {sessions.length === 0 ? (
+              <Text style={sheetStyles.emptyText}>
+                Chưa có phiên nào đang mở. Tạo phiên mới hoặc chọn ảnh để bắt đầu.
+              </Text>
+            ) : (
+              sessions.map((item) => {
+                const isSelected = item.id === activeSessionId;
+                return (
+                  <Pressable
+                    key={item.id}
+                    onPress={() => {
+                      onSelectSession(item.id);
+                      onClose();
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Chuyển sang ${item.event_name}`}
+                    style={({ pressed }) => [
+                      sheetStyles.sessionItem,
+                      isSelected && sheetStyles.sessionItemActive,
+                      pressed && sheetStyles.pressed,
+                    ]}
+                  >
+                    <View style={sheetStyles.sessionItemInfo}>
+                      <Text
+                        style={[
+                          sheetStyles.sessionItemTitle,
+                          isSelected && sheetStyles.sessionItemTitleActive,
+                        ]}
+                        numberOfLines={1}
+                      >
+                        {item.event_name}
+                      </Text>
+                      <Text
+                        style={[
+                          sheetStyles.sessionItemSub,
+                          isSelected && sheetStyles.sessionItemSubActive,
+                        ]}
+                      >
+                        #{item.qr_code_hash}
+                        {item.pairing_code
+                          ? ` • Mã Desktop: ${item.pairing_code}`
+                          : ''}
+                      </Text>
+                    </View>
+                    {isSelected && (
+                      <View style={sheetStyles.activeTag}>
+                        <Text style={sheetStyles.activeTagText}>Đang chọn</Text>
+                      </View>
+                    )}
+                  </Pressable>
+                );
+              })
+            )}
+          </ScrollView>
+        </View>
+      </View>
+    </Modal>
+  );
+};
+
+const sheetStyles = StyleSheet.create({
+  backdrop: {
+    flex: 1,
+    justifyContent: 'flex-end',
+    backgroundColor: 'rgba(15, 23, 42, 0.45)',
+  },
+  sheet: {
+    maxHeight: '78%',
+    backgroundColor: colors.canvas,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    paddingHorizontal: spacing.lg,
+    paddingTop: 10,
+    gap: 12,
+  },
+  handle: {
+    alignSelf: 'center',
+    width: 38,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: colors.borderStrong,
+    marginBottom: 2,
+  },
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+  },
+  headerTitleCol: {
+    flex: 1,
+    gap: 2,
+  },
+  title: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: colors.textPrimary,
+    letterSpacing: -0.3,
+  },
+  subtitle: {
+    fontSize: 12.5,
+    color: colors.textSecondary,
+    lineHeight: 17,
+  },
+  closeBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: colors.subtle,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  createRow: {
+    flexDirection: 'row',
+    gap: 8,
+    alignItems: 'center',
+  },
+  input: {
+    flex: 1,
+    height: 42,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    backgroundColor: colors.surface,
+    paddingHorizontal: 12,
+    fontSize: 13.5,
+    color: colors.textPrimary,
+  },
+  createBtn: {
+    height: 42,
+    paddingHorizontal: 14,
+    borderRadius: radii.md,
+    backgroundColor: colors.textPrimary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  createBtnText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: colors.textInverse,
+  },
+  listScroll: {
+    maxHeight: 280,
+  },
+  listContent: {
+    gap: 8,
+    paddingBottom: 6,
+  },
+  emptyText: {
+    fontSize: 13,
+    color: colors.textMuted,
+    textAlign: 'center',
+    paddingVertical: 20,
+  },
+  sessionItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    padding: 13,
+    borderRadius: radii.lg,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  sessionItemActive: {
+    backgroundColor: colors.textPrimary,
+    borderColor: colors.textPrimary,
+  },
+  sessionItemInfo: {
+    flex: 1,
+    gap: 2,
+  },
+  sessionItemTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: colors.textPrimary,
+  },
+  sessionItemTitleActive: {
+    color: colors.textInverse,
+  },
+  sessionItemSub: {
+    fontSize: 12,
+    color: colors.textSecondary,
+    fontVariant: ['tabular-nums'],
+  },
+  sessionItemSubActive: {
+    color: colors.textInverseMuted,
+  },
+  activeTag: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: radii.pill,
+    backgroundColor: 'rgba(255, 255, 255, 0.16)',
+  },
+  activeTagText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: colors.textInverse,
+  },
+  pressed: {
+    opacity: 0.78,
+  },
+});

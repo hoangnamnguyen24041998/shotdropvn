@@ -56,8 +56,8 @@ export const OtgTetherConsole: React.FC<OtgTetherConsoleProps> = ({
     return (
       <ConnectionEmptyCard
         icon={<UsbCableIcon size={22} color={colors.textPrimary} />}
-        title="Chưa kết nối máy ảnh USB OTG"
-        subtitle="Cắm cáp Mini-USB hoặc đầu đọc thẻ qua Hub OTG vào điện thoại. Các tính năng đồng bộ máy ảnh sẽ tự hiện ngay khi nhận thiết bị."
+        title="Chưa kết nối máy ảnh OTG"
+        subtitle="Cắm cáp USB hoặc đầu đọc thẻ vào điện thoại."
         primaryLabel="Quét kết nối OTG"
         primaryA11yLabel="Quét kết nối USB OTG"
         primaryIcon={<RefreshIcon size={16} color={colors.textInverse} />}
@@ -71,35 +71,29 @@ export const OtgTetherConsole: React.FC<OtgTetherConsoleProps> = ({
 
   // Pending / Hub-only / Mass-storage / Error state while physical USB OTG hardware is plugged in
   if (!usbCameraStatus.connected) {
-    let headline = `Phát hiện USB OTG • ${usbCameraStatus.deviceName ?? 'Thiết bị'}`;
+    let headline = `USB OTG • ${usbCameraStatus.deviceName ?? 'Thiết bị'}`;
     let subtext =
-      usbCameraStatus.error ||
-      'Nhấn nút bên dưới để cấp quyền và kết nối máy ảnh qua cáp USB OTG.';
+      usbCameraStatus.error || 'Bấm Kết nối để cấp quyền USB.';
 
     if (
       usbCameraStatus.status === 'REQUESTING_PERMISSION' ||
       usbCameraStatus.status === 'PERMISSION_DENIED'
     ) {
-      headline = `Chờ cấp quyền USB • ${usbCameraStatus.deviceName ?? 'Máy ảnh'}`;
-      subtext =
-        'Hãy bấm "Cho phép" (OK) trên hộp thoại hệ thống Android, hoặc nhấn Cấp quyền & Kết nối OTG bên dưới.';
+      headline = `Chờ cấp quyền USB`;
+      subtext = 'Bấm Cho phép trên thông báo hệ thống rồi thử lại.';
     } else if (usbCameraStatus.status === 'HUB_ONLY') {
-      headline = 'Đã nhận Hub Type-C • Chưa thấy máy ảnh';
-      subtext =
-        `Android đã nhận ${usbCameraStatus.deviceName ?? 'Hub Type-C'}, nhưng chưa thấy máy ảnh qua cáp Mini-USB.\n` +
-        '1. Bật nguồn máy ảnh.\n' +
-        '2. Tắt Wi-Fi trong menu máy ảnh (Canon khóa cổng USB khi bật Wi-Fi).\n' +
-        '3. Đảm bảo cáp Mini-USB truyền được dữ liệu (không phải cáp chỉ sạc).';
+      headline = 'Đã nhận Hub • Chưa thấy máy ảnh';
+      subtext = 'Bật máy ảnh, tắt Wi-Fi trong máy & kiểm tra cáp data.';
     } else if (usbCameraStatus.status === 'MASS_STORAGE' || otgDirectoryUri) {
       headline = otgDirectoryUri
-        ? 'Đang theo dõi thư mục thẻ nhớ OTG'
-        : `Phát hiện bộ nhớ USB • ${usbCameraStatus.deviceName ?? 'Thẻ nhớ'}`;
+        ? 'Đang theo dõi thư mục OTG'
+        : `Thẻ nhớ USB • ${usbCameraStatus.deviceName ?? 'OTG'}`;
       subtext = otgDirectoryUri
-        ? 'Ảnh JPEG mới xuất hiện trong thư mục OTG đã chọn sẽ tự động upload lên QR.'
+        ? 'Ảnh mới trong thư mục sẽ tự động lên QR.'
         : Platform.OS === 'ios'
           ? usbCameraStatus.error ||
-            'Trên iPhone/iPad, cắm đầu đọc thẻ USB-C/Lightning rồi bấm "Chọn thư mục OTG" trỏ vào DCIM để đồng bộ tự động.'
-          : 'Nếu máy ảnh ở chế độ Mass Storage hoặc cắm đầu đọc thẻ qua Hub, hãy chọn thư mục DCIM trên thẻ để đồng bộ tự động.';
+            'Chọn thư mục DCIM trên đầu đọc thẻ để tự đồng bộ.'
+          : 'Chọn thư mục DCIM trên thẻ nhớ để tự đồng bộ.';
     }
 
     return (
@@ -167,12 +161,12 @@ export const OtgTetherConsole: React.FC<OtgTetherConsoleProps> = ({
           <View style={styles.otgStatusHeadlineRow}>
             <View style={[styles.statusDot, styles.dotLive]} />
             <Text style={styles.otgHeadline} numberOfLines={1}>
-              {`Đã kết nối OTG • ${usbCameraStatus.deviceName ?? 'Máy ảnh'}`}
+              {`OTG • ${usbCameraStatus.deviceName ?? 'Máy ảnh'}`}
             </Text>
           </View>
 
-          <Text style={styles.otgSubtext} numberOfLines={2}>
-            {`Thẻ nhớ có ${usbCameraStatus.totalPhotosOnCard} ảnh JPEG. Ảnh chụp mới sẽ tự động đẩy lên cùng phiên QR.`}
+          <Text style={styles.otgSubtext} numberOfLines={1}>
+            {`Thẻ nhớ: ${usbCameraStatus.totalPhotosOnCard} ảnh • Tự đồng bộ khi chụp`}
           </Text>
         </View>
 
@@ -221,9 +215,7 @@ export const OtgTetherConsole: React.FC<OtgTetherConsoleProps> = ({
         >
           <DownloadTrayIcon size={16} color={colors.textInverse} />
           <Text style={styles.otgPrimaryBtnText}>
-            {isSyncingCamera
-              ? 'Đang đối chiếu & đồng bộ...'
-              : 'Sync ảnh mới nhất từ máy ảnh'}
+            {isSyncingCamera ? 'Đang đồng bộ...' : 'Sync ảnh mới'}
           </Text>
         </Pressable>
       </View>

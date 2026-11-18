@@ -21,9 +21,7 @@ export const PhotoGridHeader: React.FC<PhotoGridHeaderProps> = ({
   onSelectAll,
   onClearSelection,
 }) => {
-  if (totalCount === 0) {
-    return null;
-  }
+  const isEmpty = totalCount === 0;
 
   return (
     <View style={styles.gridHeaderRow}>
@@ -36,68 +34,82 @@ export const PhotoGridHeader: React.FC<PhotoGridHeaderProps> = ({
             <Text style={styles.gridHeaderTitle}>Ảnh đã upload</Text>
           </View>
 
-          <View style={styles.gridCountPill}>
-            <Text style={styles.gridCountPillText}>{`${totalCount} ảnh`}</Text>
+          <View
+            style={[
+              styles.gridCountPill,
+              isEmpty && styles.gridCountPillEmpty,
+            ]}
+          >
+            <Text
+              style={[
+                styles.gridCountPillText,
+                isEmpty && styles.gridCountPillTextEmpty,
+              ]}
+            >{`${totalCount} ảnh`}</Text>
           </View>
         </View>
 
-        <Text
-          style={[
-            styles.uploadedSectionHint,
-            selectedCount > 0 && styles.uploadedSectionHintSelected,
-          ]}
-        >
-          {selectedCount > 0
-            ? `Đang chọn ${selectedCount}/${totalCount} ảnh • Chọn thao tác ở thanh bên dưới`
-            : `Đã lên Web ${uploadedCount}/${totalCount} ảnh • Chạm để chọn, nhấn giữ để xoá`}
-        </Text>
-
-        <View style={styles.gridHeaderActions}>
-          {uploadedCount > 0 && (
-            <Pressable
-              onPress={onSelectAllUploaded}
-              hitSlop={6}
-              accessibilityRole="button"
-              style={({ pressed }) => [
-                styles.filterChip,
-                pressed && styles.subtlePressed,
+        {!isEmpty && (
+          <>
+            <Text
+              style={[
+                styles.uploadedSectionHint,
+                selectedCount > 0 && styles.uploadedSectionHintSelected,
               ]}
             >
-              <CheckIcon size={13} color={colors.liveDark} />
-              <Text style={styles.filterChipText}>
-                {`Đã đẩy (${uploadedCount})`}
-              </Text>
-            </Pressable>
-          )}
+              {selectedCount > 0
+                ? `Đang chọn ${selectedCount}/${totalCount}`
+                : `Đã lên Web ${uploadedCount}/${totalCount} • Chạm chọn, giữ xoá`}
+            </Text>
 
-          {totalCount > 0 && selectedCount < totalCount && (
-            <Pressable
-              onPress={onSelectAll}
-              hitSlop={6}
-              accessibilityRole="button"
-              style={({ pressed }) => [
-                styles.filterChip,
-                pressed && styles.subtlePressed,
-              ]}
-            >
-              <Text style={styles.filterChipText}>Chọn tất cả</Text>
-            </Pressable>
-          )}
+            <View style={styles.gridHeaderActions}>
+              {uploadedCount > 0 && (
+                <Pressable
+                  onPress={onSelectAllUploaded}
+                  hitSlop={6}
+                  accessibilityRole="button"
+                  style={({ pressed }) => [
+                    styles.filterChip,
+                    pressed && styles.subtlePressed,
+                  ]}
+                >
+                  <CheckIcon size={13} color={colors.liveDark} />
+                  <Text style={styles.filterChipText}>
+                    {`Đã đẩy (${uploadedCount})`}
+                  </Text>
+                </Pressable>
+              )}
 
-          {selectedCount > 0 && (
-            <Pressable
-              onPress={onClearSelection}
-              hitSlop={8}
-              accessibilityRole="button"
-              style={({ pressed }) => [
-                styles.clearSelectionBtn,
-                pressed && styles.subtlePressed,
-              ]}
-            >
-              <Text style={styles.clearSelectionText}>Bỏ chọn</Text>
-            </Pressable>
-          )}
-        </View>
+              {totalCount > 0 && selectedCount < totalCount && (
+                <Pressable
+                  onPress={onSelectAll}
+                  hitSlop={6}
+                  accessibilityRole="button"
+                  style={({ pressed }) => [
+                    styles.filterChip,
+                    pressed && styles.subtlePressed,
+                  ]}
+                >
+                  <Text style={styles.filterChipText}>Chọn tất cả</Text>
+                </Pressable>
+              )}
+
+              {selectedCount > 0 && (
+                <Pressable
+                  onPress={onClearSelection}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  style={({ pressed }) => [
+                    styles.clearSelectionBtn,
+                    pressed && styles.subtlePressed,
+                  ]}
+                >
+                  <Text style={styles.clearSelectionText}>Bỏ chọn</Text>
+                </Pressable>
+              )}
+            </View>
+          </>
+        )}
       </View>
     </View>
   );

@@ -172,6 +172,26 @@ if (fs.existsSync(WEB_PKG)) {
   fs.writeFileSync(WEB_PKG, JSON.stringify(webPkg, null, 2) + '\n', 'utf8');
 }
 
+// 9. Update desktop/package.json, tauri.conf.json & Cargo.toml
+const DESKTOP_PKG = path.join(ROOT_DIR, 'desktop', 'package.json');
+if (fs.existsSync(DESKTOP_PKG)) {
+  const desktopPkg = JSON.parse(fs.readFileSync(DESKTOP_PKG, 'utf8'));
+  desktopPkg.version = nextVersion;
+  fs.writeFileSync(DESKTOP_PKG, JSON.stringify(desktopPkg, null, 2) + '\n', 'utf8');
+}
+const TAURI_CONF = path.join(ROOT_DIR, 'desktop', 'src-tauri', 'tauri.conf.json');
+if (fs.existsSync(TAURI_CONF)) {
+  const tauriConf = JSON.parse(fs.readFileSync(TAURI_CONF, 'utf8'));
+  tauriConf.version = nextVersion;
+  fs.writeFileSync(TAURI_CONF, JSON.stringify(tauriConf, null, 2) + '\n', 'utf8');
+}
+const CARGO_TOML = path.join(ROOT_DIR, 'desktop', 'src-tauri', 'Cargo.toml');
+if (fs.existsSync(CARGO_TOML)) {
+  let cargo = fs.readFileSync(CARGO_TOML, 'utf8');
+  cargo = cargo.replace(/^version\s*=\s*["'][^"']+["']/m, `version = "${nextVersion}"`);
+  fs.writeFileSync(CARGO_TOML, cargo, 'utf8');
+}
+
 console.log(
   `✅ All version configurations updated successfully to v${nextVersion} (Build ${nextBuild})!`
 );

@@ -887,15 +887,21 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
       <header className="sticky top-0 z-30 bg-[#F7F7F5]/92 backdrop-blur-md border-b border-stone-200/90">
         <div className="max-w-6xl mx-auto px-3 sm:px-6 h-14 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
-            <Image
-              src="/icon.png"
-              alt="ShotDropVN"
-              width={32}
-              height={32}
-              loading="eager"
-              className="w-8 h-8 rounded-lg shrink-0 shadow-2xs"
-              unoptimized
-            />
+            <Link
+              href="/"
+              aria-label="Về trang chủ ShotDropVN Studio"
+              className="shrink-0 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-stone-900"
+            >
+              <Image
+                src="/icon.png"
+                alt="ShotDropVN"
+                width={32}
+                height={32}
+                loading="eager"
+                className="w-8 h-8 rounded-lg shadow-2xs"
+                unoptimized
+              />
+            </Link>
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <h1 className="font-extrabold text-sm sm:text-base text-stone-900 truncate tracking-tight">
@@ -927,13 +933,13 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
               </div>
               {isStandby ? (
                 <p className="text-[11px] font-medium text-stone-600 truncate">
-                  Sẵn sàng nhận ảnh từ máy ảnh Canon / Sony / Nikon qua app
+                  Sẵn sàng nhận ảnh từ máy ảnh
                 </p>
               ) : activeHash ? (
                 <p className="text-[11px] font-medium text-stone-600 truncate">
                   {isSessionEnded
-                    ? `Mã phiên #${activeHash} • Phiên chụp đã kết thúc`
-                    : `Mã phiên #${activeHash} • Ảnh gốc tự động cập nhật`}
+                    ? `#${activeHash} • Đã kết thúc`
+                    : `#${activeHash} • Ảnh gốc tự cập nhật`}
                 </p>
               ) : null}
             </div>
@@ -1062,9 +1068,9 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
                   className="rounded-xl shadow-xs"
                 />
               }
-              badgeLabel="ShotDropVN Studio"
-              title="Chưa có phiên chụp nào đang diễn ra"
-              description="Nhiếp ảnh gia hiện chưa phát trực tiếp album mới. Quét mã QR được chia sẻ bởi nhiếp ảnh gia hoặc mở ứng dụng điện thoại để bắt đầu phiên chụp."
+              badgeLabel="ShotDropVN"
+              title="Chưa có phiên chụp nào"
+              description="Quét mã QR hoặc mở app để bắt đầu phiên mới."
               actions={
                 <button
                   type="button"
@@ -1079,9 +1085,9 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
           ) : isSessionEnded ? (
             <GalleryStatusCard
               icon={<CheckIcon className="w-7 h-7 text-stone-600" />}
-              badgeLabel="Phiên chụp hoàn tất"
-              title={`Phiên chụp ${activeHash ? `#${activeHash}` : ''} đã kết thúc`}
-              description="Nhiếp ảnh gia đã đóng phiên chụp này. Dữ liệu trên hệ thống đã được dọn dẹp hoặc phiên đã được lưu trữ an toàn theo yêu cầu bảo mật."
+              badgeLabel="Hoàn tất"
+              title={`Phiên ${activeHash ? `#${activeHash}` : ''} đã kết thúc`}
+              description="Nhiếp ảnh gia đã đóng phiên chụp này."
               actions={
                 <>
                   <button
@@ -1111,8 +1117,8 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
             <div className="py-14 sm:py-20 px-5 rounded-3xl bg-white border border-stone-200/90 shadow-2xs text-center flex flex-col items-center justify-center gap-4 mt-2 max-w-lg mx-auto">
               <ShotDropLogoSpinner
                 size="lg"
-                label="Loading Live Photos"
-                sublabel="Đang chờ ảnh mới đẩy lên từ cáp USB OTG hoặc Canon Connect trên điện thoại..."
+                label="Đang chờ ảnh"
+                sublabel="Ảnh mới từ máy ảnh sẽ tự hiện tại đây."
               />
             </div>
           )

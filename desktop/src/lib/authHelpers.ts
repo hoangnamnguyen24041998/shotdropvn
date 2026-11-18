@@ -1,0 +1,52 @@
+export function normalizePhoneVN(raw: string): string {
+  const cleaned = raw.replace(/[^0-9+]/g, '').trim();
+  if (!cleaned) return '';
+  if (cleaned.startsWith('+')) return cleaned;
+  if (cleaned.startsWith('84') && cleaned.length >= 10) return `+${cleaned}`;
+  if (cleaned.startsWith('0') && cleaned.length >= 9) {
+    return `+84${cleaned.slice(1)}`;
+  }
+  return `+${cleaned}`;
+}
+
+export function sanitizeUsername(raw: string): string {
+  return raw
+    .trim()
+    .replace(/^@+/, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]/g, '');
+}
+
+export function isLikelyPhoneInput(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.includes('@')) return false;
+  return /^\+?[0-9\s.-]{9,15}$/.test(trimmed);
+}
+
+export function mapAuthErrorMessage(err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err || 'Lỗi xác thực.');
+  const lower = raw.toLowerCase();
+
+  if (lower.includes('invalid login credentials')) {
+    return 'Tài khoản hoặc mật khẩu chưa chính xác.';
+  }
+  if (lower.includes('email not confirmed')) {
+    return 'Email chưa được xác nhận. Hãy kiểm tra hộp thư hoặc dùng OTP Email.';
+  }
+  if (lower.includes('user already registered')) {
+    return 'Email hoặc tài khoản này đã được đăng ký.';
+  }
+  if (lower.includes('unsupported phone provider') || lower.includes('sms provider')) {
+    return 'Nhà cung cấp SMS OTP chưa được bật trên Supabase. Vui lòng bật SMS provider hoặc dùng Email / Google.';
+  }
+  if (lower.includes('provider is not enabled')) {
+    return 'Phương thức OAuth này chưa được kích hoạt trên Supabase Dashboard.';
+  }
+  if (lower.includes('token has expired') || lower.includes('invalid otp')) {
+    return 'Mã OTP đã hết hạn hoặc không hợp lệ.';
+  }
+  if (lower.includes('rate limit') || lower.includes('too many requests')) {
+    return 'Thao tác quá nhanh — vui lòng thử lại sau 60 giây.';
+  }
+  return raw;
+}

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert } from 'react-native';
 import * as FileSystem from 'expo-file-system/legacy';
-import type { ActiveSession } from '../types';
+import type { ActiveSession, UserEntitlements } from '../types';
 import {
   GUEST_WEB_ORIGIN,
   getRuntimeSupabaseAnonKey,
@@ -18,14 +18,26 @@ import {
 
 const SUPABASE_KEY_FILE = 'shotdrop_supabase_anon_key.txt';
 const ACTIVE_SESSION_FILE = 'shotdrop_active_session.json';
+const SESSIONS_V2_FILE = 'shotdrop_sessions_v2.json';
 
 function generateQrHash(): string {
   return Math.random().toString(36).substring(2, 8).toLowerCase();
 }
 
+function generatePairingCode(): string {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let out = '';
+  for (let i = 0; i < 6; i++) {
+    out += chars.charAt(Math.floor(Math.random() * chars.length));
+  }
+  return out;
+}
+
 export { SupabaseNotConfiguredError };
 
 export function useActiveSession(options?: {
+  ownerId?: string | null;
+  entitlements?: UserEntitlements;
   onShowToast?: (type: 'success' | 'error' | 'info', message: string) => void;
   onSessionEnded?: () => void;
   onSessionRestored?: (session: ActiveSession) => void;
@@ -33,10 +45,16 @@ export function useActiveSession(options?: {
   const onShowToastRef = useRef(options?.onShowToast);
   const onSessionEndedRef = useRef(options?.onSessionEnded);
   const onSessionRestoredRef = useRef(options?.onSessionRestored);
+  const ownerIdRef = useRef(options?.ownerId ?? null);
+  const maxSessionsRef = useRef(options?.entitlements?.maxActiveSessions ?? 1);
   onShowToastRef.current = options?.onShowToast;
   onSessionEndedRef.current = options?.onSessionEnded;
   onSessionRestoredRef.current = options?.onSessionRestored;
+  ownerIdRef.current = options?.ownerId ?? null;
+  maxSessionsRef.current = options?.entitlements?.maxActiveSessions ?? 1;
 
+  const [sessions, setSessions] = useState<ActiveSession[]>([]);
+  const sessionsRef = useRef<ActiveSession[]>([]);
   const [activeSession, setActiveSession] = useState<ActiveSession | null>(null);
   const activeSessionRef = useRef<ActiveSession | null>(activeSession);
   const creatingSessionPromiseRef = useRef<Promise<ActiveSession> | null>(null);
@@ -62,22 +80,44 @@ export function useActiveSession(options?: {
   }, [activeSession]);
 
   useEffect(() => {
+    sessionsRef.current = sessions;
+  }, [sessions]);
+
+  useEffect(() => {
     webOriginRef.current = webOrigin;
     updateBackendConfig({ webOrigin });
   }, [webOrigin]);
 
-  const persistActiveSession = useCallback(
-    async (session: ActiveSession | null) => {
-      const sessionPath = `${FileSystem.documentDirectory ?? ''}${ACTIVE_SESSION_FILE}`;
-      if (!sessionPath) return;
+  const persistSessionsState = useCallback(
+    async (nextSessions: ActiveSession[], selectedId: string | null) => {
+      const v2Path = `${FileSystem.documentDirectory ?? ''}${SESSIONS_V2_FILE}`;
+      const legacyPath = `${FileSystem.documentDirectory ?? ''}${ACTIVE_SESSION_FILE}`;
+      const selected =
+        nextSessions.find((s) => s.id === selectedId) ?? nextSessions[0] ?? null;
+
       try {
-        if (!session) {
-          await FileSystem.deleteAsync(sessionPath, { idempotent: true });
-        } else {
-          await FileSystem.writeAsStringAsync(
-            sessionPath,
-            JSON.stringify(session)
-          );
+        if (v2Path) {
+          if (nextSessions.length === 0) {
+            await FileSystem.deleteAsync(v2Path, { idempotent: true });
+          } else {
+            await FileSystem.writeAsStringAsync(
+              v2Path,
+              JSON.stringify({
+                selectedSessionId: selected?.id ?? null,
+                sessions: nextSessions,
+              })
+            );
+          }
+        }
+        if (legacyPath) {
+          if (!selected) {
+            await FileSystem.deleteAsync(legacyPath, { idempotent: true });
+          } else {
+            await FileSystem.writeAsStringAsync(
+              legacyPath,
+              JSON.stringify(selected)
+            );
+          }
         }
       } catch {
         // Ignore persistence error
@@ -86,7 +126,7 @@ export function useActiveSession(options?: {
     []
   );
 
-  // Load saved anon key and restore any un-ended active session verified against Supabase
+  // Load saved anon key and restore any un-ended active sessions verified against Supabase
   useEffect(() => {
     async function initKeyAndRestoreSession() {
       try {
@@ -104,7 +144,48 @@ export function useActiveSession(options?: {
         // Ignore read error
       }
 
-        const sessionPath = `${FileSystem.documentDirectory ?? ''}${ACTIVE_SESSION_FILE}`;
+      try {
+        const v2Path = `${FileSystem.documentDirectory ?? ''}${SESSIONS_V2_FILE}`;
+        const v2Info = await FileSystem.getInfoAsync(v2Path);
+        if (v2Info.exists) {
+          const raw = await FileSystem.readAsStringAsync(v2Path);
+          const parsed = JSON.parse(raw) as {
+            selectedSessionId?: string | null;
+            sessions?: ActiveSession[];
+          };
+          const candidateList = Array.isArray(parsed.sessions)
+            ? parsed.sessions
+            : [];
+          const verified: ActiveSession[] = [];
+          for (const item of candidateList) {
+            if (!item?.id || !item?.qr_code_hash) continue;
+            const live = await getStorageAdapter().getSessionById(item.id);
+            if (live) {
+              verified.push({
+                ...live,
+                pairing_code: live.pairing_code ?? item.pairing_code ?? null,
+              });
+            }
+          }
+          if (verified.length > 0) {
+            const chosen =
+              verified.find((s) => s.id === parsed.selectedSessionId) ??
+              verified[0];
+            sessionsRef.current = verified;
+            setSessions(verified);
+            activeSessionRef.current = chosen;
+            setActiveSession(chosen);
+            await persistSessionsState(verified, chosen.id);
+            onSessionRestoredRef.current?.(chosen);
+            return;
+          }
+          await FileSystem.deleteAsync(v2Path, { idempotent: true });
+        }
+      } catch {
+        // Fallback to legacy restore below
+      }
+
+      const sessionPath = `${FileSystem.documentDirectory ?? ''}${ACTIVE_SESSION_FILE}`;
       try {
         const info = await FileSystem.getInfoAsync(sessionPath);
         if (!info.exists) return;
@@ -118,8 +199,11 @@ export function useActiveSession(options?: {
 
         const restored = await getStorageAdapter().getSessionById(parsed.id);
         if (restored) {
+          sessionsRef.current = [restored];
+          setSessions([restored]);
           activeSessionRef.current = restored;
           setActiveSession(restored);
+          await persistSessionsState([restored], restored.id);
           onSessionRestoredRef.current?.(restored);
         } else {
           await FileSystem.deleteAsync(sessionPath, { idempotent: true });
@@ -129,7 +213,7 @@ export function useActiveSession(options?: {
       }
     }
     void initKeyAndRestoreSession();
-  }, []);
+  }, [persistSessionsState]);
 
   // Load saved web origin (discarding legacy trycloudflare/localhost/dead render URLs)
   useEffect(() => {
@@ -206,7 +290,7 @@ export function useActiveSession(options?: {
   };
 
   const ensureActiveSession = useCallback(
-    async (forceNew = false): Promise<ActiveSession> => {
+    async (forceNew = false, customTitle?: string): Promise<ActiveSession> => {
       if (!forceNew && activeSessionRef.current) {
         return activeSessionRef.current;
       }
@@ -217,15 +301,26 @@ export function useActiveSession(options?: {
 
       const task = (async (): Promise<ActiveSession> => {
         const newQrHash = generateQrHash();
-        const eventTitle = `Phiên chụp #${newQrHash}`;
+        const eventTitle = customTitle?.trim() || `Phiên chụp #${newQrHash}`;
+        const pairingCode = generatePairingCode();
         const createdSession = await getStorageAdapter().createSession(
           eventTitle,
-          newQrHash
+          newQrHash,
+          {
+            ownerId: ownerIdRef.current,
+            pairingCode,
+          }
         );
 
+        const nextList = [
+          createdSession,
+          ...sessionsRef.current.filter((s) => s.id !== createdSession.id),
+        ];
+        sessionsRef.current = nextList;
+        setSessions(nextList);
         activeSessionRef.current = createdSession;
         setActiveSession(createdSession);
-        await persistActiveSession(createdSession);
+        await persistSessionsState(nextList, createdSession.id);
         return createdSession;
       })();
 
@@ -240,7 +335,44 @@ export function useActiveSession(options?: {
         }
       }
     },
-    [persistActiveSession]
+    [persistSessionsState]
+  );
+
+  const switchSession = useCallback(
+    async (sessionId: string) => {
+      const target = sessionsRef.current.find((s) => s.id === sessionId);
+      if (!target) return;
+      activeSessionRef.current = target;
+      setActiveSession(target);
+      await persistSessionsState(sessionsRef.current, target.id);
+      onSessionRestoredRef.current?.(target);
+      onShowToastRef.current?.(
+        'info',
+        `Đang chuyển sang ${target.event_name} (#${target.qr_code_hash})`
+      );
+    },
+    [persistSessionsState]
+  );
+
+  const createNewSession = useCallback(
+    async (customTitle?: string): Promise<ActiveSession | null> => {
+      const limit = maxSessionsRef.current;
+      if (sessionsRef.current.length >= limit) {
+        Alert.alert(
+          'Giới hạn gói Free (1 phiên)',
+          'Tài khoản Free chỉ mở 1 phiên tại một thời điểm. Hãy kết thúc phiên hiện tại trước hoặc nâng cấp gói Pro để mở nhiều phiên song song và dùng Desktop Tauri Sync.'
+        );
+        return null;
+      }
+      const created = await ensureActiveSession(true, customTitle);
+      onSessionRestoredRef.current?.(created);
+      onShowToastRef.current?.(
+        'success',
+        `Đã tạo phiên mới #${created.qr_code_hash}`
+      );
+      return created;
+    },
+    [ensureActiveSession]
   );
 
   const handleEndSession = useCallback(async () => {
@@ -251,19 +383,37 @@ export function useActiveSession(options?: {
     setEndingSession(true);
 
     try {
-      await getStorageAdapter().endAllSessions({
-        id: sessionToEnd?.id ?? null,
-        qrCodeHash: sessionToEnd?.qr_code_hash ?? null,
-      });
+      if (sessionToEnd?.id) {
+        await getStorageAdapter().endSession(
+          sessionToEnd.id,
+          sessionToEnd.qr_code_hash
+        );
+      } else {
+        await getStorageAdapter().endAllSessions({
+          id: null,
+          qrCodeHash: null,
+        });
+      }
 
-      // Clear local state and persisted session only after server wipe succeeded
-      setActiveSession(null);
-      activeSessionRef.current = null;
-      await persistActiveSession(null);
-      onSessionEndedRef.current?.();
+      const remaining = sessionsRef.current.filter(
+        (s) => s.id !== sessionToEnd?.id
+      );
+      const nextActive = remaining[0] ?? null;
+      sessionsRef.current = remaining;
+      setSessions(remaining);
+      setActiveSession(nextActive);
+      activeSessionRef.current = nextActive;
+      await persistSessionsState(remaining, nextActive?.id ?? null);
+      if (nextActive) {
+        onSessionRestoredRef.current?.(nextActive);
+      } else {
+        onSessionEndedRef.current?.();
+      }
       onShowToastRef.current?.(
         'info',
-        'Đã kết thúc tất cả phiên và xoá sạch dữ liệu trên Web.'
+        nextActive
+          ? `Đã kết thúc phiên cũ, chuyển về #${nextActive.qr_code_hash}.`
+          : 'Đã kết thúc phiên và xoá sạch dữ liệu trên Web.'
       );
     } catch (err) {
       const msg =
@@ -278,9 +428,10 @@ export function useActiveSession(options?: {
       endingSessionRef.current = false;
       setEndingSession(false);
     }
-  }, [activeSession, persistActiveSession]);
+  }, [activeSession, persistSessionsState]);
 
   return {
+    sessions,
     activeSession,
     activeSessionRef,
     endingSession,
@@ -295,6 +446,8 @@ export function useActiveSession(options?: {
     setDraftAnonKey,
     handleSaveWebOrigin,
     ensureActiveSession,
+    switchSession,
+    createNewSession,
     handleEndSession,
   };
 }

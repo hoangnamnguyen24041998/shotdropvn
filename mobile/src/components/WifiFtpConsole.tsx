@@ -48,9 +48,9 @@ export const WifiFtpConsole: React.FC<WifiFtpConsoleProps> = ({
     return (
       <ConnectionEmptyCard
         icon={<WifiSignalIcon size={22} color={colors.textPrimary} />}
-        title="Chưa bật kết nối Wi-Fi Canon"
-        subtitle="Hỗ trợ trực tiếp các dòng có FTP Transfer (R6, R5, 5D IV, R3). Với dòng DSLR / RP không có FTP, hãy dùng Cáp USB OTG."
-        primaryLabel="Bật kết nối Wi-Fi"
+        title="Wi-Fi Canon FTP"
+        subtitle="Nhận ảnh không dây từ máy ảnh có FTP Transfer."
+        primaryLabel="Bật Wi-Fi FTP"
         primaryA11yLabel="Bật kết nối Wi-Fi FTP"
         primaryIcon={<WifiSignalIcon size={16} color={colors.textInverse} />}
         onPrimaryPress={onToggleWifiFtp}
@@ -69,11 +69,11 @@ export const WifiFtpConsole: React.FC<WifiFtpConsoleProps> = ({
             <View style={styles.otgStatusHeadlineRow}>
               <View style={[styles.statusDot, styles.dotWarning]} />
               <Text style={styles.otgHeadline} numberOfLines={1}>
-                Wi-Fi FTP • Chưa có mạng
+                Wi-Fi FTP • Chưa có IP
               </Text>
             </View>
             <Text style={styles.otgSubtext}>
-              Hãy bật Điểm phát sóng (Hotspot) trên điện thoại để giữ 4G/5G đẩy lên server, hoặc kết nối chung router Wi-Fi với máy ảnh.
+              Bật Điểm phát sóng hoặc kết nối chung Wi-Fi với máy ảnh.
             </Text>
           </View>
 
@@ -151,12 +151,12 @@ export const WifiFtpConsole: React.FC<WifiFtpConsoleProps> = ({
             </Text>
           </View>
 
-          <Text style={styles.otgSubtext} numberOfLines={2}>
+          <Text style={styles.otgSubtext} numberOfLines={1}>
             {wifiFtpStatus.error
               ? wifiFtpStatus.error
               : wifiFtpStatus.lastFilename
-                ? `Mới nhận: ${wifiFtpStatus.lastFilename} → đẩy lên QR.`
-                : 'Sẵn sàng — bật FTP Transfer (R6/R5/5D4) để tự đẩy lên QR.'}
+                ? `Mới nhận: ${wifiFtpStatus.lastFilename}`
+                : 'Bật FTP Transfer trên máy ảnh để tự đẩy lên QR.'}
           </Text>
         </View>
 

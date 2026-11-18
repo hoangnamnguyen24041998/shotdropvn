@@ -1,0 +1,1202 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { listen } from '@tauri-apps/api/event';
+import { open as openDialog } from '@tauri-apps/plugin-dialog';
+import { open as openShell } from '@tauri-apps/plugin-shell';
+import { SidebarRail } from './components/SidebarRail';
+import { SyncWorkspace } from './components/SyncWorkspace';
+import { AccountModal } from './components/AccountModal';
+import { encodeSdxBytes } from './lib/mediaDecoder';
+import {
+  STORAGE_BUCKET,
+  getOrCreateDesktopDeviceId,
+  supabase,
+} from './lib/supabase';
+import {
+  getFtpStatus,
+  getSyncFolders,
+  isTauriRuntime,
+  markUploadDone,
+  prepareUploadFile,
+  revealInFolder,
+  saveInboundPhoto,
+  scanOutboxNow,
+  setFtpAutoPush,
+  setSyncRootFolder,
+  startFtpServer,
+  startOAuthLoopback,
+  startOutboxWatcher,
+  stopFtpServer,
+  stopOutboxWatcher,
+} from './lib/tauriBridge';
+import {
+  isLikelyPhoneInput,
+  mapAuthErrorMessage,
+  normalizePhoneVN,
+  sanitizeUsername,
+} from './lib/authHelpers';
+import type { User } from '@supabase/supabase-js';
+import type {
+  AuthUserProfile,
+  FtpStatus,
+  OAuthProviderId,
+  PhotoRecord,
+  SessionRecord,
+  SyncActivityItem,
+  SyncFoldersStatus,
+  UserEntitlements,
+} from './types/shotdrop';
+
+function buildFallbackProfile(u: User): AuthUserProfile {
+  const meta = (u.user_metadata || {}) as Record<string, unknown>;
+  const appMeta = (u.app_metadata || {}) as Record<string, unknown>;
+  const email = u.email ?? '';
+  const phone = u.phone ?? (meta.phone as string | undefined) ?? null;
+  const username = (meta.username as string | undefined) ?? null;
+  const displayName =
+    (meta.full_name as string | undefined) ||
+    (meta.name as string | undefined) ||
+    username ||
+    email.split('@')[0] ||
+    phone ||
+    'Nhiếp ảnh gia';
+  return {
+    id: u.id,
+    email,
+    displayName,
+    username,
+    phone,
+    studioName: (meta.studio_name as string | undefined) ?? null,
+    phoneOrZalo: (meta.phone_or_zalo as string | undefined) ?? phone,
+    avatarUrl:
+      (meta.avatar_url as string | undefined) ||
+      (meta.picture as string | undefined) ||
+      null,
+    authMethod: (appMeta.provider as string | undefined) ?? 'email',
+  };
+}
+
+const FREE_DEFAULTS: UserEntitlements = {
+  plan: 'free',
+  status: 'active',
+  maxActiveSessions: 1,
+  maxPhotosPerSession: 80,
+  allowDesktopSync: false,
+  allowWatermarkOff: false,
+};
+
+function generateQrHash(): string {
+  return Math.random().toString(36).substring(2, 8).toLowerCase();
+}
+
+function generatePairingCode(): string {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let out = '';
+  for (let i = 0; i < 6; i++) {
+    out += chars.charAt(Math.floor(Math.random() * chars.length));
+  }
+  return out;
+}
+
+export default function App() {
+  const deviceIdRef = useRef<string>(getOrCreateDesktopDeviceId());
+
+  const [userId, setUserId] = useState<string | null>(null);
+  const [userProfile, setUserProfile] = useState<AuthUserProfile | null>(null);
+  const [entitlements, setEntitlements] =
+    useState<UserEntitlements>(FREE_DEFAULTS);
+  const [authLoading, setAuthLoading] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [authStatus, setAuthStatus] = useState<string | null>(null);
+  const [isAccountOpen, setIsAccountOpen] = useState(false);
+
+  const [sessions, setSessions] = useState<SessionRecord[]>([]);
+  const [activeSession, setActiveSession] = useState<SessionRecord | null>(
+    null
+  );
+  const activeSessionRef = useRef<SessionRecord | null>(null);
+  activeSessionRef.current = activeSession;
+
+  const [creatingSession, setCreatingSession] = useState(false);
+  const [photos, setPhotos] = useState<PhotoRecord[]>([]);
+  const [isUploading, setIsUploading] = useState(false);
+
+  const [folders, setFolders] = useState<SyncFoldersStatus>({
+    rootDir: null,
+    inboxDir: null,
+    outboxDir: null,
+    watching: false,
+  });
+  const [ftpStatus, setFtpStatus] = useState<FtpStatus>({
+    running: false,
+    port: 2121,
+    username: 'shotdrop',
+    password: '1234',
+    primaryIp: null,
+    allIps: [],
+    receivedCount: 0,
+    autoPushToQr: true,
+    error: null,
+  });
+  const [autoSaveInbox, setAutoSaveInbox] = useState(true);
+  const autoSaveInboxRef = useRef(true);
+  autoSaveInboxRef.current = autoSaveInbox;
+
+  const [resizeOnUpload, setResizeOnUpload] = useState(true);
+  const resizeOnUploadRef = useRef(true);
+  resizeOnUploadRef.current = resizeOnUpload;
+
+  const [activities, setActivities] = useState<SyncActivityItem[]>([]);
+
+  const pushActivity = useCallback(
+    (item: Omit<SyncActivityItem, 'id' | 'timestamp'>) => {
+      setActivities((prev) => [
+        {
+          ...item,
+          id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+          timestamp: Date.now(),
+        },
+        ...prev.slice(0, 59),
+      ]);
+    },
+    []
+  );
+
+  const refreshEntitlements = useCallback(async () => {
+    try {
+      const { data, error } = await supabase.rpc('get_my_entitlements');
+      if (error || !data) return;
+      const row = Array.isArray(data) ? data[0] : data;
+      if (row && (row.plan === 'free' || row.plan === 'pro')) {
+        setEntitlements({
+          plan: row.plan,
+          status: row.status === 'expired' ? 'expired' : 'active',
+          maxActiveSessions: Number(row.max_active_sessions) || 1,
+          maxPhotosPerSession:
+            row.max_photos_per_session == null
+              ? null
+              : Number(row.max_photos_per_session),
+          allowDesktopSync: Boolean(row.allow_desktop_sync),
+          allowWatermarkOff: Boolean(row.allow_watermark_off),
+        });
+      }
+    } catch {
+      // Fallback to Free if migration not yet applied
+    }
+  }, []);
+
+  const loadOwnedSessions = useCallback(async (uid: string) => {
+    try {
+      const { data } = await supabase
+        .from('sessions')
+        .select('*')
+        .eq('owner_id', uid)
+        .eq('is_active', true)
+        .is('ended_at', null)
+        .order('created_at', { ascending: false })
+        .limit(20);
+      if (data && data.length > 0) {
+        const list = data as SessionRecord[];
+        setSessions(list);
+        setActiveSession((prev) => prev ?? list[0]);
+      }
+    } catch {
+      // Ignore query fallback
+    }
+  }, []);
+
+  const hydrateUserProfile = useCallback(async (u: User) => {
+    const fallback = buildFallbackProfile(u);
+    setUserProfile(fallback);
+    try {
+      const { data, error } = await supabase.rpc('get_my_profile');
+      if (error || !data) return;
+      const row = (Array.isArray(data) ? data[0] : data) as Record<
+        string,
+        unknown
+      > | null;
+      if (!row) return;
+      setUserProfile({
+        id: u.id,
+        email: String(row.email || fallback.email || ''),
+        displayName: String(row.display_name || fallback.displayName),
+        username: (row.username as string | null) ?? fallback.username ?? null,
+        phone: (row.phone as string | null) ?? fallback.phone ?? null,
+        studioName:
+          (row.studio_name as string | null) ?? fallback.studioName ?? null,
+        phoneOrZalo:
+          (row.phone_or_zalo as string | null) ?? fallback.phoneOrZalo ?? null,
+        avatarUrl:
+          (row.avatar_url as string | null) ?? fallback.avatarUrl ?? null,
+        authMethod:
+          (row.auth_method as string | null) ?? fallback.authMethod ?? null,
+      });
+    } catch {
+      // Migration 20261118133000 not yet applied
+    }
+  }, []);
+
+  // Init auth + Tauri folder/FTP status + OAuth loopback callback listener
+  useEffect(() => {
+    void supabase.auth.getSession().then(({ data }) => {
+      const u = data.session?.user;
+      if (u) {
+        setUserId(u.id);
+        void hydrateUserProfile(u);
+        void refreshEntitlements();
+        void loadOwnedSessions(u.id);
+      }
+    });
+
+    const { data: sub } = supabase.auth.onAuthStateChange((_evt, sess) => {
+      const u = sess?.user;
+      setUserId(u?.id ?? null);
+      if (u) {
+        void hydrateUserProfile(u);
+        void refreshEntitlements();
+        void loadOwnedSessions(u.id);
+      } else {
+        setUserProfile(null);
+        setEntitlements(FREE_DEFAULTS);
+      }
+    });
+
+    if (isTauriRuntime()) {
+      void getSyncFolders().then(setFolders);
+      void getFtpStatus().then(setFtpStatus);
+    }
+
+    let unlistenOAuth: (() => void) | null = null;
+    if (isTauriRuntime()) {
+      void listen<string>('oauth-callback', (evt) => {
+        void (async () => {
+          const urlStr = evt.payload;
+          try {
+            const parsed = new URL(urlStr);
+            const code = parsed.searchParams.get('code');
+            const accessToken = parsed.searchParams.get('access_token');
+            const refreshToken = parsed.searchParams.get('refresh_token');
+            const errDesc =
+              parsed.searchParams.get('error_description') ||
+              parsed.searchParams.get('error');
+            if (errDesc) {
+              setAuthError(mapAuthErrorMessage(errDesc));
+              return;
+            }
+            setAuthLoading(true);
+            if (code) {
+              const { error } = await supabase.auth.exchangeCodeForSession(code);
+              if (error) setAuthError(mapAuthErrorMessage(error));
+              else {
+                setAuthError(null);
+                setAuthStatus('Đăng nhập OAuth thành công!');
+              }
+            } else if (accessToken && refreshToken) {
+              const { error } = await supabase.auth.setSession({
+                access_token: accessToken,
+                refresh_token: refreshToken,
+              });
+              if (error) setAuthError(mapAuthErrorMessage(error));
+              else {
+                setAuthError(null);
+                setAuthStatus('Đăng nhập OAuth thành công!');
+              }
+            }
+          } catch (err) {
+            setAuthError(mapAuthErrorMessage(err));
+          } finally {
+            setAuthLoading(false);
+          }
+        })();
+      }).then((fn) => {
+        unlistenOAuth = fn;
+      });
+    }
+
+    return () => {
+      sub.subscription.unsubscribe();
+      if (unlistenOAuth) unlistenOAuth();
+    };
+  }, [hydrateUserProfile, loadOwnedSessions, refreshEntitlements]);
+
+  // Download photo to Inbox/ if it didn't originate from this desktop device
+  const handleInboundSave = useCallback(
+    async (photo: PhotoRecord) => {
+      if (!isTauriRuntime() || !autoSaveInboxRef.current) return;
+      if (photo.device_id && photo.device_id === deviceIdRef.current) return;
+
+      const label = photo.client_photo_id || `SHOT_${photo.id.slice(0, 8)}`;
+      try {
+        const saved = await saveInboundPhoto({
+          sessionId: photo.session_id,
+          photoId: photo.id,
+          imageUrl: photo.image_url,
+          filenameHint: label,
+        });
+        if (saved) {
+          pushActivity({
+            direction: 'inbound',
+            filename: saved.filename,
+            status: 'done',
+            detail: saved.wasDecodedSdx
+              ? 'Đã tải & giải mã vào Inbox/'
+              : 'Đã lưu vào Inbox/',
+          });
+        }
+      } catch (err) {
+        pushActivity({
+          direction: 'inbound',
+          filename: label,
+          status: 'error',
+          detail: err instanceof Error ? err.message : 'Lỗi tải vào Inbox',
+        });
+      }
+    },
+    [pushActivity]
+  );
+
+  // Load & subscribe Realtime photos for the active session
+  useEffect(() => {
+    if (!activeSession) {
+      setPhotos([]);
+      return;
+    }
+    const sessId = activeSession.id;
+    let alive = true;
+
+    void supabase
+      .from('photos')
+      .select('*')
+      .eq('session_id', sessId)
+      .order('created_at', { ascending: false })
+      .then(({ data }) => {
+        if (!alive || !data) return;
+        const rows = data as PhotoRecord[];
+        setPhotos(rows);
+        // Save any recent inbound photos to Inbox/ cleanly
+        for (const r of rows.slice(0, 20)) {
+          void handleInboundSave(r);
+        }
+      });
+
+    const channel = supabase
+      .channel(`desktop_photos_${sessId}`)
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'photos',
+          filter: `session_id=eq.${sessId}`,
+        },
+        (payload) => {
+          if (payload.eventType === 'INSERT') {
+            const row = payload.new as PhotoRecord;
+            setPhotos((prev) =>
+              prev.some((p) => p.id === row.id) ? prev : [row, ...prev]
+            );
+            void handleInboundSave(row);
+          } else if (payload.eventType === 'UPDATE') {
+            const row = payload.new as PhotoRecord;
+            setPhotos((prev) => prev.map((p) => (p.id === row.id ? row : p)));
+          } else if (payload.eventType === 'DELETE') {
+            const oldRow = payload.old as { id?: string };
+            if (oldRow?.id) {
+              setPhotos((prev) => prev.filter((p) => p.id !== oldRow.id));
+            }
+          }
+        }
+      )
+      .subscribe();
+
+    return () => {
+      alive = false;
+      void supabase.removeChannel(channel);
+    };
+  }, [activeSession, handleInboundSave]);
+
+  // Upload a single file path from Tauri Outbox/
+  const uploadLocalPathToActiveSession = useCallback(
+    async (filePath: string) => {
+      const sess = activeSessionRef.current;
+      if (!sess || !isTauriRuntime()) return;
+
+      try {
+        const candidate = await prepareUploadFile({
+          sessionId: sess.id,
+          filePath,
+          maxEdgePx: resizeOnUploadRef.current ? 2560 : null,
+          encodeSdx: true,
+          skipIfProcessed: true,
+        });
+        if (!candidate) return;
+
+        const cleanName = candidate.filename.replace(/[^a-zA-Z0-9._-]/g, '_');
+        const storagePath = `${sess.id}/${Date.now()}_${cleanName}`;
+        const rawBin = Uint8Array.from(
+          atob(candidate.encodedBase64),
+          (c) => c.charCodeAt(0)
+        );
+
+        const { error: upErr } = await supabase.storage
+          .from(STORAGE_BUCKET)
+          .upload(storagePath, rawBin, {
+            contentType: candidate.contentType,
+            upsert: false,
+          });
+        if (upErr) throw upErr;
+
+        const { data: pubData } = supabase.storage
+          .from(STORAGE_BUCKET)
+          .getPublicUrl(storagePath);
+
+        const clientPhotoId = `desk_${candidate.sha256.slice(0, 12)}`;
+        const insertPayload: Record<string, unknown> = {
+          session_id: sess.id,
+          image_url: pubData.publicUrl,
+          client_photo_id: clientPhotoId,
+          storage_path: storagePath,
+          source: 'desktop',
+          device_id: deviceIdRef.current,
+          status: 'approved',
+        };
+
+        let { error: dbErr } = await supabase
+          .from('photos')
+          .insert(insertPayload);
+        if (
+          dbErr &&
+          (dbErr.code === '42703' ||
+            dbErr.code === 'PGRST204' ||
+            /column/i.test(dbErr.message))
+        ) {
+          const retry = await supabase.from('photos').insert({
+            session_id: sess.id,
+            image_url: pubData.publicUrl,
+            client_photo_id: clientPhotoId,
+            storage_path: storagePath,
+          });
+          dbErr = retry.error;
+        }
+        if (dbErr) throw dbErr;
+
+        await markUploadDone({
+          sessionId: sess.id,
+          sha256: candidate.sha256,
+          filename: candidate.filename,
+          filePath: candidate.path,
+        });
+
+        pushActivity({
+          direction: 'outbound',
+          filename: candidate.filename,
+          status: 'done',
+          detail: candidate.wasResized
+            ? 'Đã nén 2560px & đẩy lên QR'
+            : 'Đã đẩy từ Outbox lên QR',
+        });
+      } catch (err) {
+        pushActivity({
+          direction: 'outbound',
+          filename: filePath.split(/[/\\]/).pop() || filePath,
+          status: 'error',
+          detail: err instanceof Error ? err.message : 'Lỗi upload Outbox',
+        });
+      }
+    },
+    [pushActivity]
+  );
+
+  // Listen to Tauri file watcher & built-in FTP events
+  useEffect(() => {
+    if (!isTauriRuntime()) return;
+    const unsubs: Array<() => void> = [];
+
+    void listen<string>('shotdrop-outbox-file', (evt) => {
+      if (evt.payload) {
+        void uploadLocalPathToActiveSession(evt.payload);
+      }
+    }).then((u) => unsubs.push(u));
+
+    void listen<{
+      filename: string;
+      autoPushed: boolean;
+    }>('shotdrop-ftp-photo', (evt) => {
+      setFtpStatus((prev) => ({
+        ...prev,
+        receivedCount: prev.receivedCount + 1,
+      }));
+      pushActivity({
+        direction: 'ftp',
+        filename: evt.payload.filename,
+        status: 'done',
+        detail: evt.payload.autoPushed
+          ? 'Đã nhận qua Wi-Fi FTP & chuyển sang Outbox'
+          : 'Đã lưu ảnh từ máy ảnh vào Inbox/',
+      });
+    }).then((u) => unsubs.push(u));
+
+    return () => {
+      unsubs.forEach((u) => u());
+    };
+  }, [pushActivity, uploadLocalPathToActiveSession]);
+
+  const handleCreateSession = async (title?: string) => {
+    if (sessions.length >= entitlements.maxActiveSessions) {
+      setAuthError(
+        `Gói ${entitlements.plan.toUpperCase()} chỉ hỗ trợ tối đa ${entitlements.maxActiveSessions} phiên cùng lúc.`
+      );
+      setIsAccountOpen(true);
+      return;
+    }
+    setCreatingSession(true);
+    try {
+      const hash = generateQrHash();
+      const eventName = title || `Phiên Desktop #${hash}`;
+      const pairingCode = generatePairingCode();
+      const payload: Record<string, unknown> = {
+        event_name: eventName,
+        qr_code_hash: hash,
+      };
+      if (userId) payload.owner_id = userId;
+      payload.pairing_code = pairingCode;
+
+      let { data, error } = await supabase
+        .from('sessions')
+        .insert(payload)
+        .select('*')
+        .single();
+
+      if (
+        error &&
+        (error.code === '42703' ||
+          error.code === 'PGRST204' ||
+          /column/i.test(error.message))
+      ) {
+        const retry = await supabase
+          .from('sessions')
+          .insert({ event_name: eventName, qr_code_hash: hash })
+          .select('*')
+          .single();
+        data = retry.data;
+        error = retry.error;
+      }
+      if (error || !data) throw error || new Error('Không tạo được phiên');
+      const rec = data as SessionRecord;
+      setSessions((prev) => [rec, ...prev]);
+      setActiveSession(rec);
+    } catch (err) {
+      pushActivity({
+        direction: 'outbound',
+        filename: 'Tạo phiên',
+        status: 'error',
+        detail: err instanceof Error ? err.message : 'Lỗi tạo phiên mới',
+      });
+    } finally {
+      setCreatingSession(false);
+    }
+  };
+
+  const handlePairByCode = async (code: string) => {
+    try {
+      let matched: SessionRecord | null = null;
+      const { data: rpcData } = await supabase.rpc('claim_pairing_session', {
+        p_pairing_code: code,
+      });
+      if (Array.isArray(rpcData) && rpcData[0]) {
+        matched = rpcData[0] as SessionRecord;
+      } else {
+        // Fallback: allow pairing directly by QR hash too
+        const { data: hashMatch } = await supabase
+          .from('sessions')
+          .select('*')
+          .eq('qr_code_hash', code.toLowerCase())
+          .maybeSingle();
+        if (hashMatch) matched = hashMatch as SessionRecord;
+      }
+
+      if (!matched) {
+        pushActivity({
+          direction: 'inbound',
+          filename: code,
+          status: 'error',
+          detail: 'Không tìm thấy phiên với mã ghép hoặc QR hash này.',
+        });
+        return;
+      }
+
+      setSessions((prev) =>
+        prev.some((s) => s.id === matched!.id) ? prev : [matched!, ...prev]
+      );
+      setActiveSession(matched);
+      pushActivity({
+        direction: 'inbound',
+        filename: matched.event_name,
+        status: 'done',
+        detail: `Đã ghép với phiên #${matched.qr_code_hash}`,
+      });
+    } catch (err) {
+      pushActivity({
+        direction: 'inbound',
+        filename: code,
+        status: 'error',
+        detail: err instanceof Error ? err.message : 'Lỗi ghép phiên',
+      });
+    }
+  };
+
+  const handleEndSession = async (sess: SessionRecord) => {
+    try {
+      const { data: files } = await supabase.storage
+        .from(STORAGE_BUCKET)
+        .list(sess.id, { limit: 1000 });
+      const paths = (files ?? [])
+        .map((f) => (f.name ? `${sess.id}/${f.name}` : ''))
+        .filter(Boolean);
+      if (paths.length > 0) {
+        await supabase.storage.from(STORAGE_BUCKET).remove(paths);
+      }
+      await supabase.from('photos').delete().eq('session_id', sess.id);
+      await supabase.from('sessions').delete().eq('id', sess.id);
+
+      setSessions((prev) => {
+        const next = prev.filter((s) => s.id !== sess.id);
+        if (activeSession?.id === sess.id) {
+          setActiveSession(next[0] ?? null);
+        }
+        return next;
+      });
+    } catch {
+      // Ignore cleanup failures
+    }
+  };
+
+  const handleUploadBrowserFiles = async (files: FileList | File[]) => {
+    if (!activeSession) return;
+    const arr = Array.from(files);
+    setIsUploading(true);
+    try {
+      for (const file of arr) {
+        const raw = new Uint8Array(await file.arrayBuffer());
+        const encoded = encodeSdxBytes(raw, file.type || 'image/jpeg');
+        const cleanName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+        const storagePath = `${activeSession.id}/${Date.now()}_${cleanName}`;
+        const { error: upErr } = await supabase.storage
+          .from(STORAGE_BUCKET)
+          .upload(storagePath, encoded, {
+            contentType: 'image/jpeg',
+            upsert: false,
+          });
+        if (upErr) throw upErr;
+
+        const { data: pubData } = supabase.storage
+          .from(STORAGE_BUCKET)
+          .getPublicUrl(storagePath);
+
+        const clientPhotoId = `desk_drop_${Date.now()}_${Math.random()
+          .toString(36)
+          .slice(2, 6)}`;
+        const { error: dbErr } = await supabase.from('photos').insert({
+          session_id: activeSession.id,
+          image_url: pubData.publicUrl,
+          client_photo_id: clientPhotoId,
+          storage_path: storagePath,
+          source: 'desktop',
+          device_id: deviceIdRef.current,
+          status: 'approved',
+        });
+        if (dbErr) {
+          await supabase.from('photos').insert({
+            session_id: activeSession.id,
+            image_url: pubData.publicUrl,
+            client_photo_id: clientPhotoId,
+            storage_path: storagePath,
+          });
+        }
+        pushActivity({
+          direction: 'outbound',
+          filename: file.name,
+          status: 'done',
+          detail: 'Đã đẩy trực tiếp lên QR',
+        });
+      }
+    } catch (err) {
+      pushActivity({
+        direction: 'outbound',
+        filename: 'Upload thủ công',
+        status: 'error',
+        detail: err instanceof Error ? err.message : 'Lỗi đẩy ảnh',
+      });
+    } finally {
+      setIsUploading(false);
+    }
+  };
+
+  const handleSignInIdentifier = async (
+    identifier: string,
+    password: string
+  ): Promise<boolean> => {
+    const cleaned = identifier.trim();
+    if (!cleaned || password.length < 6) {
+      setAuthError('Vui lòng nhập Email / @username / SĐT và mật khẩu >= 6 ký tự.');
+      return false;
+    }
+    setAuthLoading(true);
+    setAuthError(null);
+    setAuthStatus(null);
+    try {
+      let targetEmail: string | null =
+        cleaned.includes('@') && !cleaned.startsWith('@')
+          ? cleaned.toLowerCase()
+          : null;
+      let targetPhone: string | null = isLikelyPhoneInput(cleaned)
+        ? normalizePhoneVN(cleaned)
+        : null;
+
+      if (!targetEmail) {
+        try {
+          const { data } = await supabase.rpc('resolve_login_identifier', {
+            p_identifier: cleaned,
+          });
+          const row = (Array.isArray(data) ? data[0] : data) as {
+            resolved_email?: string | null;
+            resolved_phone?: string | null;
+          } | null;
+          if (row?.resolved_email) targetEmail = row.resolved_email;
+          if (!targetPhone && row?.resolved_phone) targetPhone = row.resolved_phone;
+        } catch {
+          // Ignore if RPC not yet deployed
+        }
+      }
+
+      if (!targetEmail && !targetPhone) {
+        setAuthError('Không tìm thấy tài khoản khớp với tên tài khoản này.');
+        return false;
+      }
+
+      const res = targetEmail
+        ? await supabase.auth.signInWithPassword({ email: targetEmail, password })
+        : await supabase.auth.signInWithPassword({ phone: targetPhone!, password });
+
+      if (res.error) {
+        setAuthError(mapAuthErrorMessage(res.error));
+        return false;
+      }
+      setAuthStatus('Đăng nhập thành công!');
+      return true;
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  const handleSignUpAccount = async (payload: {
+    email: string;
+    password: string;
+    displayName?: string;
+    username?: string;
+    studioName?: string;
+  }): Promise<boolean> => {
+    const cleanedEmail = payload.email.trim().toLowerCase();
+    const cleanedUsername = payload.username
+      ? sanitizeUsername(payload.username)
+      : '';
+    if (!cleanedEmail.includes('@') || payload.password.length < 6) {
+      setAuthError('Vui lòng nhập email hợp lệ và mật khẩu >= 6 ký tự.');
+      return false;
+    }
+    setAuthLoading(true);
+    setAuthError(null);
+    setAuthStatus(null);
+    try {
+      const res = await supabase.auth.signUp({
+        email: cleanedEmail,
+        password: payload.password,
+        options: {
+          data: {
+            full_name:
+              payload.displayName?.trim() ||
+              cleanedUsername ||
+              cleanedEmail.split('@')[0],
+            username: cleanedUsername || undefined,
+            studio_name: payload.studioName?.trim() || undefined,
+          },
+        },
+      });
+      if (res.error) {
+        setAuthError(mapAuthErrorMessage(res.error));
+        return false;
+      }
+      setAuthStatus(
+        res.data.session
+          ? 'Đã tạo tài khoản thành công!'
+          : 'Đã tạo tài khoản! Kiểm tra email để xác nhận hoặc dùng OTP Email.'
+      );
+      return true;
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  const handleSendPhoneOtp = async (
+    rawPhone: string
+  ): Promise<{ ok: boolean; normalized: string }> => {
+    const normalized = normalizePhoneVN(rawPhone);
+    if (!normalized || normalized.length < 10) {
+      setAuthError('Số điện thoại không hợp lệ (vd: 0912345678).');
+      return { ok: false, normalized };
+    }
+    setAuthLoading(true);
+    setAuthError(null);
+    setAuthStatus(null);
+    try {
+      const { error } = await supabase.auth.signInWithOtp({ phone: normalized });
+      if (error) {
+        setAuthError(mapAuthErrorMessage(error));
+        return { ok: false, normalized };
+      }
+      setAuthStatus(`Đã gửi mã OTP SMS tới ${normalized}`);
+      return { ok: true, normalized };
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  const handleVerifyPhoneOtp = async (
+    rawPhone: string,
+    token: string
+  ): Promise<boolean> => {
+    const normalized = normalizePhoneVN(rawPhone);
+    if (!normalized || token.trim().length < 6) {
+      setAuthError('Nhập đủ 6 chữ số OTP.');
+      return false;
+    }
+    setAuthLoading(true);
+    setAuthError(null);
+    try {
+      const { error } = await supabase.auth.verifyOtp({
+        phone: normalized,
+        token: token.trim(),
+        type: 'sms',
+      });
+      if (error) {
+        setAuthError(mapAuthErrorMessage(error));
+        return false;
+      }
+      setAuthStatus(`Đã xác thực SĐT ${normalized}!`);
+      return true;
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  const handleSendEmailOtp = async (rawEmail: string): Promise<boolean> => {
+    const email = rawEmail.trim().toLowerCase();
+    if (!email.includes('@')) {
+      setAuthError('Nhập địa chỉ email hợp lệ.');
+      return false;
+    }
+    setAuthLoading(true);
+    setAuthError(null);
+    setAuthStatus(null);
+    try {
+      const { error } = await supabase.auth.signInWithOtp({ email });
+      if (error) {
+        setAuthError(mapAuthErrorMessage(error));
+        return false;
+      }
+      setAuthStatus(`Đã gửi mã OTP tới ${email}`);
+      return true;
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  const handleVerifyEmailOtp = async (
+    rawEmail: string,
+    token: string
+  ): Promise<boolean> => {
+    const email = rawEmail.trim().toLowerCase();
+    if (!email.includes('@') || token.trim().length < 6) {
+      setAuthError('Nhập đủ 6 chữ số OTP từ hộp thư.');
+      return false;
+    }
+    setAuthLoading(true);
+    setAuthError(null);
+    try {
+      const { error } = await supabase.auth.verifyOtp({
+        email,
+        token: token.trim(),
+        type: 'email',
+      });
+      if (error) {
+        setAuthError(mapAuthErrorMessage(error));
+        return false;
+      }
+      setAuthStatus(`Đã đăng nhập: ${email}`);
+      return true;
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  const handleResetPassword = async (identifier: string): Promise<boolean> => {
+    let targetEmail = identifier.trim().toLowerCase();
+    if (!targetEmail) {
+      setAuthError('Nhập email hoặc @username cần khôi phục.');
+      return false;
+    }
+    setAuthLoading(true);
+    setAuthError(null);
+    setAuthStatus(null);
+    try {
+      if (!targetEmail.includes('@') || targetEmail.startsWith('@')) {
+        try {
+          const { data } = await supabase.rpc('resolve_login_identifier', {
+            p_identifier: targetEmail,
+          });
+          const row = (Array.isArray(data) ? data[0] : data) as {
+            resolved_email?: string | null;
+          } | null;
+          if (row?.resolved_email) targetEmail = row.resolved_email;
+        } catch {
+          // Ignore lookup error
+        }
+      }
+      if (!targetEmail.includes('@')) {
+        setAuthError('Không tìm thấy email liên kết với tài khoản này.');
+        return false;
+      }
+      const { error } = await supabase.auth.resetPasswordForEmail(targetEmail);
+      if (error) {
+        setAuthError(mapAuthErrorMessage(error));
+        return false;
+      }
+      setAuthStatus(`Đã gửi link đặt lại mật khẩu tới ${targetEmail}`);
+      return true;
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  const handleSignInOAuth = async (
+    provider: OAuthProviderId
+  ): Promise<boolean> => {
+    setAuthLoading(true);
+    setAuthError(null);
+    setAuthStatus(null);
+    try {
+      const redirectTo = isTauriRuntime()
+        ? await startOAuthLoopback()
+        : `${window.location.origin}/`;
+
+      const { data, error } = await supabase.auth.signInWithOAuth({
+        provider,
+        options: {
+          redirectTo,
+          skipBrowserRedirect: isTauriRuntime(),
+        },
+      });
+      if (error || !data?.url) {
+        setAuthError(
+          mapAuthErrorMessage(error || 'Không mở được trang đăng nhập OAuth.')
+        );
+        return false;
+      }
+      if (isTauriRuntime()) {
+        await openShell(data.url);
+        setAuthStatus('Đang mở trình duyệt để xác thực tài khoản...');
+      }
+      return true;
+    } catch (err) {
+      setAuthError(mapAuthErrorMessage(err));
+      return false;
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  const handleUpdateProfile = async (payload: {
+    displayName?: string;
+    username?: string;
+    studioName?: string;
+    phoneOrZalo?: string;
+  }): Promise<boolean> => {
+    setAuthLoading(true);
+    setAuthError(null);
+    setAuthStatus(null);
+    try {
+      const { data, error } = await supabase.rpc('update_my_profile', {
+        p_display_name: payload.displayName?.trim() || null,
+        p_username: payload.username ? sanitizeUsername(payload.username) : null,
+        p_studio_name: payload.studioName?.trim() ?? null,
+        p_phone_or_zalo: payload.phoneOrZalo?.trim() ?? null,
+      });
+      if (error) {
+        setAuthError(mapAuthErrorMessage(error));
+        return false;
+      }
+      const row = (Array.isArray(data) ? data[0] : data) as Record<
+        string,
+        unknown
+      > | null;
+      if (row) {
+        setUserProfile((prev) =>
+          prev
+            ? {
+                ...prev,
+                displayName: String(row.display_name || prev.displayName),
+                username: (row.username as string | null) ?? prev.username,
+                studioName:
+                  (row.studio_name as string | null) ?? prev.studioName,
+                phoneOrZalo:
+                  (row.phone_or_zalo as string | null) ?? prev.phoneOrZalo,
+                phone: (row.phone as string | null) ?? prev.phone,
+              }
+            : prev
+        );
+      }
+      setAuthStatus('Đã lưu hồ sơ Studio!');
+      return true;
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  const handleSignOut = async () => {
+    setAuthLoading(true);
+    try {
+      await supabase.auth.signOut();
+      setAuthError(null);
+      setAuthStatus(null);
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  return (
+    <div className="w-screen h-screen flex overflow-hidden bg-[#F7F7F5]">
+      <SidebarRail
+        userDisplayName={
+          userProfile
+            ? userProfile.username
+              ? `@${userProfile.username}`
+              : userProfile.displayName
+            : null
+        }
+        entitlements={entitlements}
+        sessions={sessions}
+        activeSession={activeSession}
+        creatingSession={creatingSession}
+        onSelectSession={setActiveSession}
+        onCreateSession={handleCreateSession}
+        onPairByCode={handlePairByCode}
+        onEndSession={handleEndSession}
+        onOpenAccount={() => setIsAccountOpen(true)}
+        onOpenUrl={(url) => {
+          if (isTauriRuntime()) {
+            void openShell(url);
+          } else {
+            window.open(url, '_blank');
+          }
+        }}
+      />
+
+      <SyncWorkspace
+        activeSession={activeSession}
+        photos={photos}
+        folders={folders}
+        ftpStatus={ftpStatus}
+        autoSaveInbox={autoSaveInbox}
+        resizeOnUpload={resizeOnUpload}
+        activities={activities}
+        isUploading={isUploading}
+        onPickRootFolder={async () => {
+          if (!isTauriRuntime()) return;
+          const selected = await openDialog({
+            directory: true,
+            multiple: false,
+            title: 'Chọn thư mục gốc chứa Inbox/ và Outbox/',
+          });
+          if (typeof selected === 'string') {
+            const st = await setSyncRootFolder(selected);
+            setFolders(st);
+          }
+        }}
+        onToggleWatcher={async () => {
+          if (!isTauriRuntime()) return;
+          if (folders.watching) {
+            setFolders(await stopOutboxWatcher());
+          } else {
+            const st = await startOutboxWatcher();
+            setFolders(st);
+            const existing = await scanOutboxNow();
+            for (const p of existing) {
+              void uploadLocalPathToActiveSession(p);
+            }
+          }
+        }}
+        onScanOutboxNow={async () => {
+          const list = await scanOutboxNow();
+          for (const p of list) {
+            void uploadLocalPathToActiveSession(p);
+          }
+        }}
+        onOpenFolder={(p) => {
+          if (isTauriRuntime()) void revealInFolder(p);
+        }}
+        onToggleFtp={async () => {
+          if (!isTauriRuntime()) return;
+          setFtpStatus(
+            ftpStatus.running ? await stopFtpServer() : await startFtpServer()
+          );
+        }}
+        onToggleFtpAutoPush={async () => {
+          if (!isTauriRuntime()) return;
+          setFtpStatus(await setFtpAutoPush(!ftpStatus.autoPushToQr));
+        }}
+        onToggleAutoSaveInbox={() => setAutoSaveInbox((prev) => !prev)}
+        onToggleResize={() => setResizeOnUpload((prev) => !prev)}
+        onUploadFiles={handleUploadBrowserFiles}
+        onDeletePhoto={async (photo) => {
+          if (photo.storage_path) {
+            await supabase.storage
+              .from(STORAGE_BUCKET)
+              .remove([photo.storage_path]);
+          }
+          await supabase.from('photos').delete().eq('id', photo.id);
+          setPhotos((prev) => prev.filter((p) => p.id !== photo.id));
+        }}
+        onApprovePhoto={async (photo) => {
+          await supabase
+            .from('photos')
+            .update({ status: 'approved' })
+            .eq('id', photo.id);
+          setPhotos((prev) =>
+            prev.map((p) =>
+              p.id === photo.id ? { ...p, status: 'approved' } : p
+            )
+          );
+        }}
+      />
+
+      <AccountModal
+        visible={isAccountOpen}
+        profile={userProfile}
+        entitlements={entitlements}
+        loading={authLoading}
+        errorMsg={authError}
+        statusMsg={authStatus}
+        onSignInIdentifier={handleSignInIdentifier}
+        onSignUpAccount={handleSignUpAccount}
+        onSendPhoneOtp={handleSendPhoneOtp}
+        onVerifyPhoneOtp={handleVerifyPhoneOtp}
+        onSendEmailOtp={handleSendEmailOtp}
+        onVerifyEmailOtp={handleVerifyEmailOtp}
+        onResetPassword={handleResetPassword}
+        onSignInOAuth={handleSignInOAuth}
+        onUpdateProfile={handleUpdateProfile}
+        onSignOut={handleSignOut}
+        onClose={() => setIsAccountOpen(false)}
+      />
+    </div>
+  );
+}

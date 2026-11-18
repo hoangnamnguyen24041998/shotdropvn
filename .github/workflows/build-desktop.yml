@@ -1,0 +1,117 @@
+name: Build & Release Desktop App (macOS & Windows)
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'desktop/**'
+      - 'version.json'
+      - '.github/workflows/build-desktop.yml'
+  workflow_dispatch:
+    inputs:
+      publish_release:
+        description: 'Tạo/Cập nhật GitHub Release cho bản Desktop'
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  build-desktop:
+    name: Build Tauri (${{ matrix.label }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            label: macOS Universal
+            platform: macos
+            target: universal-apple-darwin
+            rust_targets: aarch64-apple-darwin x86_64-apple-darwin
+          - os: windows-latest
+            label: Windows x64
+            platform: windows
+            target: x86_64-pc-windows-msvc
+            rust_targets: x86_64-pc-windows-msvc
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'npm'
+          cache-dependency-path: 'desktop/package-lock.json'
+
+      - name: Setup Rust Toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust_targets }}
+
+      - name: Rust Cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: 'desktop/src-tauri -> target'
+
+      - name: Read Version
+        id: version
+        shell: bash
+        run: |
+          VERSION=$(node -e "try { console.log(require('./version.json').version); } catch { console.log('1.2.25'); }")
+          BUILD=$(node -e "try { console.log(require('./version.json').buildNumber); } catch { console.log('28'); }")
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "BUILD=$BUILD" >> "$GITHUB_ENV"
+
+      - name: Install Desktop Dependencies
+        working-directory: desktop
+        run: npm ci --no-audit
+
+      - name: Build Tauri Release (${{ matrix.label }})
+        working-directory: desktop
+        run: npx tauri build --target ${{ matrix.target }}
+
+      - name: Collect Release Installers
+        shell: bash
+        run: |
+          mkdir -p desktop-dist
+          if [ "${{ matrix.platform }}" = "macos" ]; then
+            find desktop/src-tauri/target -name "*.dmg" -exec cp {} desktop-dist/ \;
+            find desktop/src-tauri/target -path "*/bundle/macos/*.tar.gz" -exec cp {} desktop-dist/ \;
+          else
+            find desktop/src-tauri/target -name "*-setup.exe" -exec cp {} desktop-dist/ \;
+            find desktop/src-tauri/target -name "*.msi" -exec cp {} desktop-dist/ \;
+          fi
+          ls -lh desktop-dist/
+
+      - name: Upload Desktop Artifact (${{ matrix.platform }})
+        uses: actions/upload-artifact@v4
+        with:
+          name: ShotDropVN-Desktop-${{ matrix.platform }}-v${{ env.VERSION }}
+          path: desktop-dist/*
+          retention-days: 30
+
+      - name: Publish Desktop Assets to GitHub Release
+        if: |
+          (github.ref == 'refs/heads/main' || inputs.publish_release == true)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: desktop-v${{ env.VERSION }}
+          name: ShotDropVN Desktop v${{ env.VERSION }} (macOS & Windows)
+          body: |
+            ## ShotDropVN Desktop v${{ env.VERSION }} (Build ${{ env.BUILD }})
+
+            Ứng dụng Desktop độc lập (Tauri v2) hỗ trợ Sync 2 chiều (`Inbox/` & `Outbox/`) + tích hợp Camera Wi-Fi FTP Server (Port 2121):
+            - **macOS Universal** (Apple Silicon M1–M4 + Intel): file `.dmg`
+            - **Windows x64**: file `*-setup.exe` / `.msi`
+          files: desktop-dist/*
+          draft: false
+          prerelease: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

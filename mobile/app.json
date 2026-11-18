@@ -2,7 +2,8 @@
   "expo": {
     "name": "ShotDropVN",
     "slug": "shotdropvn",
-    "version": "1.2.25",
+    "scheme": "vn.shotdrop.mobile",
+    "version": "1.2.26",
     "runtimeVersion": "1.2.24",
     "updates": {
       "enabled": true,
@@ -24,7 +25,7 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "vn.shotdrop.mobile",
-      "buildNumber": "28"
+      "buildNumber": "29"
     },
     "android": {
       "package": "vn.shotdrop.mobile",
@@ -42,7 +43,7 @@
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
-      "versionCode": 28
+      "versionCode": 29
     },
     "web": {
       "favicon": "./assets/favicon.png"

@@ -8,6 +8,7 @@ import {
   Platform,
   Pressable,
   Text,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { StatusBar as ExpoStatusBar } from 'expo-status-bar';
@@ -15,6 +16,7 @@ import { StatusBar as ExpoStatusBar } from 'expo-status-bar';
 // Modular Custom Hooks
 import { useToast } from './src/hooks/useToast';
 import { useOtaUpdates } from './src/hooks/useOtaUpdates';
+import { useAuthAndPlan } from './src/hooks/useAuthAndPlan';
 import { useActiveSession } from './src/hooks/useActiveSession';
 import { useUsbCamera } from './src/hooks/useUsbCamera';
 import { usePhotoSync } from './src/hooks/usePhotoSync';
@@ -42,17 +44,23 @@ import { SelectionFloatingBar } from './src/components/SelectionFloatingBar';
 import { SelectionMenuModal } from './src/components/SelectionMenuModal';
 import { CameraOtgPickerModal } from './src/components/CameraOtgPickerModal';
 import { DeletingSpinnerModal } from './src/components/DeletingSpinnerModal';
+import { SessionSwitcherModal } from './src/components/SessionSwitcherModal';
 import { UserMenuModal } from './src/components/UserMenuModal';
 import { ToastBanner } from './src/components/ToastBanner';
 
 // Styles & Tokens
 import { styles } from './src/styles/appStyles';
-import { colors } from './src/theme/tokens';
+import { colors, spacing } from './src/theme/tokens';
 
-export const APP_VERSION = '1.2.25';
-export const APP_BUILD = 28;
+export const APP_VERSION = '1.2.26';
+export const APP_BUILD = 29;
 
 export default function App() {
+  const { width: windowWidth } = useWindowDimensions();
+  const photoTileWidth = Math.max(
+    84,
+    Math.floor((windowWidth - spacing.lg * 2 - spacing.sm * 2) / 3)
+  );
   const { toast, showToast } = useToast();
   const {
     isChecking: isCheckingOta,
@@ -65,11 +73,29 @@ export default function App() {
     applyOtaUpdate,
   } = useOtaUpdates({ onShowToast: showToast });
 
+  const {
+    user: authUser,
+    entitlements,
+    authLoading,
+    signInWithIdentifier,
+    signUpAccount,
+    sendPhoneOtp,
+    verifyPhoneOtp,
+    sendEmailOtp,
+    verifyEmailOtp,
+    sendPasswordReset,
+    signInWithOAuth,
+    updateProfile,
+    signOut,
+  } = useAuthAndPlan({ onShowToast: showToast });
+
   const [isSelectionMenuExpanded, setIsSelectionMenuExpanded] =
     useState<boolean>(false);
   const [connectionMode, setConnectionMode] = useState<ConnectionMode>("otg");
   const [isGuideVisible, setIsGuideVisible] = useState<boolean>(false);
   const [isUserMenuVisible, setIsUserMenuVisible] = useState<boolean>(false);
+  const [isSessionSwitcherVisible, setIsSessionSwitcherVisible] =
+    useState<boolean>(false);
   const [androidBottomInset, setAndroidBottomInset] = useState<number>(
     Platform.OS === "android" ? 48 : 0,
   );
@@ -118,6 +144,7 @@ export default function App() {
 
   // Active Session Hook
   const {
+    sessions,
     activeSession,
     activeSessionRef,
     endingSession,
@@ -132,8 +159,12 @@ export default function App() {
     setDraftAnonKey,
     handleSaveWebOrigin,
     ensureActiveSession,
+    switchSession,
+    createNewSession,
     handleEndSession,
   } = useActiveSession({
+    ownerId: authUser?.id ?? null,
+    entitlements,
     onShowToast: showToast,
     onSessionEnded: () => {
       clearSessionPhotosRef.current();
@@ -373,6 +404,8 @@ export default function App() {
         wifiFtpRunning={isWifiFtpEnabled && wifiFtpStatus.running}
         connectionMode={connectionMode}
         hasOtaUpdateReady={isOtaUpdateReady}
+        authUser={authUser}
+        plan={entitlements.plan}
         onOpenUserMenu={() => setIsUserMenuVisible(true)}
       />
 
@@ -394,6 +427,7 @@ export default function App() {
             {/* 1. Live QR Studio Deck */}
             <QrStudioDeck
               activeSession={activeSession}
+              sessionsCount={sessions.length}
               webOrigin={webOrigin}
               pulseAnim={pulseAnim}
               uploading={uploading}
@@ -401,6 +435,7 @@ export default function App() {
               isOtgConnected={isOtgConnected}
               statusMessage={statusMessage}
               onPickPhotos={handlePickUploadPhotos}
+              onOpenSessionSwitcher={() => setIsSessionSwitcherVisible(true)}
               onEndSession={handleEndSession}
             />
 
@@ -526,6 +561,7 @@ export default function App() {
         renderItem={({ item }) => (
           <PhotoTile
             item={item}
+            tileWidth={photoTileWidth}
             isSelected={selectedPhotoIds.includes(item.id)}
             isUploaded={isPhotoUploaded(item)}
             isLongPressed={longPressedPhotoId === item.id}
@@ -549,20 +585,15 @@ export default function App() {
           />
         )}
         ListEmptyComponent={
-          isOtgConnected ||
-          (isWifiFtpEnabled &&
-            wifiFtpStatus.running &&
-            Boolean(wifiFtpStatus.primaryIp)) ? (
-            <EmptyPhotoView
-              connectionMode={connectionMode}
-              isOtgConnected={isOtgConnected}
-              isWifiReady={
-                isWifiFtpEnabled &&
-                wifiFtpStatus.running &&
-                Boolean(wifiFtpStatus.primaryIp)
-              }
-            />
-          ) : undefined
+          <EmptyPhotoView
+            connectionMode={connectionMode}
+            isOtgConnected={isOtgConnected}
+            isWifiReady={
+              isWifiFtpEnabled &&
+              wifiFtpStatus.running &&
+              Boolean(wifiFtpStatus.primaryIp)
+            }
+          />
         }
         ListFooterComponent={
           <View style={styles.versionFooterWrap}>
@@ -633,9 +664,26 @@ export default function App() {
         onClose={() => setIsGuideVisible(false)}
       />
 
+      {/* Multi-Session Switcher Modal */}
+      <SessionSwitcherModal
+        visible={isSessionSwitcherVisible}
+        sessions={sessions}
+        activeSessionId={activeSession?.id ?? null}
+        entitlements={entitlements}
+        androidBottomInset={androidBottomInset}
+        onSelectSession={(id) => void switchSession(id)}
+        onCreateSession={async (name) => {
+          await createNewSession(name);
+        }}
+        onClose={() => setIsSessionSwitcherVisible(false)}
+      />
+
       {/* User Info & OTA Update Sheet */}
       <UserMenuModal
         visible={isUserMenuVisible}
+        user={authUser}
+        entitlements={entitlements}
+        authLoading={authLoading}
         appVersion={APP_VERSION}
         appBuild={APP_BUILD}
         runtimeVersion={otaRuntimeVersion}
@@ -645,6 +693,17 @@ export default function App() {
         isDownloadingOta={isDownloadingOta}
         isOtaUpdateReady={isOtaUpdateReady}
         androidBottomInset={androidBottomInset}
+        onSignInIdentifier={signInWithIdentifier}
+        onSignUpAccount={signUpAccount}
+        onSendPhoneOtp={sendPhoneOtp}
+        onVerifyPhoneOtp={verifyPhoneOtp}
+        onSendEmailOtp={sendEmailOtp}
+        onVerifyEmailOtp={verifyEmailOtp}
+        onResetPassword={sendPasswordReset}
+        onSignInOAuth={signInWithOAuth}
+        onUpdateProfile={updateProfile}
+        onSignOut={signOut}
+        onOpenSessions={() => setIsSessionSwitcherVisible(true)}
         onCheckOtaUpdate={() => void checkForOtaUpdate(true)}
         onApplyOtaUpdate={() => void applyOtaUpdate()}
         onClose={() => setIsUserMenuVisible(false)}

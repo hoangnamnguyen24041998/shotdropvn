@@ -23,62 +23,48 @@ export const EmptyPhotoView: React.FC<EmptyPhotoViewProps> = ({
   const isReady =
     connectionMode === 'otg' ? isOtgConnected : isWifiReady;
 
-  let title = 'Chưa có ảnh nào được upload';
-  let subtitle =
-    'Chọn ảnh từ thư viện phía trên hoặc kết nối máy ảnh để bắt đầu phiên QR.';
+  let title = 'Chưa có ảnh';
+  let subtitle = 'Chọn ảnh hoặc chụp từ máy ảnh để bắt đầu.';
 
   if (connectionMode === 'otg') {
     if (isOtgConnected) {
-      title = 'OTG đã sẵn sàng nhận ảnh';
-      subtitle =
-        'Bấm chụp trên máy ảnh để tự đẩy lên QR, hoặc nhấn Upload thêm ảnh để chọn từ thẻ nhớ.';
+      title = 'OTG sẵn sàng';
+      subtitle = 'Bấm chụp trên máy ảnh để tự đẩy lên QR.';
     } else {
-      title = 'Chưa có ảnh • Chế độ USB OTG';
-      subtitle =
-        'Cắm cáp OTG từ máy ảnh hoặc chọn ảnh từ thư viện điện thoại phía trên để tạo mã QR.';
+      title = 'Chưa có ảnh • USB OTG';
+      subtitle = 'Cắm cáp OTG hoặc chọn ảnh từ thư viện.';
     }
   } else {
     if (isWifiReady) {
-      title = 'Wi-Fi FTP đã sẵn sàng nhận ảnh';
-      subtitle =
-        'Chụp ảnh trên Canon (đã bật FTP Transfer) để ảnh tự đồng bộ lên mã QR.';
+      title = 'Wi-Fi FTP sẵn sàng';
+      subtitle = 'Chụp trên Canon để tự đẩy lên QR.';
     } else {
-      title = 'Chưa có ảnh • Chế độ Wi-Fi Canon';
-      subtitle =
-        'Bật kết nối Wi-Fi ở khung phía trên để nhận ảnh từ Canon, hoặc chọn ảnh từ thư viện điện thoại.';
+      title = 'Chưa có ảnh • Wi-Fi FTP';
+      subtitle = 'Bật Wi-Fi ở trên hoặc chọn ảnh từ máy.';
     }
   }
 
   return (
-    <View style={styles.emptySectionWrap}>
-      <View style={styles.emptySectionHeaderRow}>
-        <Text style={styles.emptySectionTitle}>ẢNH ĐÃ UPLOAD</Text>
-        <View style={styles.emptySectionCountPill}>
-          <Text style={styles.emptySectionCountText}>0 ảnh</Text>
-        </View>
+    <View style={styles.emptyBox}>
+      <View
+        style={[
+          styles.emptyIconCircle,
+          isReady && styles.emptyIconCircleReady,
+        ]}
+      >
+        {connectionMode === 'wifi' ? (
+          <WifiSignalIcon
+            size={24}
+            color={isReady ? colors.liveDark : colors.textSecondary}
+          />
+        ) : isOtgConnected ? (
+          <UsbCableIcon size={24} color={colors.liveDark} />
+        ) : (
+          <CameraApertureIcon size={24} color={colors.textSecondary} />
+        )}
       </View>
-
-      <View style={styles.emptyBox}>
-        <View
-          style={[
-            styles.emptyIconCircle,
-            isReady && styles.emptyIconCircleReady,
-          ]}
-        >
-          {connectionMode === 'wifi' ? (
-            <WifiSignalIcon
-              size={24}
-              color={isReady ? colors.liveDark : colors.textSecondary}
-            />
-          ) : isOtgConnected ? (
-            <UsbCableIcon size={24} color={colors.liveDark} />
-          ) : (
-            <CameraApertureIcon size={24} color={colors.textSecondary} />
-          )}
-        </View>
-        <Text style={styles.emptyTitle}>{title}</Text>
-        <Text style={styles.emptySub}>{subtitle}</Text>
-      </View>
+      <Text style={styles.emptyTitle}>{title}</Text>
+      <Text style={styles.emptySub}>{subtitle}</Text>
     </View>
   );
 };

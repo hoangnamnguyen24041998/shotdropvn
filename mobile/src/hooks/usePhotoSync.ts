@@ -428,8 +428,19 @@ export function usePhotoSync({
         for (const row of rows) {
           const id = row.clientPhotoId || row.id;
           const localMatch = localById.get(id);
+          let validLocalUri: string | null = null;
+          if (localMatch?.uri) {
+            try {
+              const localInfo = await FileSystem.getInfoAsync(localMatch.uri);
+              if (localInfo.exists && !localInfo.isDirectory) {
+                validLocalUri = localMatch.uri;
+              }
+            } catch {
+              validLocalUri = null;
+            }
+          }
           const displayUri =
-            localMatch?.uri ||
+            validLocalUri ||
             (await resolveRemotePhotoUriForDisplay(row.imageUrl, id));
           const item: LocalPhotoItem = localMatch
             ? {

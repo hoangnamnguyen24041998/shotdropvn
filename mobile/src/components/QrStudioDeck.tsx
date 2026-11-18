@@ -22,6 +22,7 @@ import type { ActiveSession } from '../types';
 
 interface QrStudioDeckProps {
   activeSession: ActiveSession | null;
+  sessionsCount?: number;
   sessionPhotosCount?: number;
   webOrigin: string;
   pulseAnim: Animated.Value;
@@ -30,11 +31,13 @@ interface QrStudioDeckProps {
   isOtgConnected: boolean;
   statusMessage: string;
   onPickPhotos: () => void;
+  onOpenSessionSwitcher?: () => void;
   onEndSession: () => void;
 }
 
 export const QrStudioDeck: React.FC<QrStudioDeckProps> = ({
   activeSession,
+  sessionsCount = 1,
   webOrigin,
   pulseAnim,
   uploading,
@@ -42,6 +45,7 @@ export const QrStudioDeck: React.FC<QrStudioDeckProps> = ({
   isOtgConnected,
   statusMessage,
   onPickPhotos,
+  onOpenSessionSwitcher,
   onEndSession,
 }) => {
   const guestUrl = activeSession
@@ -65,11 +69,51 @@ export const QrStudioDeck: React.FC<QrStudioDeckProps> = ({
     <View style={styles.sessionCard}>
       {activeSession ? (
         <View style={styles.activeSessionBox}>
-          <View style={[styles.sessionTopRow, { justifyContent: 'center', marginBottom: 14 }]}>
-            <Text style={styles.sessionHashText}>
-              #{activeSession.qr_code_hash}
-            </Text>
+          <View style={styles.sessionTopRow}>
+            <View style={styles.sessionIdentityCol}>
+              <Text style={styles.sessionHashText}>
+                #{activeSession.qr_code_hash}
+              </Text>
+              <Text style={styles.sessionEventName} numberOfLines={1}>
+                {activeSession.event_name}
+              </Text>
+            </View>
+            {onOpenSessionSwitcher && (
+              <Pressable
+                onPress={onOpenSessionSwitcher}
+                accessibilityRole="button"
+                accessibilityLabel="Chuyển hoặc tạo thêm phiên chụp"
+                style={({ pressed }) => [
+                  styles.sessionSwitchPill,
+                  pressed && styles.subtlePressed,
+                ]}
+              >
+                <Text style={styles.sessionSwitchPillText}>
+                  Phiên ({sessionsCount})
+                </Text>
+              </Pressable>
+            )}
           </View>
+
+          {Boolean(activeSession.pairing_code) && (
+            <Pressable
+              onPress={() =>
+                void Share.share({
+                  message: `Mã ghép ShotDrop Desktop: ${activeSession.pairing_code} (Phiên #${activeSession.qr_code_hash})`,
+                }).catch(() => undefined)
+              }
+              accessibilityRole="button"
+              accessibilityLabel="Chia sẻ mã ghép Desktop"
+              style={({ pressed }) => [
+                styles.pairingChip,
+                pressed && styles.subtlePressed,
+              ]}
+            >
+              <Text style={styles.pairingChipText}>
+                Desktop: {activeSession.pairing_code}
+              </Text>
+            </Pressable>
+          )}
 
           {/* Precision QR Viewfinder Frame */}
           <View style={styles.qrOuterStage}>
@@ -94,7 +138,7 @@ export const QrStudioDeck: React.FC<QrStudioDeckProps> = ({
           >
             <View style={styles.dotLive} />
             <Text style={styles.pulsingBannerText}>
-              Đang mở phiên • Nhấn Upload để bổ sung ảnh
+              Phiên đang mở • Sẵn sàng nhận ảnh
             </Text>
           </Animated.View>
 
@@ -128,11 +172,6 @@ export const QrStudioDeck: React.FC<QrStudioDeckProps> = ({
                     Upload thêm ảnh
                   </Text>
                 </View>
-                <Text style={styles.canonConnectHeroBtnSub} numberOfLines={1}>
-                  {isOtgConnected
-                    ? `Từ máy ảnh OTG (hoặc thư viện) → QR #${activeSession.qr_code_hash}`
-                    : `Từ thư viện điện thoại → QR #${activeSession.qr_code_hash}`}
-                </Text>
               </View>
             )}
           </Pressable>
@@ -179,10 +218,10 @@ export const QrStudioDeck: React.FC<QrStudioDeckProps> = ({
             <QrViewfinderIcon size={26} color={colors.textPrimary} />
           </View>
           <Text style={styles.standbyHeadline}>
-            Chọn ảnh để upload & tạo mã QR
+            Tạo mã QR nhận ảnh
           </Text>
           <Text style={styles.standbySub}>
-            Các ảnh bạn đã upload sẽ hiển thị ở danh sách bên dưới để quản lý.
+            Chọn ảnh hoặc chụp từ máy ảnh để khách quét tải ảnh gốc.
           </Text>
 
           {/* Direct Pick Button so user can immediately launch session without OTG */}

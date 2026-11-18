@@ -1,7 +1,7 @@
 'use client';
 
-import { LivePhotoStream } from './s/[hash]/page';
+import { WebStudioHome } from '@/components/WebStudioHome';
 
 export default function HomePage() {
-  return <LivePhotoStream />;
+  return <WebStudioHome />;
 }

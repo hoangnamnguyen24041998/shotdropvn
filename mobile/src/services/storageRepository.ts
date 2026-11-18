@@ -24,15 +24,26 @@ export interface UploadPhotoOutput {
   storagePath: string;
 }
 
+export interface CreateSessionOptions {
+  ownerId?: string | null;
+  pairingCode?: string | null;
+}
+
 export interface StorageBackendAdapter {
-  createSession(eventName: string, qrCodeHash: string): Promise<ActiveSession>;
+  createSession(
+    eventName: string,
+    qrCodeHash: string,
+    options?: CreateSessionOptions
+  ): Promise<ActiveSession>;
   getSessionById(sessionId: string): Promise<ActiveSession | null>;
+  listOwnedSessions(ownerId: string): Promise<ActiveSession[]>;
   listSessionPhotos(sessionId: string): Promise<RemotePhotoRow[]>;
   uploadPhoto(input: UploadPhotoInput): Promise<UploadPhotoOutput>;
   deletePhotos(
     clientPhotoIds: string[],
     knownStoragePaths?: string[]
   ): Promise<void>;
+  endSession(sessionId: string, qrCodeHash?: string): Promise<void>;
   endAllSessions(sessionHint?: {
     id?: string | null;
     qrCodeHash?: string | null;
@@ -82,21 +93,48 @@ export class SupabaseNotConfiguredError extends Error {
 const supabaseAdapter: StorageBackendAdapter = {
   async createSession(
     eventName: string,
-    qrCodeHash: string
+    qrCodeHash: string,
+    options?: CreateSessionOptions
   ): Promise<ActiveSession> {
     if (!isSupabaseReady()) {
       throw new SupabaseNotConfiguredError();
     }
 
     const { sessionsTable } = getBackendConfig().supabase;
-    const { data, error } = await getSupabaseClient()
+    const extendedPayload: Record<string, unknown> = {
+      event_name: eventName,
+      qr_code_hash: qrCodeHash,
+    };
+    if (options?.ownerId) {
+      extendedPayload.owner_id = options.ownerId;
+    }
+    if (options?.pairingCode) {
+      extendedPayload.pairing_code = options.pairingCode;
+    }
+
+    let { data, error } = await getSupabaseClient()
       .from(sessionsTable)
-      .insert({
-        event_name: eventName,
-        qr_code_hash: qrCodeHash,
-      })
+      .insert(extendedPayload)
       .select('*')
       .single();
+
+    if (
+      error &&
+      (error.code === '42703' ||
+        error.code === 'PGRST204' ||
+        /column|pairing_code|owner_id/i.test(error.message))
+    ) {
+      const retry = await getSupabaseClient()
+        .from(sessionsTable)
+        .insert({
+          event_name: eventName,
+          qr_code_hash: qrCodeHash,
+        })
+        .select('*')
+        .single();
+      data = retry.data;
+      error = retry.error;
+    }
 
     if (error) {
       throw new Error(
@@ -111,7 +149,12 @@ const supabaseAdapter: StorageBackendAdapter = {
           event_name: eventName,
           qr_code_hash: qrCodeHash,
           created_at: new Date().toISOString(),
+          pairing_code: options?.pairingCode ?? null,
         };
+
+    if (!createdSession.pairing_code && options?.pairingCode) {
+      createdSession.pairing_code = options.pairingCode;
+    }
 
     // Best-effort sync notification for local Web relay mirror
     const cfg = getBackendConfig();
@@ -148,6 +191,25 @@ const supabaseAdapter: StorageBackendAdapter = {
       return null;
     }
     return data as ActiveSession;
+  },
+
+  async listOwnedSessions(ownerId: string): Promise<ActiveSession[]> {
+    if (!isSupabaseReady() || !ownerId) return [];
+    const { sessionsTable } = getBackendConfig().supabase;
+    try {
+      const { data, error } = await getSupabaseClient()
+        .from(sessionsTable)
+        .select('*')
+        .eq('owner_id', ownerId)
+        .eq('is_active', true)
+        .is('ended_at', null)
+        .order('created_at', { ascending: false })
+        .limit(20);
+      if (error || !data) return [];
+      return data as ActiveSession[];
+    } catch {
+      return [];
+    }
   },
 
   async listSessionPhotos(sessionId: string): Promise<RemotePhotoRow[]> {
@@ -338,6 +400,51 @@ const supabaseAdapter: StorageBackendAdapter = {
     }).catch(() => undefined);
   },
 
+  async endSession(sessionId: string, qrCodeHash?: string): Promise<void> {
+    const cfg = getBackendConfig();
+    const { storageBucket, photosTable, sessionsTable } = cfg.supabase;
+
+    if (isSupabaseReady()) {
+      const client = getSupabaseClient();
+      const { data: childFiles } = await client.storage
+        .from(storageBucket)
+        .list(sessionId, { limit: 1000 });
+      const paths = (childFiles ?? [])
+        .map((c) => (c.name ? `${sessionId}/${c.name}` : ''))
+        .filter(Boolean);
+      for (let i = 0; i < paths.length; i += 100) {
+        const chunk = paths.slice(i, i + 100);
+        await client.storage.from(storageBucket).remove(chunk);
+      }
+
+      const { error: photosDelErr } = await client
+        .from(photosTable)
+        .delete()
+        .eq('session_id', sessionId);
+      if (photosDelErr) {
+        throw new Error(`Lỗi xoá ảnh phiên: ${photosDelErr.message}`);
+      }
+
+      const { error: sessDelErr } = await client
+        .from(sessionsTable)
+        .delete()
+        .eq('id', sessionId);
+      if (sessDelErr) {
+        throw new Error(`Lỗi xoá phiên chụp: ${sessDelErr.message}`);
+      }
+    }
+
+    await fetchWithTimeout(`${cfg.webOrigin}/api/sync`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'end_session',
+        session_id: sessionId,
+        qr_code_hash: qrCodeHash ?? null,
+      }),
+    }).catch(() => undefined);
+  },
+
   async endAllSessions(sessionHint?: {
     id?: string | null;
     qrCodeHash?: string | null;
@@ -479,6 +586,10 @@ const customRestAdapter: StorageBackendAdapter = {
     return json.session;
   },
 
+  async listOwnedSessions(): Promise<ActiveSession[]> {
+    return [];
+  },
+
   async listSessionPhotos(sessionId: string): Promise<RemotePhotoRow[]> {
     const { endpoints } = getBackendConfig().customRest;
     const res = await fetchWithTimeout(
@@ -552,6 +663,13 @@ const customRestAdapter: StorageBackendAdapter = {
         action: 'delete_photos',
         client_photo_ids: clientPhotoIds,
       }),
+    });
+  },
+
+  async endSession(sessionId: string, qrCodeHash?: string): Promise<void> {
+    await customRestAdapter.endAllSessions({
+      id: sessionId,
+      qrCodeHash: qrCodeHash ?? null,
     });
   },
 

@@ -72,23 +72,18 @@ function getGuideContent(
       return {
         banner: {
           tone: 'warn',
-          title: 'Canon DSLR / RP không có Wi-Fi FTP Transfer',
-          desc:
-            'Wi-Fi tích hợp trên các dòng DSLR phổ thông (70D/80D/90D, RP…) chỉ hỗ trợ Camera Connect và EOS Utility (PTP/IP), nên không có mục FTP để tự đẩy ảnh vào app.',
-          switchToOtgLabel: 'Chuyển sang hướng dẫn Cáp USB OTG',
+          title: 'Dòng DSLR / RP không hỗ trợ FTP trực tiếp',
+          desc: 'Khuyên dùng cáp USB OTG hoặc chuyển ảnh qua Camera Connect.',
+          switchToOtgLabel: 'Xem hướng dẫn USB OTG',
         },
         steps: [
           {
-            title: 'Vì sao không xài được Wi-Fi FTP trực tiếp?',
-            desc: 'Trong menu Communication/Wi-Fi của máy DSLR phổ thông không có tuỳ chọn FTP Transfer (tính năng này chỉ có từ 5D Mark IV, EOS R5/R6/R3 trở lên).',
+            title: 'Cách 1: Cắm cáp USB OTG (tự động 100%)',
+            desc: 'Tắt Wi-Fi trên máy → cắm cáp dữ liệu qua OTG để tự đẩy ảnh ngay khi chụp.',
           },
           {
-            title: 'Cách 1 (Khuyên dùng): Cáp USB OTG tự động 100%',
-            desc: 'Tắt Wi-Fi trên máy ảnh rồi cắm cáp Mini-USB + đầu OTG vào điện thoại. ShotDrop VN dùng Canon EOS PTP kéo JPEG lên QR ngay khi bấm chụp.',
-          },
-          {
-            title: 'Cách 2 (Không dây): Canon Camera Connect → Thư viện',
-            desc: 'Nếu bắt buộc chụp không dây: bật Wi-Fi máy ảnh nối app chính hãng Canon Camera Connect để chép ảnh về máy → bấm "Chọn ảnh từ thư viện điện thoại" trong ShotDrop VN.',
+            title: 'Cách 2: Canon Camera Connect → Thư viện',
+            desc: 'Chép ảnh về máy qua Camera Connect rồi chọn ảnh trong ShotDrop VN.',
           },
         ],
       };
@@ -98,23 +93,18 @@ function getGuideContent(
       return {
         banner: {
           tone: 'warn',
-          title: 'R8 / R7 / R10 / R50 không có FTP menu trên thân máy',
-          desc:
-            'Các dòng máy này cần app Canon Mobile File Transfer (MFT) làm cầu nối FTP, hoặc cắm cáp USB-C ↔ USB-C OTG để tự động nhanh hơn.',
-          switchToOtgLabel: 'Xem hướng dẫn Cáp USB-C OTG',
+          title: 'R8 / R7 / R10 / R50 cần cáp OTG hoặc Canon MFT',
+          desc: 'Thân máy không có menu FTP sẵn; cắm cáp USB-C OTG nhanh và ổn định nhất.',
+          switchToOtgLabel: 'Xem hướng dẫn USB-C OTG',
         },
         steps: [
           {
-            title: 'Khuyên dùng: Cắm cáp USB-C ↔ USB-C OTG',
-            desc: 'Chạy thẳng qua USB PTP không cần app trung gian, ổn định hơn Wi-Fi khi chụp sự kiện đông người.',
+            title: 'Cắm cáp USB-C ↔ USB-C OTG',
+            desc: 'Chạy thẳng qua USB PTP, ổn định khi chụp sự kiện đông người.',
           },
           {
-            title: 'Nếu vẫn muốn bắn FTP qua app Canon MFT',
-            desc: `Mở Wi-Fi Hotspot điện thoại, bật Wi-Fi FTP trên ShotDrop VN (Port ${wifiFtpStatus.port}), rồi cấu hình điểm đến FTP trong app Mobile File Transfer tới IP ${ipLabel}, User ${wifiFtpStatus.username}, Pass ${wifiFtpStatus.password}.`,
-          },
-          {
-            title: 'Hoặc dùng Camera Connect → Thư viện điện thoại',
-            desc: 'Chép ảnh JPEG về album điện thoại bằng Canon Camera Connect rồi chọn ảnh trong ShotDrop VN để tạo mã QR.',
+            title: 'Hoặc dùng app Canon Mobile File Transfer',
+            desc: `Bật Hotspot + Wi-Fi FTP (Port ${wifiFtpStatus.port}) → trỏ FTP tới IP ${ipLabel}, User ${wifiFtpStatus.username}, Pass ${wifiFtpStatus.password}.`,
           },
         ],
       };
@@ -124,24 +114,24 @@ function getGuideContent(
       banner: {
         tone: 'ok',
         title: 'Hỗ trợ Wi-Fi FTP Transfer trực tiếp',
-        desc: 'R6 / R6 II / R6 III, R5 / R5 II, R3 / R1 và 5D Mark IV hỗ trợ đẩy JPEG tự động ngay sau mỗi tấm chụp.',
+        desc: 'R6 / R5 / R3 / 5D Mark IV tự đẩy JPEG ngay sau mỗi tấm chụp.',
       },
       steps: [
         {
-          title: 'Bật Hotspot trên điện thoại (khuyên dùng)',
-          desc: 'Phát Wi-Fi từ điện thoại để máy ảnh nối vào mạng nội bộ mà điện thoại vẫn giữ 4G/5G đẩy ảnh lên server (hoặc dùng chung 1 router Wi-Fi).',
+          title: 'Bật Hotspot điện thoại (khuyên dùng)',
+          desc: 'Giữ 4G/5G đẩy lên QR trong khi máy ảnh nối Wi-Fi nội bộ.',
         },
         {
-          title: 'Bật chế độ Wi-Fi trên ShotDrop VN',
-          desc: `Chọn tab Wi-Fi → gạt bật kết nối để app mở trạm nhận FTP ở cổng ${wifiFtpStatus.port}.`,
+          title: 'Bật tab Wi-Fi trên ShotDrop VN',
+          desc: `Gạt bật kết nối để mở cổng FTP ${wifiFtpStatus.port}.`,
         },
         {
-          title: 'Nhập thông số vào Canon FTP Transfer',
-          desc: `Trên máy ảnh: vào MENU → Communication / Wi-Fi settings → FTP transfer → FTP, nhập IP ${ipLabel}, Port ${wifiFtpStatus.port}, Passive Mode: Enable, User ${wifiFtpStatus.username} / Pass ${wifiFtpStatus.password}.`,
+          title: 'Cài đặt FTP trên máy ảnh Canon',
+          desc: `MENU → Wi-Fi → FTP Transfer: IP ${ipLabel} • Port ${wifiFtpStatus.port} • Passive: Enable • ${wifiFtpStatus.username}/${wifiFtpStatus.password}.`,
         },
         {
-          title: 'Bật Automatic transfer & chụp',
-          desc: 'Chụp xong tấm nào trên máy ảnh, JPEG tự đẩy qua Wi-Fi vào app và hiển thị ngay trên web QR.',
+          title: 'Bật Auto Transfer & chụp',
+          desc: 'Ảnh JPEG mới tự động đẩy thẳng lên mã QR.',
         },
       ],
     };
@@ -152,25 +142,25 @@ function getGuideContent(
     return {
       banner: {
         tone: 'ok',
-        title: 'DSLR chạy ổn định qua Cáp USB OTG',
-        desc: 'Đây là cách tối ưu nhất cho dòng máy DSLR để ảnh tự động lên mã QR ngay khi bấm chụp (nhớ tắt Wi-Fi trên máy ảnh trước khi cắm cáp).',
+        title: 'DSLR ổn định qua Cáp USB OTG',
+        desc: 'Tắt Wi-Fi trên máy ảnh trước khi cắm cáp.',
       },
       steps: [
         {
-          title: 'Bắt buộc tắt Wi-Fi trên thân máy ảnh (Wi-Fi: Disable)',
-          desc: 'Nhiều dòng Canon DSLR tự khoá cổng Mini-USB nếu Wi-Fi còn bật. Vào MENU → Wi-Fi → Disable (nếu trước đó vừa bật Wi-Fi, hãy tắt nguồn máy ảnh rồi bật lại).',
+          title: 'Tắt Wi-Fi trên máy ảnh (MENU → Wi-Fi → Disable)',
+          desc: 'Canon khoá cổng USB nếu Wi-Fi đang bật.',
         },
         {
-          title: 'Cắm đúng cáp Mini-USB dữ liệu + đầu OTG',
-          desc: 'Đa số DSLR đời trước dùng cổng Mini-USB (loại đầu thang 5-pin, không phải Micro-USB). Nối vào cổng Type-C điện thoại qua đầu chuyển OTG hoặc Hub Type-C.',
+          title: 'Cắm cáp dữ liệu Mini-USB + đầu chuyển OTG',
+          desc: 'Dùng cáp truyền data (không dùng cáp chỉ sạc).',
         },
         {
-          title: 'Bấm Cho phép (OK) quyền USB Android',
-          desc: 'Khi hộp thoại hệ thống hiện ra, chạm OK để ShotDrop VN mở phiên Canon EOS PTP. Hoặc dùng đầu đọc thẻ SD qua Hub → "Chọn thư mục OTG" trỏ DCIM.',
+          title: 'Cấp quyền USB hoặc chọn thư mục DCIM',
+          desc: 'Bấm OK khi máy hỏi quyền USB, hoặc dùng đầu đọc thẻ → Chọn thư mục OTG.',
         },
         {
-          title: 'Bật AUTO ON & chụp (ưu tiên JPEG hoặc RAW+S/M JPEG)',
-          desc: 'Để tiết kiệm băng thông tại sự kiện, đặt chất lượng chụp JPEG / S1 hoặc RAW+JPEG trên máy ảnh — ảnh chụp mới tự động đẩy thẳng lên QR.',
+          title: 'Bật AUTO ON & chụp JPEG / RAW+JPEG',
+          desc: 'Ảnh chụp mới tự đẩy lên QR.',
         },
       ],
     };
@@ -180,21 +170,21 @@ function getGuideContent(
     return {
       banner: {
         tone: 'ok',
-        title: 'Tương thích nhanh qua cáp USB-C ↔ USB-C OTG',
-        desc: 'R8 / R7 / R10 / R50 dùng cổng USB Type-C, cắm trực tiếp cáp dữ liệu C-to-C vào điện thoại Android.',
+        title: 'Cắm trực tiếp cáp USB-C ↔ USB-C OTG',
+        desc: 'Tốc độ cao và ổn định nhất cho R8 / R7 / R10 / R50.',
       },
       steps: [
         {
-          title: 'Tắt Wi-Fi / Bluetooth & kiểm tra cổng USB',
-          desc: 'Vào MENU → Wi-Fi/Bluetooth connection → Disable nếu cổng USB bị khoá phiên kết nối không dây.',
+          title: 'Tắt Wi-Fi / Bluetooth trên máy ảnh',
+          desc: 'Tránh xung đột khoá cổng USB.',
         },
         {
-          title: 'Cắm cáp USB-C truyền dữ liệu vào điện thoại',
-          desc: 'Dùng cáp hỗ trợ truyền data (tránh cáp chỉ sạc). Trên màn hình máy ảnh không chọn chế độ USB Power Only.',
+          title: 'Cắm cáp USB-C truyền dữ liệu',
+          desc: 'Tránh cáp chỉ sạc; không chọn USB Power Only.',
         },
         {
-          title: 'Cấp quyền USB Android hoặc chọn thẻ nhớ OTG',
-          desc: 'Chạm OK khi Android hỏi quyền truy cập USB để app kết nối Canon PTP và đồng bộ ảnh JPEG ngay khi chụp.',
+          title: 'Cấp quyền USB hoặc chọn DCIM',
+          desc: 'Bấm OK trên hộp thoại USB để tự đồng bộ JPEG.',
         },
       ],
     };
@@ -203,25 +193,25 @@ function getGuideContent(
   return {
     banner: {
       tone: 'ok',
-      title: 'R6 / R5 / 5D4 hỗ trợ cả OTG dây và Wi-Fi FTP',
-      desc: 'Cắm dây OTG khi cần tốc độ & độ ổn định tối đa tại nơi nhiễu sóng Wi-Fi.',
+      title: 'R6 / R5 / 5D4 hỗ trợ cả OTG dây & Wi-Fi FTP',
+      desc: 'Dùng cáp OTG khi nơi chụp nhiễu sóng Wi-Fi.',
     },
     steps: [
       {
-        title: 'Tắt Wi-Fi trên thân máy ảnh Canon',
-        desc: 'Nhiều thân máy Canon sẽ tự khoá giao tiếp cổng USB nếu Wi-Fi/Bluetooth hoặc FTP đang bật.',
+        title: 'Tắt Wi-Fi / FTP trên thân máy',
+        desc: 'Đảm bảo cổng USB không bị khoá.',
       },
       {
-        title: 'Cắm cáp USB-C / Mini-USB + Hub OTG vào điện thoại',
-        desc: 'Dùng cáp truyền dữ liệu (không phải cáp chỉ sạc) nối từ máy ảnh hoặc đầu đọc thẻ vào cổng Type-C điện thoại.',
+        title: 'Cắm cáp dữ liệu USB-C / Mini-USB + OTG',
+        desc: 'Hoặc cắm đầu đọc thẻ qua Hub.',
       },
       {
-        title: 'Cấp quyền USB hoặc chọn thư mục thẻ',
-        desc: 'Chạm "Cho phép (OK)" khi Android hỏi quyền USB. Nếu dùng đầu đọc thẻ Mass Storage, bấm "Chọn thư mục OTG" trỏ vào DCIM.',
+        title: 'Cấp quyền USB / Chọn thư mục DCIM',
+        desc: 'Bấm OK quyền USB hoặc trỏ DCIM với đầu đọc thẻ.',
       },
       {
-        title: 'Bấm chụp để tự động đẩy lên QR',
-        desc: 'Bật công tắc AUTO ON — ảnh JPEG mới chụp tự động upload và nối tiếp vào cùng mã QR.',
+        title: 'Bật AUTO ON & bấm chụp',
+        desc: 'JPEG mới chụp tự nối tiếp lên mã QR.',
       },
     ],
   };

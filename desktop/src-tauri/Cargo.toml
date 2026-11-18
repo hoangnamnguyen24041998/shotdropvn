@@ -1,0 +1,30 @@
+[package]
+name = "shotdropvn-desktop"
+version = "1.2.26"
+description = "ShotDropVN Desktop 2-Way Sync & Camera FTP Workspace"
+authors = ["ShotDropVN"]
+edition = "2021"
+
+[lib]
+name = "shotdropvn_desktop_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-dialog = "2"
+tauri-plugin-shell = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["full"] }
+notify = "6"
+rusqlite = { version = "0.32", features = ["bundled"] }
+sha2 = "0.10"
+hex = "0.4"
+base64 = "0.22"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
+image = "0.25"
+if-addrs = "0.13"
+dirs = "5"

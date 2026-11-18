@@ -1,12 +1,13 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Image, Pressable, Text, View } from 'react-native';
-import { CheckIcon, CloseIcon, TrashIcon } from './Icons';
+import { CameraApertureIcon, CheckIcon, CloseIcon, TrashIcon } from './Icons';
 import { styles } from '../styles/appStyles';
 import { colors } from '../theme/tokens';
 import type { LocalPhotoItem } from '../types';
 
 interface PhotoTileProps {
   item: LocalPhotoItem;
+  tileWidth?: number;
   isSelected: boolean;
   isUploaded: boolean;
   isLongPressed: boolean;
@@ -21,6 +22,7 @@ interface PhotoTileProps {
 
 export const PhotoTile: React.FC<PhotoTileProps> = ({
   item,
+  tileWidth,
   isSelected,
   isUploaded,
   isLongPressed,
@@ -31,6 +33,12 @@ export const PhotoTile: React.FC<PhotoTileProps> = ({
   onCloseOverlay,
   onDeleteSingle,
 }) => {
+  const [imageError, setImageError] = useState(false);
+
+  useEffect(() => {
+    setImageError(false);
+  }, [item.uri]);
+
   return (
     <Pressable
       onPress={onPress}
@@ -38,10 +46,25 @@ export const PhotoTile: React.FC<PhotoTileProps> = ({
       delayLongPress={240}
       accessibilityRole="imagebutton"
       accessibilityState={{ selected: isSelected }}
-      style={[styles.photoTile, isSelected && styles.photoTileSelected]}
+      style={[
+        styles.photoTile,
+        tileWidth ? { width: tileWidth } : { flex: 1 },
+        isSelected && styles.photoTileSelected,
+      ]}
     >
       <View style={styles.photoImageWrap}>
-        <Image source={{ uri: item.uri }} style={styles.photoImage} />
+        {!imageError && item.uri ? (
+          <Image
+            source={{ uri: item.uri }}
+            resizeMode="cover"
+            onError={() => setImageError(true)}
+            style={styles.photoImage}
+          />
+        ) : (
+          <View style={styles.photoImageFallback}>
+            <CameraApertureIcon size={22} color={colors.textMuted} />
+          </View>
+        )}
 
         {isUploaded && !isLongPressed && (
           <View style={styles.uploadedBadge}>
