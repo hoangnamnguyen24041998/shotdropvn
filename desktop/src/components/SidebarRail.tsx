@@ -120,19 +120,21 @@ export const SidebarRail: React.FC<SidebarRailProps> = ({
               />
             )}
             <span className="text-[11px] font-semibold truncate">
-              {userDisplayName || 'Tài khoản'}
+              {userDisplayName || 'Đăng nhập'}
             </span>
-            <span
-              className={`text-[9.5px] font-bold uppercase shrink-0 ${
-                isAccountOpen
-                  ? 'text-[#D6D6D1]'
-                  : isPro
-                    ? 'text-[#166534]'
-                    : 'text-[#686761]'
-              }`}
-            >
-              {isPro ? 'Pro' : 'Free'}
-            </span>
+            {userDisplayName && (
+              <span
+                className={`text-[9.5px] font-bold uppercase shrink-0 ${
+                  isAccountOpen
+                    ? 'text-[#D6D6D1]'
+                    : isPro
+                      ? 'text-[#166534]'
+                      : 'text-[#686761]'
+                }`}
+              >
+                {isPro ? 'Pro' : 'Free'}
+              </span>
+            )}
           </button>
         </div>
 
@@ -162,7 +164,8 @@ export const SidebarRail: React.FC<SidebarRailProps> = ({
         {/* Create Session + Multi-session list */}
         <div className="px-3.5 pt-3 pb-1 flex items-center justify-between">
           <span className="text-[11px] font-bold uppercase tracking-wider text-[#686761]">
-            Phiên chụp ({sessions.length}/{entitlements.maxActiveSessions})
+            Phiên chụp ({sessions.length}
+            {userDisplayName ? `/${entitlements.maxActiveSessions}` : ''})
           </span>
           {!userDisplayName && (
             <button

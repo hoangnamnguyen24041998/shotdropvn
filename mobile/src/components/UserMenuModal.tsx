@@ -155,6 +155,9 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
     const nextId = user?.id ?? null;
     const prevId = prevUserIdRef.current;
     prevUserIdRef.current = nextId;
+    if (!user && screenRef.current === 'pro_upgrade') {
+      setScreen('menu');
+    }
     if (user && prevId !== nextId && screenRef.current === 'auth') {
       setScreen('menu');
     }
@@ -196,7 +199,7 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
   if (!visible) return null;
 
   const otaBusy = isCheckingOta || isDownloadingOta;
-  const isPro = entitlements.plan === 'pro';
+  const isPro = Boolean(user) && entitlements.plan === 'pro';
   const normalizedPhone = normalizePhoneVN(phoneInput);
 
   const screenTitle =
@@ -419,21 +422,23 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
                     <Text style={pageStyles.profileName} numberOfLines={1}>
                       {user ? user.displayName : 'Chế độ khách'}
                     </Text>
-                    <View
-                      style={[
-                        pageStyles.planPill,
-                        isPro && pageStyles.planPillPro,
-                      ]}
-                    >
-                      <Text
+                    {user && (
+                      <View
                         style={[
-                          pageStyles.planPillText,
-                          isPro && pageStyles.planPillTextPro,
+                          pageStyles.planPill,
+                          isPro && pageStyles.planPillPro,
                         ]}
                       >
-                        {isPro ? 'PRO' : 'FREE'}
-                      </Text>
-                    </View>
+                        <Text
+                          style={[
+                            pageStyles.planPillText,
+                            isPro && pageStyles.planPillTextPro,
+                          ]}
+                        >
+                          {isPro ? 'PRO' : 'FREE'}
+                        </Text>
+                      </View>
+                    )}
                   </View>
 
                   <Text style={pageStyles.profileSub} numberOfLines={2}>
@@ -445,7 +450,7 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
                         ]
                           .filter(Boolean)
                           .join(' • ')
-                      : `Tối đa ${entitlements.maxActiveSessions} phiên QR • Đăng nhập để đồng bộ`}
+                      : 'Đăng nhập để đồng bộ & quản lý phiên chụp'}
                   </Text>
                 </View>
               </View>
@@ -521,50 +526,52 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
                 </View>
               )}
 
-              <Pressable
-                onPress={() => {
-                  onClearFeedback();
-                  setScreen('pro_upgrade');
-                }}
-                accessibilityRole="button"
-                style={({ pressed }) => [
-                  pageStyles.listItem,
-                  isPro ? pageStyles.listItemHighlight : pageStyles.planUpgradeRow,
-                  pressed && pageStyles.pressed,
-                ]}
-              >
-                <View
-                  style={[
-                    pageStyles.listIconBox,
-                    isPro ? pageStyles.listIconBoxHighlight : pageStyles.planIconBox,
+              {user && (
+                <Pressable
+                  onPress={() => {
+                    onClearFeedback();
+                    setScreen('pro_upgrade');
+                  }}
+                  accessibilityRole="button"
+                  style={({ pressed }) => [
+                    pageStyles.listItem,
+                    isPro ? pageStyles.listItemHighlight : pageStyles.planUpgradeRow,
+                    pressed && pageStyles.pressed,
                   ]}
                 >
-                  <SparklesIcon
-                    size={17}
-                    color={isPro ? colors.textInverse : colors.accent}
-                  />
-                </View>
-                <View style={pageStyles.listTextCol}>
-                  <Text
+                  <View
                     style={[
-                      pageStyles.listItemTitle,
-                      isPro && pageStyles.listItemTitleHighlight,
+                      pageStyles.listIconBox,
+                      isPro ? pageStyles.listIconBoxHighlight : pageStyles.planIconBox,
                     ]}
                   >
-                    {isPro ? 'Gói ShotDropVN Pro đang bật' : 'Đăng ký gói Pro'}
-                  </Text>
-                  <Text
-                    style={[
-                      pageStyles.listItemSub,
-                      isPro && pageStyles.listItemSubHighlight,
-                    ]}
-                  >
-                    {isPro
-                      ? `${entitlements.maxActiveSessions} phiên QR • Không giới hạn ảnh • Desktop Sync`
-                      : 'Nâng cấp từ Free lên Pro • Mở khóa 20 phiên & không giới hạn ảnh'}
-                  </Text>
-                </View>
-              </Pressable>
+                    <SparklesIcon
+                      size={17}
+                      color={isPro ? colors.textInverse : colors.accent}
+                    />
+                  </View>
+                  <View style={pageStyles.listTextCol}>
+                    <Text
+                      style={[
+                        pageStyles.listItemTitle,
+                        isPro && pageStyles.listItemTitleHighlight,
+                      ]}
+                    >
+                      {isPro ? 'Gói ShotDropVN Pro đang bật' : 'Đăng ký gói Pro'}
+                    </Text>
+                    <Text
+                      style={[
+                        pageStyles.listItemSub,
+                        isPro && pageStyles.listItemSubHighlight,
+                      ]}
+                    >
+                      {isPro
+                        ? `${entitlements.maxActiveSessions} phiên QR • Không giới hạn ảnh • Desktop Sync`
+                        : 'Nâng cấp từ Free lên Pro • Mở khóa 20 phiên & không giới hạn ảnh'}
+                    </Text>
+                  </View>
+                </Pressable>
+              )}
 
               <Pressable
                 onPress={() => {
@@ -580,9 +587,11 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
                 <View style={pageStyles.listTextCol}>
                   <Text style={pageStyles.listItemTitle}>Phiên chụp</Text>
                   <Text style={pageStyles.listItemSub}>
-                    {isPro
-                      ? `Pro • Tối đa ${entitlements.maxActiveSessions} phiên hoạt động`
-                      : 'Free • Tối đa 1 phiên hoạt động'}
+                    {user
+                      ? isPro
+                        ? `Pro • Tối đa ${entitlements.maxActiveSessions} phiên hoạt động`
+                        : 'Free • Tối đa 1 phiên hoạt động'
+                      : 'Chạm để xem hoặc tạo phiên chụp'}
                   </Text>
                 </View>
               </Pressable>

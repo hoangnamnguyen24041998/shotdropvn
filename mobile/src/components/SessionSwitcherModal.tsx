@@ -18,6 +18,7 @@ interface SessionSwitcherModalProps {
   sessions: ActiveSession[];
   activeSessionId: string | null;
   entitlements: UserEntitlements;
+  isAuthenticated?: boolean;
   androidBottomInset?: number;
   onSelectSession: (sessionId: string) => void;
   onCreateSession: (eventName?: string) => Promise<void>;
@@ -29,6 +30,7 @@ export const SessionSwitcherModal: React.FC<SessionSwitcherModalProps> = ({
   sessions,
   activeSessionId,
   entitlements,
+  isAuthenticated = false,
   androidBottomInset = 0,
   onSelectSession,
   onCreateSession,
@@ -37,7 +39,7 @@ export const SessionSwitcherModal: React.FC<SessionSwitcherModalProps> = ({
   const [newName, setNewName] = useState<string>('');
   const [creating, setCreating] = useState<boolean>(false);
 
-  const isPro = entitlements.plan === 'pro';
+  const isPro = isAuthenticated && entitlements.plan === 'pro';
 
   const handleCreate = async () => {
     if (creating) return;
@@ -83,9 +85,11 @@ export const SessionSwitcherModal: React.FC<SessionSwitcherModalProps> = ({
             <View style={sheetStyles.headerTitleCol}>
               <Text style={sheetStyles.title}>Phiên chụp</Text>
               <Text style={sheetStyles.subtitle}>
-                {isPro
-                  ? `Pro • Tối đa ${entitlements.maxActiveSessions} phiên`
-                  : 'Free • Tối đa 1 phiên'}
+                {isAuthenticated
+                  ? isPro
+                    ? `Pro • Tối đa ${entitlements.maxActiveSessions} phiên`
+                    : 'Free • Tối đa 1 phiên'
+                  : 'Quản lý phiên chụp QR'}
               </Text>
             </View>
             <Pressable

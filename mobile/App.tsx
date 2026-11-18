@@ -683,6 +683,7 @@ export default function App() {
         sessions={sessions}
         activeSessionId={activeSession?.id ?? null}
         entitlements={entitlements}
+        isAuthenticated={Boolean(authUser)}
         androidBottomInset={androidBottomInset}
         onSelectSession={(id) => void switchSession(id)}
         onCreateSession={async (name) => {

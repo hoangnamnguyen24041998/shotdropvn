@@ -89,10 +89,21 @@ export function useWebAuth() {
   }, [statusMsg]);
 
   const refreshEntitlements = useCallback(async () => {
-    if (!isSupabaseConfigured) return;
+    if (!isSupabaseConfigured) {
+      setEntitlements(FREE_DEFAULTS);
+      return;
+    }
     try {
+      const { data: sessData } = await supabase.auth.getSession();
+      if (!sessData.session?.user) {
+        setEntitlements(FREE_DEFAULTS);
+        return;
+      }
       const { data, error } = await supabase.rpc('get_my_entitlements');
-      if (error || !data) return;
+      if (error || !data) {
+        setEntitlements(FREE_DEFAULTS);
+        return;
+      }
       const row = Array.isArray(data) ? data[0] : data;
       if (row && (row.plan === 'free' || row.plan === 'pro')) {
         setEntitlements({
@@ -106,9 +117,11 @@ export function useWebAuth() {
           allowDesktopSync: Boolean(row.allow_desktop_sync),
           allowWatermarkOff: Boolean(row.allow_watermark_off),
         });
+      } else {
+        setEntitlements(FREE_DEFAULTS);
       }
     } catch {
-      // Ignore if migration not yet applied
+      setEntitlements(FREE_DEFAULTS);
     }
   }, []);
 
@@ -616,9 +629,12 @@ export function useWebAuth() {
   const signOut = useCallback(async () => {
     setLoading(true);
     try {
-      await supabase.auth.signOut();
+      setProfile(null);
+      setEntitlements(FREE_DEFAULTS);
+      setSessions([]);
       setErrorMsg(null);
       setStatusMsg(null);
+      await supabase.auth.signOut({ scope: 'local' }).catch(() => undefined);
     } finally {
       setLoading(false);
     }

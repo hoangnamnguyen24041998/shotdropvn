@@ -160,8 +160,14 @@ export function useAuthAndPlan(options?: {
     }
     try {
       const client = getSupabaseClient();
+      const { data: sessData } = await client.auth.getSession();
+      if (!sessData.session?.user) {
+        setEntitlements(DEFAULT_FREE_ENTITLEMENTS);
+        return;
+      }
       const { data, error } = await client.rpc('get_my_entitlements');
       if (error || !data) {
+        setEntitlements(DEFAULT_FREE_ENTITLEMENTS);
         return;
       }
       const row = Array.isArray(data) ? data[0] : data;
@@ -178,9 +184,11 @@ export function useAuthAndPlan(options?: {
           allowWatermarkOff: Boolean(row.allow_watermark_off),
           expiresAt: (row.expires_at as string | null) ?? null,
         });
+      } else {
+        setEntitlements(DEFAULT_FREE_ENTITLEMENTS);
       }
     } catch {
-      // Keep cached entitlements if migration not applied yet
+      setEntitlements(DEFAULT_FREE_ENTITLEMENTS);
     }
   }, []);
 
@@ -259,10 +267,30 @@ export function useAuthAndPlan(options?: {
       }
     }
     void restoreAuth();
+    if (!isSupabaseReady()) {
+      return () => {
+        active = false;
+      };
+    }
+    const client = getSupabaseClient();
+    const { data: authSub } = client.auth.onAuthStateChange((event, session) => {
+      if (!active) return;
+      if (event === 'SIGNED_OUT' || !session?.user) {
+        setUser(null);
+        setEntitlements(DEFAULT_FREE_ENTITLEMENTS);
+        void persistTokens(null);
+      } else if (event === 'TOKEN_REFRESHED') {
+        void persistTokens({
+          access_token: session.access_token,
+          refresh_token: session.refresh_token,
+        });
+      }
+    });
     return () => {
       active = false;
+      authSub.subscription.unsubscribe();
     };
-  }, [applyAuthenticatedSession, authFilePath]);
+  }, [applyAuthenticatedSession, authFilePath, persistTokens]);
 
   // Listen for OAuth deep-link redirects (vn.shotdrop.mobile://auth-callback)
   const handleOAuthDeepLink = useCallback(
@@ -788,12 +816,14 @@ export function useAuthAndPlan(options?: {
   const signOut = useCallback(async () => {
     setAuthLoading(true);
     try {
-      if (isSupabaseReady()) {
-        await getSupabaseClient().auth.signOut().catch(() => undefined);
-      }
-      await persistTokens(null);
       setUser(null);
       setEntitlements(DEFAULT_FREE_ENTITLEMENTS);
+      await persistTokens(null);
+      if (isSupabaseReady()) {
+        await getSupabaseClient()
+          .auth.signOut({ scope: 'local' })
+          .catch(() => undefined);
+      }
       notifyAuth('info', 'Đã đăng xuất tài khoản.');
     } finally {
       setAuthLoading(false);

@@ -174,8 +174,16 @@ export default function App() {
 
   const refreshEntitlements = useCallback(async () => {
     try {
+      const { data: sessData } = await supabase.auth.getSession();
+      if (!sessData.session?.user) {
+        setEntitlements(FREE_DEFAULTS);
+        return;
+      }
       const { data, error } = await supabase.rpc('get_my_entitlements');
-      if (error || !data) return;
+      if (error || !data) {
+        setEntitlements(FREE_DEFAULTS);
+        return;
+      }
       const row = Array.isArray(data) ? data[0] : data;
       if (row && (row.plan === 'free' || row.plan === 'pro')) {
         setEntitlements({
@@ -189,9 +197,11 @@ export default function App() {
           allowDesktopSync: Boolean(row.allow_desktop_sync),
           allowWatermarkOff: Boolean(row.allow_watermark_off),
         });
+      } else {
+        setEntitlements(FREE_DEFAULTS);
       }
     } catch {
-      // Fallback to Free if migration not yet applied
+      setEntitlements(FREE_DEFAULTS);
     }
   }, []);
 
@@ -1081,9 +1091,12 @@ export default function App() {
   const handleSignOut = async () => {
     setAuthLoading(true);
     try {
-      await supabase.auth.signOut();
+      setUserId(null);
+      setUserProfile(null);
+      setEntitlements(FREE_DEFAULTS);
       setAuthError(null);
       setAuthStatus(null);
+      await supabase.auth.signOut({ scope: 'local' }).catch(() => undefined);
     } finally {
       setAuthLoading(false);
     }
