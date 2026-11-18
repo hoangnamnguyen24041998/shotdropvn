@@ -1,6 +1,6 @@
 [package]
 name = "shotdropvn-desktop"
-version = "1.2.27"
+version = "1.2.28"
 description = "ShotDropVN Desktop 2-Way Sync & Camera FTP Workspace"
 authors = ["ShotDropVN"]
 edition = "2021"

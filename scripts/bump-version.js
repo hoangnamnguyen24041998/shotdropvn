@@ -126,6 +126,37 @@ if (bumpNativeRuntime && fs.existsSync(ANDROID_STRINGS)) {
   }
 }
 
+// 5c. Update iOS Info.plist & Expo.plist on --native / regular bump
+const IOS_INFO_PLIST = path.join(ROOT_DIR, 'mobile', 'ios', 'ShotDropVN', 'Info.plist');
+if (fs.existsSync(IOS_INFO_PLIST)) {
+  let infoPlist = fs.readFileSync(IOS_INFO_PLIST, 'utf8');
+  infoPlist = infoPlist.replace(
+    /(<key>CFBundleShortVersionString<\/key>\s*<string>)[^<]*(<\/string>)/,
+    `$1${nextVersion}$2`
+  );
+  infoPlist = infoPlist.replace(
+    /(<key>CFBundleVersion<\/key>\s*<string>)[^<]*(<\/string>)/,
+    `$1${nextBuild}$2`
+  );
+  fs.writeFileSync(IOS_INFO_PLIST, infoPlist, 'utf8');
+}
+const IOS_EXPO_PLIST = path.join(
+  ROOT_DIR,
+  'mobile',
+  'ios',
+  'ShotDropVN',
+  'Supporting',
+  'Expo.plist'
+);
+if (bumpNativeRuntime && fs.existsSync(IOS_EXPO_PLIST)) {
+  let expoPlist = fs.readFileSync(IOS_EXPO_PLIST, 'utf8');
+  expoPlist = expoPlist.replace(
+    /(<key>EXUpdatesRuntimeVersion<\/key>\s*<string>)[^<]*(<\/string>)/,
+    `$1${nextVersion}$2`
+  );
+  fs.writeFileSync(IOS_EXPO_PLIST, expoPlist, 'utf8');
+}
+
 // 6. Update mobile/android/app/build.gradle
 if (fs.existsSync(MOBILE_GRADLE)) {
   let gradleContent = fs.readFileSync(MOBILE_GRADLE, 'utf8');

@@ -52,8 +52,8 @@ import { ToastBanner } from './src/components/ToastBanner';
 import { styles } from './src/styles/appStyles';
 import { colors, spacing } from './src/theme/tokens';
 
-export const APP_VERSION = '1.2.27';
-export const APP_BUILD = 30;
+export const APP_VERSION = '1.2.28';
+export const APP_BUILD = 31;
 
 export default function App() {
   const { width: windowWidth } = useWindowDimensions();
@@ -62,6 +62,15 @@ export default function App() {
     Math.floor((windowWidth - spacing.lg * 2 - spacing.sm * 2) / 3)
   );
   const { toast, showToast } = useToast();
+  const isUserMenuVisibleRef = useRef<boolean>(false);
+  const showAuthToastIfClosed = useCallback(
+    (type: 'success' | 'error' | 'info', message: string) => {
+      if (isUserMenuVisibleRef.current) return;
+      showToast(type, message);
+    },
+    [showToast]
+  );
+
   const {
     isChecking: isCheckingOta,
     isDownloading: isDownloadingOta,
@@ -89,13 +98,14 @@ export default function App() {
     signInWithOAuth,
     updateProfile,
     signOut,
-  } = useAuthAndPlan({ onShowToast: showToast });
+  } = useAuthAndPlan({ onShowToast: showAuthToastIfClosed });
 
   const [isSelectionMenuExpanded, setIsSelectionMenuExpanded] =
     useState<boolean>(false);
   const [connectionMode, setConnectionMode] = useState<ConnectionMode>("otg");
   const [isGuideVisible, setIsGuideVisible] = useState<boolean>(false);
   const [isUserMenuVisible, setIsUserMenuVisible] = useState<boolean>(false);
+  isUserMenuVisibleRef.current = isUserMenuVisible;
   const [isSessionSwitcherVisible, setIsSessionSwitcherVisible] =
     useState<boolean>(false);
   const [androidBottomInset, setAndroidBottomInset] = useState<number>(
