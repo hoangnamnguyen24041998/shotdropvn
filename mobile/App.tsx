@@ -175,6 +175,7 @@ export default function App() {
     switchSession,
     createNewSession,
     handleEndSession,
+    endSessionById,
   } = useActiveSession({
     ownerId: authUser?.id ?? null,
     entitlements,
@@ -441,6 +442,8 @@ export default function App() {
             <QrStudioDeck
               activeSession={activeSession}
               sessionsCount={sessions.length}
+              maxActiveSessions={entitlements.maxActiveSessions}
+              isAuthenticated={Boolean(authUser)}
               webOrigin={webOrigin}
               pulseAnim={pulseAnim}
               uploading={uploading}
@@ -689,6 +692,9 @@ export default function App() {
         onCreateSession={async (name) => {
           await createNewSession(name);
         }}
+        onEndSession={async (id) => {
+          await endSessionById(id);
+        }}
         onClose={() => setIsSessionSwitcherVisible(false)}
       />
 
@@ -697,6 +703,7 @@ export default function App() {
         visible={isUserMenuVisible}
         user={authUser}
         entitlements={entitlements}
+        sessionsCount={sessions.length}
         authLoading={authLoading}
         authFeedback={authFeedback}
         appVersion={APP_VERSION}

@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-11-18T14:39:13.579Z",
+  "updatedAt": "2026-11-18T14:55:38.105Z",
   "releases": {
     "production": {
       "1.2.24": {
@@ -52,16 +52,16 @@
       },
       "1.2.28": {
         "ios": {
-          "id": "4fda9da4-ad59-4bde-b0c7-ece8f944b255",
-          "createdAt": "2026-11-18T14:39:13.579Z",
+          "id": "48f46834-0357-4471-8278-e3872db63863",
+          "createdAt": "2026-11-18T14:55:38.105Z",
           "runtimeVersion": "1.2.28",
           "version": "1.2.28",
           "launchAsset": {
-            "hash": "cPb46bLzBjAM3UQe2pqBSClQTq2KFG5i82G8bGqsdZA",
-            "key": "baf968f259603cf24cbee513e9e9ac38",
+            "hash": "Cn0llwPls3L9PhJdux08ng0lP3XJph_WfW5TYuR2f4A",
+            "key": "61940110ba1623594636501a5d4189bd",
             "contentType": "application/javascript",
             "fileExtension": ".hbc",
-            "path": "/ota/production/1.2.28/ios/bundle-baf968f259603cf24cbee513e9e9ac38.hbc"
+            "path": "/ota/production/1.2.28/ios/bundle-61940110ba1623594636501a5d4189bd.hbc"
           },
           "assets": [
             {
@@ -75,16 +75,16 @@
           "metadata": {}
         },
         "android": {
-          "id": "67cdd44e-d33c-4cfd-bbd5-51713caca48e",
-          "createdAt": "2026-11-18T14:39:13.579Z",
+          "id": "4780bd66-e393-4a8f-a4ce-6452a1d4a838",
+          "createdAt": "2026-11-18T14:55:38.105Z",
           "runtimeVersion": "1.2.28",
           "version": "1.2.28",
           "launchAsset": {
-            "hash": "VuPquykwk2yXwzDJJZ8h0NwWKbH9UhIQb4IhFSgcJJ0",
-            "key": "5dad035395163506816318154b5f0553",
+            "hash": "ty5ItlsWAw5ipzFrtgYZCuFgK6wJh1s9yggBvbHJJYs",
+            "key": "0fad91c870e171a9558981b3dc32b266",
             "contentType": "application/javascript",
             "fileExtension": ".hbc",
-            "path": "/ota/production/1.2.28/android/bundle-5dad035395163506816318154b5f0553.hbc"
+            "path": "/ota/production/1.2.28/android/bundle-0fad91c870e171a9558981b3dc32b266.hbc"
           },
           "assets": [
             {

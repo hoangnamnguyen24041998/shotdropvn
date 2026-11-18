@@ -1094,6 +1094,8 @@ export default function App() {
       setUserId(null);
       setUserProfile(null);
       setEntitlements(FREE_DEFAULTS);
+      setSessions([]);
+      setActiveSession(null);
       setAuthError(null);
       setAuthStatus(null);
       await supabase.auth.signOut({ scope: 'local' }).catch(() => undefined);

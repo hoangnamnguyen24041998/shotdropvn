@@ -50,6 +50,7 @@ interface UserMenuModalProps {
   visible: boolean;
   user: AuthUserSummary | null;
   entitlements: UserEntitlements;
+  sessionsCount?: number;
   authLoading: boolean;
   authFeedback: AuthFeedback | null;
   appVersion: string;
@@ -85,6 +86,7 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
   visible,
   user,
   entitlements,
+  sessionsCount = 0,
   authLoading,
   authFeedback,
   appVersion,
@@ -527,74 +529,107 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
               )}
 
               {user && (
-                <Pressable
-                  onPress={() => {
-                    onClearFeedback();
-                    setScreen('pro_upgrade');
-                  }}
-                  accessibilityRole="button"
-                  style={({ pressed }) => [
-                    pageStyles.listItem,
-                    isPro ? pageStyles.listItemHighlight : pageStyles.planUpgradeRow,
-                    pressed && pageStyles.pressed,
+                <View
+                  style={[
+                    pageStyles.subscriptionCard,
+                    isPro && pageStyles.subscriptionCardPro,
                   ]}
                 >
-                  <View
-                    style={[
-                      pageStyles.listIconBox,
-                      isPro ? pageStyles.listIconBoxHighlight : pageStyles.planIconBox,
-                    ]}
-                  >
-                    <SparklesIcon
-                      size={17}
-                      color={isPro ? colors.textInverse : colors.accent}
-                    />
-                  </View>
-                  <View style={pageStyles.listTextCol}>
-                    <Text
+                  <View style={pageStyles.subscriptionHeader}>
+                    <View
                       style={[
-                        pageStyles.listItemTitle,
-                        isPro && pageStyles.listItemTitleHighlight,
+                        pageStyles.listIconBox,
+                        isPro
+                          ? pageStyles.listIconBoxHighlight
+                          : pageStyles.planIconBox,
                       ]}
                     >
-                      {isPro ? 'Gói ShotDropVN Pro đang bật' : 'Đăng ký gói Pro'}
-                    </Text>
-                    <Text
-                      style={[
-                        pageStyles.listItemSub,
-                        isPro && pageStyles.listItemSubHighlight,
-                      ]}
-                    >
-                      {isPro
-                        ? `${entitlements.maxActiveSessions} phiên QR • Không giới hạn ảnh • Desktop Sync`
-                        : 'Nâng cấp từ Free lên Pro • Mở khóa 20 phiên & không giới hạn ảnh'}
-                    </Text>
+                      <SparklesIcon
+                        size={17}
+                        color={isPro ? colors.textInverse : colors.accent}
+                      />
+                    </View>
+                    <View style={pageStyles.listTextCol}>
+                      <View style={pageStyles.profileNameRow}>
+                        <Text
+                          style={[
+                            pageStyles.listItemTitle,
+                            isPro && pageStyles.listItemTitleHighlight,
+                          ]}
+                        >
+                          {isPro ? 'Gói ShotDropVN Pro' : 'Gói ShotDropVN Free'}
+                        </Text>
+                        <View
+                          style={[
+                            pageStyles.planPill,
+                            isPro && pageStyles.planPillPro,
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              pageStyles.planPillText,
+                              isPro && pageStyles.planPillTextPro,
+                            ]}
+                          >
+                            {isPro ? 'PRO' : 'FREE'}
+                          </Text>
+                        </View>
+                      </View>
+                      <Text
+                        style={[
+                          pageStyles.listItemSub,
+                          isPro && pageStyles.listItemSubHighlight,
+                        ]}
+                      >
+                        {`Đang có ${sessionsCount}/${entitlements.maxActiveSessions} phiên • ${
+                          isPro
+                            ? 'Không giới hạn ảnh • Desktop Sync'
+                            : 'Hết phiên sẽ xoá khỏi danh sách đang mở'
+                        }`}
+                      </Text>
+                    </View>
                   </View>
-                </Pressable>
-              )}
 
-              <Pressable
-                onPress={() => {
-                  onClose();
-                  onOpenSessions();
-                }}
-                accessibilityRole="button"
-                style={({ pressed }) => [
-                  pageStyles.listItem,
-                  pressed && pageStyles.pressed,
-                ]}
-              >
-                <View style={pageStyles.listTextCol}>
-                  <Text style={pageStyles.listItemTitle}>Phiên chụp</Text>
-                  <Text style={pageStyles.listItemSub}>
-                    {user
-                      ? isPro
-                        ? `Pro • Tối đa ${entitlements.maxActiveSessions} phiên hoạt động`
-                        : 'Free • Tối đa 1 phiên hoạt động'
-                      : 'Chạm để xem hoặc tạo phiên chụp'}
-                  </Text>
+                  <View style={pageStyles.actionRowSplit}>
+                    <Pressable
+                      onPress={() => {
+                        onClose();
+                        onOpenSessions();
+                      }}
+                      accessibilityRole="button"
+                      style={({ pressed }) => [
+                        pageStyles.outlineBtn,
+                        pressed && pageStyles.pressed,
+                      ]}
+                    >
+                      <Text style={pageStyles.outlineBtnText}>
+                        Phiên chụp ({sessionsCount}/{entitlements.maxActiveSessions})
+                      </Text>
+                    </Pressable>
+                    <Pressable
+                      onPress={() => {
+                        onClearFeedback();
+                        setScreen('pro_upgrade');
+                      }}
+                      accessibilityRole="button"
+                      style={({ pressed }) => [
+                        isPro ? pageStyles.outlineBtn : pageStyles.primaryBtn,
+                        pressed && pageStyles.pressed,
+                      ]}
+                    >
+                      <Text
+                        style={
+                          isPro
+                            ? pageStyles.outlineBtnText
+                            : pageStyles.primaryBtnText
+                        }
+                      >
+                        {isPro ? 'Chi tiết Pro' : 'Đăng ký Pro'}
+                      </Text>
+                    </Pressable>
+                  </View>
                 </View>
-              </Pressable>
+              )}
 
               <Pressable
                 onPress={() =>
@@ -1704,6 +1739,23 @@ const pageStyles = StyleSheet.create({
   listItemHighlight: {
     backgroundColor: colors.liveSoft,
     borderColor: colors.liveBorder,
+  },
+  subscriptionCard: {
+    backgroundColor: colors.surface,
+    borderRadius: radii.lg,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    padding: spacing.md,
+    gap: 12,
+  },
+  subscriptionCardPro: {
+    backgroundColor: colors.liveSoft,
+    borderColor: colors.liveBorder,
+  },
+  subscriptionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
   },
   planUpgradeRow: {
     borderColor: colors.borderStrong,

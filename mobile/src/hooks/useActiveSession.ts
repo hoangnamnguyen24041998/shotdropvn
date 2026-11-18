@@ -58,6 +58,7 @@ export function useActiveSession(options?: {
   const [activeSession, setActiveSession] = useState<ActiveSession | null>(null);
   const activeSessionRef = useRef<ActiveSession | null>(activeSession);
   const creatingSessionPromiseRef = useRef<Promise<ActiveSession> | null>(null);
+  const prevOwnerIdRef = useRef<string | null>(options?.ownerId ?? null);
   const [endingSession, setEndingSession] = useState<boolean>(false);
   const endingSessionRef = useRef<boolean>(false);
 
@@ -125,6 +126,20 @@ export function useActiveSession(options?: {
     },
     []
   );
+
+  useEffect(() => {
+    const nextOwnerId = options?.ownerId ?? null;
+    const prevOwnerId = prevOwnerIdRef.current;
+    prevOwnerIdRef.current = nextOwnerId;
+    if (prevOwnerId !== null && nextOwnerId === null) {
+      sessionsRef.current = [];
+      setSessions([]);
+      activeSessionRef.current = null;
+      setActiveSession(null);
+      void persistSessionsState([], null);
+      onSessionEndedRef.current?.();
+    }
+  }, [options?.ownerId, persistSessionsState]);
 
   // Load saved anon key and restore any un-ended active sessions verified against Supabase
   useEffect(() => {
@@ -375,60 +390,86 @@ export function useActiveSession(options?: {
     [ensureActiveSession]
   );
 
-  const handleEndSession = useCallback(async () => {
-    if (endingSessionRef.current) return;
+  const endTargetSession = useCallback(
+    async (sessionToEnd: ActiveSession | null) => {
+      if (endingSessionRef.current) return;
 
-    const sessionToEnd = activeSessionRef.current || activeSession;
-    endingSessionRef.current = true;
-    setEndingSession(true);
+      endingSessionRef.current = true;
+      setEndingSession(true);
 
-    try {
-      if (sessionToEnd?.id) {
-        await getStorageAdapter().endSession(
-          sessionToEnd.id,
-          sessionToEnd.qr_code_hash
+      try {
+        if (sessionToEnd?.id) {
+          await getStorageAdapter().endSession(
+            sessionToEnd.id,
+            sessionToEnd.qr_code_hash
+          );
+        } else {
+          await getStorageAdapter().endAllSessions({
+            id: null,
+            qrCodeHash: null,
+          });
+        }
+
+        const remaining = sessionToEnd?.id
+          ? sessionsRef.current.filter((s) => s.id !== sessionToEnd.id)
+          : [];
+        const currentActive = activeSessionRef.current;
+        const endedWasActive =
+          !sessionToEnd?.id || currentActive?.id === sessionToEnd.id;
+        const nextActive = endedWasActive
+          ? remaining[0] ?? null
+          : currentActive;
+
+        sessionsRef.current = remaining;
+        setSessions(remaining);
+        setActiveSession(nextActive);
+        activeSessionRef.current = nextActive;
+        await persistSessionsState(remaining, nextActive?.id ?? null);
+
+        if (!nextActive) {
+          onSessionEndedRef.current?.();
+        } else if (endedWasActive) {
+          onSessionRestoredRef.current?.(nextActive);
+        }
+
+        onShowToastRef.current?.(
+          'info',
+          remaining.length === 0
+            ? 'Đã kết thúc phiên và xoá sạch dữ liệu.'
+            : endedWasActive && nextActive
+              ? `Đã kết thúc phiên cũ, chuyển về #${nextActive.qr_code_hash}.`
+              : `Đã kết thúc phiên #${sessionToEnd?.qr_code_hash || ''}.`
         );
-      } else {
-        await getStorageAdapter().endAllSessions({
-          id: null,
-          qrCodeHash: null,
-        });
+      } catch (err) {
+        const msg =
+          err instanceof Error
+            ? err.message
+            : 'Không thể xoá phiên trên máy chủ.';
+        onShowToastRef.current?.(
+          'error',
+          `Chưa kết thúc được phiên: ${msg}`
+        );
+      } finally {
+        endingSessionRef.current = false;
+        setEndingSession(false);
       }
+    },
+    [persistSessionsState]
+  );
 
-      const remaining = sessionsRef.current.filter(
-        (s) => s.id !== sessionToEnd?.id
-      );
-      const nextActive = remaining[0] ?? null;
-      sessionsRef.current = remaining;
-      setSessions(remaining);
-      setActiveSession(nextActive);
-      activeSessionRef.current = nextActive;
-      await persistSessionsState(remaining, nextActive?.id ?? null);
-      if (nextActive) {
-        onSessionRestoredRef.current?.(nextActive);
-      } else {
-        onSessionEndedRef.current?.();
-      }
-      onShowToastRef.current?.(
-        'info',
-        nextActive
-          ? `Đã kết thúc phiên cũ, chuyển về #${nextActive.qr_code_hash}.`
-          : 'Đã kết thúc phiên và xoá sạch dữ liệu trên Web.'
-      );
-    } catch (err) {
-      const msg =
-        err instanceof Error
-          ? err.message
-          : 'Không thể xoá phiên trên máy chủ.';
-      onShowToastRef.current?.(
-        'error',
-        `Chưa kết thúc được phiên: ${msg}`
-      );
-    } finally {
-      endingSessionRef.current = false;
-      setEndingSession(false);
-    }
-  }, [activeSession, persistSessionsState]);
+  const handleEndSession = useCallback(async () => {
+    const sessionToEnd = activeSessionRef.current || activeSession;
+    await endTargetSession(sessionToEnd);
+  }, [activeSession, endTargetSession]);
+
+  const endSessionById = useCallback(
+    async (sessionId: string) => {
+      const target =
+        sessionsRef.current.find((s) => s.id === sessionId) ?? null;
+      await endTargetSession(target);
+    },
+    [endTargetSession]
+  );
 
   return {
     sessions,
@@ -449,5 +490,6 @@ export function useActiveSession(options?: {
     switchSession,
     createNewSession,
     handleEndSession,
+    endSessionById,
   };
 }

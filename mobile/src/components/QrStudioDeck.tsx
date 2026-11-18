@@ -23,6 +23,8 @@ import type { ActiveSession } from '../types';
 interface QrStudioDeckProps {
   activeSession: ActiveSession | null;
   sessionsCount?: number;
+  maxActiveSessions?: number;
+  isAuthenticated?: boolean;
   sessionPhotosCount?: number;
   webOrigin: string;
   pulseAnim: Animated.Value;
@@ -38,6 +40,8 @@ interface QrStudioDeckProps {
 export const QrStudioDeck: React.FC<QrStudioDeckProps> = ({
   activeSession,
   sessionsCount = 1,
+  maxActiveSessions = 1,
+  isAuthenticated = false,
   webOrigin,
   pulseAnim,
   uploading,
@@ -78,7 +82,7 @@ export const QrStudioDeck: React.FC<QrStudioDeckProps> = ({
                 {activeSession.event_name}
               </Text>
             </View>
-            {onOpenSessionSwitcher && (
+            {isAuthenticated && onOpenSessionSwitcher && (
               <Pressable
                 onPress={onOpenSessionSwitcher}
                 accessibilityRole="button"
@@ -89,7 +93,7 @@ export const QrStudioDeck: React.FC<QrStudioDeckProps> = ({
                 ]}
               >
                 <Text style={styles.sessionSwitchPillText}>
-                  Phiên ({sessionsCount})
+                  Phiên ({sessionsCount}/{maxActiveSessions})
                 </Text>
               </Pressable>
             )}

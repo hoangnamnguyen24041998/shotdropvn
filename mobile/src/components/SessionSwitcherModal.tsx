@@ -22,6 +22,7 @@ interface SessionSwitcherModalProps {
   androidBottomInset?: number;
   onSelectSession: (sessionId: string) => void;
   onCreateSession: (eventName?: string) => Promise<void>;
+  onEndSession?: (sessionId: string) => Promise<void>;
   onClose: () => void;
 }
 
@@ -34,10 +35,12 @@ export const SessionSwitcherModal: React.FC<SessionSwitcherModalProps> = ({
   androidBottomInset = 0,
   onSelectSession,
   onCreateSession,
+  onEndSession,
   onClose,
 }) => {
   const [newName, setNewName] = useState<string>('');
   const [creating, setCreating] = useState<boolean>(false);
+  const [endingId, setEndingId] = useState<string | null>(null);
 
   const isPro = isAuthenticated && entitlements.plan === 'pro';
 
@@ -49,6 +52,16 @@ export const SessionSwitcherModal: React.FC<SessionSwitcherModalProps> = ({
       setNewName('');
     } finally {
       setCreating(false);
+    }
+  };
+
+  const handleEndItem = async (sessionId: string) => {
+    if (!onEndSession || endingId) return;
+    setEndingId(sessionId);
+    try {
+      await onEndSession(sessionId);
+    } finally {
+      setEndingId(null);
     }
   };
 
@@ -86,10 +99,8 @@ export const SessionSwitcherModal: React.FC<SessionSwitcherModalProps> = ({
               <Text style={sheetStyles.title}>Phiên chụp</Text>
               <Text style={sheetStyles.subtitle}>
                 {isAuthenticated
-                  ? isPro
-                    ? `Pro • Tối đa ${entitlements.maxActiveSessions} phiên`
-                    : 'Free • Tối đa 1 phiên'
-                  : 'Quản lý phiên chụp QR'}
+                  ? `${isPro ? 'Pro' : 'Free'} • Đang có ${sessions.length}/${entitlements.maxActiveSessions} phiên`
+                  : `Đang có ${sessions.length} phiên QR`}
               </Text>
             </View>
             <Pressable
@@ -183,6 +194,33 @@ export const SessionSwitcherModal: React.FC<SessionSwitcherModalProps> = ({
                       <View style={sheetStyles.activeTag}>
                         <Text style={sheetStyles.activeTagText}>Đang chọn</Text>
                       </View>
+                    )}
+                    {onEndSession && (
+                      <Pressable
+                        onPress={(e) => {
+                          e.stopPropagation();
+                          void handleEndItem(item.id);
+                        }}
+                        disabled={endingId === item.id}
+                        hitSlop={6}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Kết thúc ${item.event_name}`}
+                        style={({ pressed }) => [
+                          sheetStyles.endItemBtn,
+                          isSelected && sheetStyles.endItemBtnOnDark,
+                          endingId === item.id && sheetStyles.disabled,
+                          pressed && sheetStyles.pressed,
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            sheetStyles.endItemBtnText,
+                            isSelected && sheetStyles.endItemBtnTextOnDark,
+                          ]}
+                        >
+                          {endingId === item.id ? '...' : 'Kết thúc'}
+                        </Text>
+                      </Pressable>
                     )}
                   </Pressable>
                 );
@@ -334,6 +372,29 @@ const sheetStyles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '700',
     color: colors.textInverse,
+  },
+  endItemBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: radii.pill,
+    backgroundColor: colors.errorSoft,
+    borderWidth: 1,
+    borderColor: colors.errorBorder,
+  },
+  endItemBtnOnDark: {
+    backgroundColor: 'rgba(220, 38, 38, 0.24)',
+    borderColor: 'rgba(248, 113, 113, 0.5)',
+  },
+  endItemBtnText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: colors.error,
+  },
+  endItemBtnTextOnDark: {
+    color: '#FECACA',
+  },
+  disabled: {
+    opacity: 0.5,
   },
   pressed: {
     opacity: 0.78,
