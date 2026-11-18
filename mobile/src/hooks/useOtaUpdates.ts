@@ -4,6 +4,36 @@ import * as Updates from 'expo-updates';
 
 const MIN_AUTO_CHECK_INTERVAL_MS = 3 * 60 * 1000;
 
+function formatOtaErrorMessage(err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err || '');
+  const lower = raw.toLowerCase();
+
+  if (
+    lower.includes('unknownhost') ||
+    lower.includes('network') ||
+    lower.includes('offline') ||
+    lower.includes('timed out') ||
+    lower.includes('timeout') ||
+    lower.includes('nsurlerrordomain') ||
+    lower.includes('failed to connect')
+  ) {
+    return 'Không kết nối được máy chủ cập nhật. Hãy kiểm tra mạng Internet (tắt tạm Wi-Fi máy ảnh nếu cần).';
+  }
+  if (lower.includes('not available in development') || lower.includes('devclient')) {
+    return 'OTA Update chỉ khả dụng trên bản build Release.';
+  }
+  if (lower.includes('disabled')) {
+    return 'OTA Update đang bị tắt trong cấu hình bản build này.';
+  }
+  if (lower.includes('404') || lower.includes('missing') || lower.includes('json')) {
+    return 'Chưa có gói cập nhật OTA hợp lệ trên máy chủ. Thử lại sau ít phút.';
+  }
+  const cleaned = raw
+    .replace(/^Call to function ['"][^'"]+['"] has been rejected\.?\s*(→|->)?\s*(Caused by:\s*)?/i, '')
+    .trim();
+  return cleaned || 'Không thể kiểm tra cập nhật lúc này.';
+}
+
 export interface OtaUpdateState {
   isOtaSupported: boolean;
   isChecking: boolean;
@@ -80,9 +110,7 @@ export function useOtaUpdates(options?: {
         }
       } catch (err) {
         if (manual) {
-          const msg =
-            err instanceof Error ? err.message : 'Không kiểm tra được OTA.';
-          onShowToastRef.current?.('error', `Lỗi OTA: ${msg}`);
+          onShowToastRef.current?.('error', `Lỗi OTA: ${formatOtaErrorMessage(err)}`);
         }
       } finally {
         setIsChecking(false);

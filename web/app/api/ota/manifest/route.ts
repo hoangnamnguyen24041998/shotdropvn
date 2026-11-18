@@ -137,7 +137,10 @@ export async function GET(request: NextRequest) {
       ...(asset.fileExtension ? { fileExtension: asset.fileExtension } : {}),
       url: toAssetUrl(origin, asset.path),
     })),
-    metadata: release.metadata ?? {},
+    metadata: {
+      channel,
+      ...(release.metadata ?? {}),
+    },
     extra: {
       expoClient: {
         name: 'ShotDropVN',
