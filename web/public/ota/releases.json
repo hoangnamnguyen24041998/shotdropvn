@@ -1,19 +1,19 @@
 {
-  "updatedAt": "2026-11-18T06:31:43.391Z",
+  "updatedAt": "2026-11-18T06:52:41.502Z",
   "releases": {
     "production": {
       "1.2.24": {
         "ios": {
-          "id": "cf05a1a0-2bc8-4980-8bc7-6eebf2c3e5b6",
-          "createdAt": "2026-11-18T06:31:43.391Z",
+          "id": "21097148-e942-4359-9892-88435eaf67c2",
+          "createdAt": "2026-11-18T06:52:41.502Z",
           "runtimeVersion": "1.2.24",
           "version": "1.2.26",
           "launchAsset": {
-            "hash": "-3oAl7Zfo8cFbxDvr_sPwZHG25_cQzJaUs7Ae-iV-ZE",
-            "key": "3fcc6ba9dc93a4ea1900689345f46d81",
+            "hash": "tWiTR3DT1_CGmzgALaYYZr7tBbWAKYTw1ga4VYcGUwU",
+            "key": "2c0eb65f12dc5ddc784e628e0d35d790",
             "contentType": "application/javascript",
             "fileExtension": ".hbc",
-            "path": "/ota/production/1.2.24/ios/bundle-3fcc6ba9dc93a4ea1900689345f46d81.hbc"
+            "path": "/ota/production/1.2.24/ios/bundle-2c0eb65f12dc5ddc784e628e0d35d790.hbc"
           },
           "assets": [
             {
@@ -27,16 +27,16 @@
           "metadata": {}
         },
         "android": {
-          "id": "2d69f9e7-89f6-4284-b3e6-867ff99f46df",
-          "createdAt": "2026-11-18T06:31:43.391Z",
+          "id": "969c70cf-d6d6-48b5-a03c-412e92d7cdcf",
+          "createdAt": "2026-11-18T06:52:41.502Z",
           "runtimeVersion": "1.2.24",
           "version": "1.2.26",
           "launchAsset": {
-            "hash": "uXQcpe6v0WoxTnkVPIHoWfBo6k79mmo_y_CKoBZmJXY",
-            "key": "49dddaa6176b12e34db83091c825ae99",
+            "hash": "9vVTLjhFqwH-143EgmpnotV3CdpPFV2cZCqC6c2sNTo",
+            "key": "0b2871b89698c4f902284505b04c5188",
             "contentType": "application/javascript",
             "fileExtension": ".hbc",
-            "path": "/ota/production/1.2.24/android/bundle-49dddaa6176b12e34db83091c825ae99.hbc"
+            "path": "/ota/production/1.2.24/android/bundle-0b2871b89698c4f902284505b04c5188.hbc"
           },
           "assets": [
             {

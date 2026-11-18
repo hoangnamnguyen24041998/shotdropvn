@@ -6,15 +6,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useWebAuth } from '@/hooks/useWebAuth';
 import { WebAuthModal } from './WebAuthModal';
-import {
-  AppleBrandIcon,
-  FacebookBrandIcon,
-  GitHubBrandIcon,
-  GoogleBrandIcon,
-  MailOutlineIcon,
-  PhoneOutlineIcon,
-  UserOutlineIcon,
-} from './WebBrandIcons';
+import { GoogleBrandIcon, UserOutlineIcon } from './WebBrandIcons';
 import { CheckIcon, CopyLinkIcon } from './WebIcons';
 
 export const WebStudioHome: React.FC = () => {
@@ -109,7 +101,8 @@ export const WebStudioHome: React.FC = () => {
                 clearMessages();
                 setIsAuthOpen(true);
               }}
-              className="h-9 pl-2 pr-3 rounded-full bg-white border border-stone-300 hover:bg-stone-100 transition flex items-center gap-2 cursor-pointer"
+              aria-label={profile ? 'Tài khoản' : 'Đăng nhập'}
+              className="h-9 px-2 rounded-full bg-white border border-stone-300 hover:bg-stone-100 transition flex items-center gap-2 cursor-pointer"
             >
               <span
                 className={`w-6 h-6 rounded-full text-xs font-extrabold flex items-center justify-center ${
@@ -124,22 +117,24 @@ export const WebStudioHome: React.FC = () => {
                   <UserOutlineIcon className="w-3.5 h-3.5" />
                 )}
               </span>
-              <span className="text-xs font-bold text-stone-900 max-w-[110px] truncate">
-                {profile
-                  ? profile.username
-                    ? `@${profile.username}`
-                    : profile.displayName
-                  : 'Đăng nhập'}
-              </span>
-              <span
-                className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase ${
-                  isPro
-                    ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-                    : 'bg-stone-100 text-stone-600 border border-stone-200'
-                }`}
-              >
-                {isPro ? 'Pro' : 'Free'}
-              </span>
+              {profile && (
+                <>
+                  <span className="text-xs font-bold text-stone-900 max-w-[100px] truncate">
+                    {profile.username
+                      ? `@${profile.username}`
+                      : profile.displayName}
+                  </span>
+                  <span
+                    className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase ${
+                      isPro
+                        ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                        : 'bg-stone-100 text-stone-600 border border-stone-200'
+                    }`}
+                  >
+                    {isPro ? 'Pro' : 'Free'}
+                  </span>
+                </>
+              )}
             </button>
           </div>
         </div>
@@ -243,60 +238,34 @@ export const WebStudioHome: React.FC = () => {
               <>
                 <div className="space-y-1">
                   <h2 className="text-base font-extrabold text-stone-900">
-                    Đăng nhập Studio
+                    Tài khoản Studio
                   </h2>
                   <p className="text-xs text-stone-600">
-                    Email, @username, SĐT OTP hoặc OAuth
+                    Quản lý phiên QR &amp; đồng bộ thiết bị
                   </p>
                 </div>
 
-                <div className="flex flex-wrap gap-2">
+                <div className="space-y-2">
                   <button
                     type="button"
                     onClick={() => void signInOAuth('google')}
-                    className="flex-1 min-w-[120px] h-10 px-3 rounded-xl bg-stone-50 hover:bg-stone-100 border border-stone-300 text-xs font-bold text-stone-900 inline-flex items-center justify-center gap-2 cursor-pointer"
+                    className="w-full h-10 px-3 rounded-xl bg-stone-50 hover:bg-stone-100 border border-stone-300 text-xs font-bold text-stone-900 inline-flex items-center justify-center gap-2 cursor-pointer"
                   >
                     <GoogleBrandIcon className="w-4 h-4" />
-                    Google
+                    Tiếp tục với Google
                   </button>
+
                   <button
                     type="button"
-                    onClick={() => void signInOAuth('apple')}
-                    className="h-10 px-3 rounded-xl bg-stone-50 hover:bg-stone-100 border border-stone-300 text-xs font-bold text-stone-900 inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                    onClick={() => {
+                      clearMessages();
+                      setIsAuthOpen(true);
+                    }}
+                    className="w-full h-10 rounded-xl bg-stone-900 hover:bg-black text-white text-xs font-bold inline-flex items-center justify-center transition cursor-pointer"
                   >
-                    <AppleBrandIcon className="w-4 h-4" />
-                    Apple
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void signInOAuth('facebook')}
-                    aria-label="Facebook"
-                    className="h-10 w-10 rounded-xl bg-stone-50 hover:bg-stone-100 border border-stone-300 inline-flex items-center justify-center cursor-pointer"
-                  >
-                    <FacebookBrandIcon className="w-4 h-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void signInOAuth('github')}
-                    aria-label="GitHub"
-                    className="h-10 w-10 rounded-xl bg-stone-50 hover:bg-stone-100 border border-stone-300 inline-flex items-center justify-center cursor-pointer"
-                  >
-                    <GitHubBrandIcon className="w-4 h-4" />
+                    Email / SĐT / Phương thức khác
                   </button>
                 </div>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    clearMessages();
-                    setIsAuthOpen(true);
-                  }}
-                  className="w-full h-10 rounded-xl bg-stone-900 hover:bg-black text-white text-xs font-bold inline-flex items-center justify-center gap-2 transition cursor-pointer"
-                >
-                  <PhoneOutlineIcon className="w-3.5 h-3.5" />
-                  <MailOutlineIcon className="w-3.5 h-3.5" />
-                  <span>Đăng nhập Email / @username / SĐT</span>
-                </button>
               </>
             )}
           </div>

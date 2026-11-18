@@ -31,11 +31,6 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
 }) => {
   const isPro = plan === 'pro';
   const initial = authUser?.displayName?.trim().charAt(0).toUpperCase() || '';
-  const accountLabel = authUser
-    ? authUser.username
-      ? `@${authUser.username}`
-      : authUser.displayName
-    : 'Đăng nhập';
 
   return (
     <View style={styles.header}>
@@ -62,43 +57,17 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
             accessibilityRole="button"
             accessibilityLabel="Mở tài khoản và cài đặt"
             style={({ pressed }) => [
-              styles.headerAccountBtn,
+              styles.headerSettingsBtn,
+              Boolean(authUser) && styles.headerSettingsBtnSignedIn,
+              Boolean(authUser) && isPro && styles.headerSettingsBtnPro,
               pressed && styles.subtlePressed,
             ]}
           >
-            <View
-              style={[
-                styles.headerAccountAvatar,
-                Boolean(authUser) && styles.headerAccountAvatarSignedIn,
-              ]}
-            >
-              {authUser && initial ? (
-                <Text style={styles.headerAccountAvatarText}>{initial}</Text>
-              ) : (
-                <UserProfileIcon size={15} color={colors.textPrimary} />
-              )}
-            </View>
-
-            <Text style={styles.headerAccountLabel} numberOfLines={1}>
-              {accountLabel}
-            </Text>
-
-            <View
-              style={[
-                styles.headerPlanChip,
-                isPro && styles.headerPlanChipPro,
-              ]}
-            >
-              <Text
-                style={[
-                  styles.headerPlanChipText,
-                  isPro && styles.headerPlanChipTextPro,
-                ]}
-              >
-                {isPro ? 'PRO' : 'FREE'}
-              </Text>
-            </View>
-
+            {authUser && initial ? (
+              <Text style={styles.headerAccountAvatarText}>{initial}</Text>
+            ) : (
+              <UserProfileIcon size={18} color={colors.textPrimary} />
+            )}
             {hasOtaUpdateReady && <View style={styles.headerUserDot} />}
           </Pressable>
         </View>
