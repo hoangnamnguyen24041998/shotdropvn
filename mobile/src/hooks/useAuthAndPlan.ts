@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Linking } from 'react-native';
 import * as FileSystem from 'expo-file-system/legacy';
 import type { Session, User } from '@supabase/supabase-js';
@@ -92,17 +92,42 @@ export function useAuthAndPlan(options?: {
   );
   const [authLoading, setAuthLoading] = useState<boolean>(false);
   const [authFeedback, setAuthFeedback] = useState<AuthFeedback | null>(null);
+  const feedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const clearAuthFeedback = useCallback(() => {
+    if (feedbackTimerRef.current) {
+      clearTimeout(feedbackTimerRef.current);
+      feedbackTimerRef.current = null;
+    }
+    setAuthFeedback(null);
+  }, []);
 
   const notifyAuth = useCallback(
     (type: 'success' | 'error' | 'info', message: string) => {
+      if (feedbackTimerRef.current) {
+        clearTimeout(feedbackTimerRef.current);
+        feedbackTimerRef.current = null;
+      }
       setAuthFeedback({ type, message });
+      const durationMs = type === 'error' ? 5000 : 2000;
+      feedbackTimerRef.current = setTimeout(() => {
+        feedbackTimerRef.current = null;
+        setAuthFeedback((current) =>
+          current?.message === message && current?.type === type ? null : current
+        );
+      }, durationMs);
       options?.onShowToast?.(type, message);
     },
     [options]
   );
 
-  const clearAuthFeedback = useCallback(() => {
-    setAuthFeedback(null);
+  useEffect(() => {
+    return () => {
+      if (feedbackTimerRef.current) {
+        clearTimeout(feedbackTimerRef.current);
+        feedbackTimerRef.current = null;
+      }
+    };
   }, []);
 
   const authFilePath = FileSystem.documentDirectory

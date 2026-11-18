@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-11-18T14:07:17.740Z",
+  "updatedAt": "2026-11-18T14:18:29.156Z",
   "releases": {
     "production": {
       "1.2.24": {
@@ -52,16 +52,16 @@
       },
       "1.2.28": {
         "ios": {
-          "id": "d576c5b8-666c-4945-b864-ea662a057cde",
-          "createdAt": "2026-11-18T14:07:17.740Z",
+          "id": "5096acc9-3ec8-44dd-9e60-debf63187a1d",
+          "createdAt": "2026-11-18T14:18:29.156Z",
           "runtimeVersion": "1.2.28",
           "version": "1.2.28",
           "launchAsset": {
-            "hash": "up64Ms8cqr8DUOKx2htAuY9YC92CEK7r_iwmqqBSXEg",
-            "key": "1f109c369687b6deea355ac10e175160",
+            "hash": "-ES0RKbjSmiHl7onS9BglWfD8Aj-OteydFs5AB-f3gY",
+            "key": "59f23f62f80812674ef279de3e3d2914",
             "contentType": "application/javascript",
             "fileExtension": ".hbc",
-            "path": "/ota/production/1.2.28/ios/bundle-1f109c369687b6deea355ac10e175160.hbc"
+            "path": "/ota/production/1.2.28/ios/bundle-59f23f62f80812674ef279de3e3d2914.hbc"
           },
           "assets": [
             {
@@ -75,16 +75,16 @@
           "metadata": {}
         },
         "android": {
-          "id": "c7e64610-a093-4ba8-8000-9fff1ca8fbd0",
-          "createdAt": "2026-11-18T14:07:17.740Z",
+          "id": "5099ca8c-bad4-4e3c-81bb-4e56c78e5ed6",
+          "createdAt": "2026-11-18T14:18:29.156Z",
           "runtimeVersion": "1.2.28",
           "version": "1.2.28",
           "launchAsset": {
-            "hash": "XEyceOoaQSSorejRsETXnffMUoqzfKbwGXxwknlRz3A",
-            "key": "de61ca27930d26bc710c090be9bd1e9d",
+            "hash": "MMF1Tzve7m51quBfQnCJ8Uo0rb1k-I5kdtudUYwycQU",
+            "key": "d1a152697c4ac413b225b7645d3fb3f8",
             "contentType": "application/javascript",
             "fileExtension": ".hbc",
-            "path": "/ota/production/1.2.28/android/bundle-de61ca27930d26bc710c090be9bd1e9d.hbc"
+            "path": "/ota/production/1.2.28/android/bundle-d1a152697c4ac413b225b7645d3fb3f8.hbc"
           },
           "assets": [
             {

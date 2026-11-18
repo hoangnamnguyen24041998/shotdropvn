@@ -29,6 +29,7 @@ export const WebStudioHome: React.FC = () => {
     resetPassword,
     signInOAuth,
     updateProfile,
+    refreshEntitlements,
     createSession,
     endSession,
     signOut,
@@ -460,6 +461,7 @@ export const WebStudioHome: React.FC = () => {
         onResetPassword={resetPassword}
         onSignInOAuth={signInOAuth}
         onUpdateProfile={updateProfile}
+        onRefreshEntitlements={refreshEntitlements}
         onSignOut={signOut}
         onClose={() => setIsAuthOpen(false)}
       />

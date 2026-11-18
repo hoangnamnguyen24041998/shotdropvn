@@ -1,8 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   BackHandler,
   KeyboardAvoidingView,
+  Linking,
   Platform,
   Pressable,
   ScrollView,
@@ -33,9 +34,17 @@ import type {
   UserEntitlements,
 } from '../types';
 
-type SheetScreen = 'menu' | 'auth' | 'profile_edit';
+type SheetScreen = 'menu' | 'auth' | 'profile_edit' | 'pro_upgrade';
 type AuthView = 'signin' | 'signup' | 'email_otp' | 'reset';
 type SignInMethod = 'account' | 'phone';
+
+const WEB_PRO_PORTAL_URL = 'https://web-six-alpha-35.vercel.app';
+
+const PRO_BENEFITS = [
+  'Mở tới 20 phiên QR song song cho nhiều studio / sự kiện',
+  'Không giới hạn số lượng ảnh tải lên mỗi phiên chụp',
+  'Đồng bộ 2 chiều với Desktop App & tắt Watermark',
+];
 
 interface UserMenuModalProps {
   visible: boolean;
@@ -64,6 +73,7 @@ interface UserMenuModalProps {
   onResetPassword: (identifier: string) => Promise<boolean>;
   onSignInOAuth: (provider: OAuthProviderId) => Promise<boolean>;
   onUpdateProfile: (payload: ProfileUpdatePayload) => Promise<boolean>;
+  onRefreshEntitlements?: () => Promise<void>;
   onSignOut: () => Promise<void>;
   onOpenSessions: () => void;
   onCheckOtaUpdate: () => void;
@@ -96,6 +106,7 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
   onResetPassword,
   onSignInOAuth,
   onUpdateProfile,
+  onRefreshEntitlements,
   onSignOut,
   onOpenSessions,
   onCheckOtaUpdate,
@@ -105,6 +116,7 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
   const [screen, setScreen] = useState<SheetScreen>('menu');
   const [authView, setAuthView] = useState<AuthView>('signin');
   const [signInMethod, setSignInMethod] = useState<SignInMethod>('account');
+  const [planRefreshing, setPlanRefreshing] = useState(false);
 
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
@@ -127,6 +139,10 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
   const [editStudio, setEditStudio] = useState('');
   const [editPhoneOrZalo, setEditPhoneOrZalo] = useState('');
 
+  const prevUserIdRef = useRef<string | null>(null);
+  const screenRef = useRef<SheetScreen>(screen);
+  screenRef.current = screen;
+
   useEffect(() => {
     if (!visible) {
       setScreen('menu');
@@ -136,12 +152,17 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
   }, [onClearFeedback, visible]);
 
   useEffect(() => {
-    if (user) {
+    const nextId = user?.id ?? null;
+    const prevId = prevUserIdRef.current;
+    prevUserIdRef.current = nextId;
+    if (user && prevId !== nextId && screenRef.current === 'auth') {
+      setScreen('menu');
+    }
+    if (user && screenRef.current !== 'profile_edit') {
       setEditName(user.displayName || '');
       setEditUsername(user.username || '');
       setEditStudio(user.studioName || '');
       setEditPhoneOrZalo(user.phoneOrZalo || user.phone || '');
-      setScreen('menu');
     }
   }, [user]);
 
@@ -154,7 +175,7 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
   useEffect(() => {
     if (!visible || Platform.OS !== 'android') return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (screen === 'profile_edit') {
+      if (screen === 'profile_edit' || screen === 'pro_upgrade') {
         setScreen('menu');
         return true;
       }
@@ -181,15 +202,17 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
   const screenTitle =
     screen === 'profile_edit'
       ? 'Sửa hồ sơ'
-      : screen === 'auth'
-        ? authView === 'signup'
-          ? 'Đăng ký tài khoản'
-          : authView === 'email_otp'
-            ? 'OTP qua Email'
-            : authView === 'reset'
-              ? 'Khôi phục mật khẩu'
-              : 'Đăng nhập'
-        : 'Tài khoản';
+      : screen === 'pro_upgrade'
+        ? 'Gói ShotDropVN Pro'
+        : screen === 'auth'
+          ? authView === 'signup'
+            ? 'Đăng ký tài khoản'
+            : authView === 'email_otp'
+              ? 'OTP qua Email'
+              : authView === 'reset'
+                ? 'Khôi phục mật khẩu'
+                : 'Đăng nhập'
+          : 'Tài khoản';
 
   const switchAuthTab = (next: AuthView) => {
     onClearFeedback();
@@ -198,7 +221,7 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
 
   const handleBackPress = () => {
     onClearFeedback();
-    if (screen === 'profile_edit') {
+    if (screen === 'profile_edit' || screen === 'pro_upgrade') {
       setScreen('menu');
       return;
     }
@@ -211,6 +234,16 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
       return;
     }
     onClose();
+  };
+
+  const handleRefreshPlan = async () => {
+    if (!onRefreshEntitlements || planRefreshing) return;
+    setPlanRefreshing(true);
+    try {
+      await onRefreshEntitlements();
+    } finally {
+      setPlanRefreshing(false);
+    }
   };
 
   const handleSignInSubmit = async () => {
@@ -457,6 +490,10 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
                   <Pressable
                     onPress={() => {
                       onClearFeedback();
+                      setEditName(user.displayName || '');
+                      setEditUsername(user.username || '');
+                      setEditStudio(user.studioName || '');
+                      setEditPhoneOrZalo(user.phoneOrZalo || user.phone || '');
                       setScreen('profile_edit');
                     }}
                     accessibilityRole="button"
@@ -483,6 +520,51 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
                   </Pressable>
                 </View>
               )}
+
+              <Pressable
+                onPress={() => {
+                  onClearFeedback();
+                  setScreen('pro_upgrade');
+                }}
+                accessibilityRole="button"
+                style={({ pressed }) => [
+                  pageStyles.listItem,
+                  isPro ? pageStyles.listItemHighlight : pageStyles.planUpgradeRow,
+                  pressed && pageStyles.pressed,
+                ]}
+              >
+                <View
+                  style={[
+                    pageStyles.listIconBox,
+                    isPro ? pageStyles.listIconBoxHighlight : pageStyles.planIconBox,
+                  ]}
+                >
+                  <SparklesIcon
+                    size={17}
+                    color={isPro ? colors.textInverse : colors.accent}
+                  />
+                </View>
+                <View style={pageStyles.listTextCol}>
+                  <Text
+                    style={[
+                      pageStyles.listItemTitle,
+                      isPro && pageStyles.listItemTitleHighlight,
+                    ]}
+                  >
+                    {isPro ? 'Gói ShotDropVN Pro đang bật' : 'Đăng ký gói Pro'}
+                  </Text>
+                  <Text
+                    style={[
+                      pageStyles.listItemSub,
+                      isPro && pageStyles.listItemSubHighlight,
+                    ]}
+                  >
+                    {isPro
+                      ? `${entitlements.maxActiveSessions} phiên QR • Không giới hạn ảnh • Desktop Sync`
+                      : 'Nâng cấp từ Free lên Pro • Mở khóa 20 phiên & không giới hạn ảnh'}
+                  </Text>
+                </View>
+              </Pressable>
 
               <Pressable
                 onPress={() => {
@@ -1128,6 +1210,110 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
               </Pressable>
             </View>
           )}
+
+          {/* ==================== VIEW 4: PRO PLAN & UPGRADE ==================== */}
+          {screen === 'pro_upgrade' && (
+            <View style={pageStyles.sectionStack}>
+              <View style={pageStyles.planHeroCard}>
+                <View style={pageStyles.profileNameRow}>
+                  <Text style={pageStyles.planHeroTitle}>
+                    {isPro ? 'Tài khoản đang ở gói PRO' : 'Gói hiện tại: FREE'}
+                  </Text>
+                  <View
+                    style={[
+                      pageStyles.planPill,
+                      isPro && pageStyles.planPillPro,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        pageStyles.planPillText,
+                        isPro && pageStyles.planPillTextPro,
+                      ]}
+                    >
+                      {isPro ? 'PRO' : 'FREE'}
+                    </Text>
+                  </View>
+                </View>
+                <Text style={pageStyles.planHeroSub}>
+                  {user?.email || user?.phone
+                    ? `Tài khoản: ${user.email || user.phone}`
+                    : 'Bạn đang dùng chế độ khách. Đăng nhập tài khoản để đồng bộ và kích hoạt gói Pro.'}
+                </Text>
+                <View style={pageStyles.benefitList}>
+                  {PRO_BENEFITS.map((item) => (
+                    <View key={item} style={pageStyles.benefitRow}>
+                      <CheckIcon size={15} color={colors.liveDark} />
+                      <Text style={pageStyles.benefitText}>{item}</Text>
+                    </View>
+                  ))}
+                </View>
+              </View>
+
+              <View style={pageStyles.formCard}>
+                {!user ? (
+                  <Pressable
+                    onPress={() => {
+                      onClearFeedback();
+                      setAuthView('signin');
+                      setScreen('auth');
+                    }}
+                    style={({ pressed }) => [
+                      pageStyles.primaryBtn,
+                      pressed && pageStyles.pressed,
+                    ]}
+                  >
+                    <Text style={pageStyles.primaryBtnText}>
+                      Đăng nhập để nâng cấp Pro
+                    </Text>
+                  </Pressable>
+                ) : isPro ? (
+                  <Pressable
+                    onPress={() => void handleRefreshPlan()}
+                    disabled={planRefreshing}
+                    style={({ pressed }) => [
+                      pageStyles.outlineBtn,
+                      planRefreshing && pageStyles.disabled,
+                      pressed && pageStyles.pressed,
+                    ]}
+                  >
+                    <Text style={pageStyles.outlineBtnText}>
+                      {planRefreshing ? 'Đang kiểm tra gói...' : 'Làm mới trạng thái gói Pro'}
+                    </Text>
+                  </Pressable>
+                ) : (
+                  <>
+                    <Pressable
+                      onPress={() => void Linking.openURL(WEB_PRO_PORTAL_URL)}
+                      style={({ pressed }) => [
+                        pageStyles.primaryBtn,
+                        pressed && pageStyles.pressed,
+                      ]}
+                    >
+                      <Text style={pageStyles.primaryBtnText}>
+                        Đăng ký nâng cấp Pro trên Web
+                      </Text>
+                    </Pressable>
+                    <Pressable
+                      onPress={() => void handleRefreshPlan()}
+                      disabled={planRefreshing}
+                      style={({ pressed }) => [
+                        pageStyles.outlineBtn,
+                        planRefreshing && pageStyles.disabled,
+                        pressed && pageStyles.pressed,
+                      ]}
+                    >
+                      <Text style={pageStyles.outlineBtnText}>
+                        {planRefreshing
+                          ? 'Đang kiểm tra trạng thái...'
+                          : 'Đã nâng cấp? Làm mới gói ngay'}
+                      </Text>
+                    </Pressable>
+                  </>
+                )}
+              </View>
+            </View>
+          )}
         </ScrollView>
       </KeyboardAvoidingView>
     </View>
@@ -1509,6 +1695,48 @@ const pageStyles = StyleSheet.create({
   listItemHighlight: {
     backgroundColor: colors.liveSoft,
     borderColor: colors.liveBorder,
+  },
+  planUpgradeRow: {
+    borderColor: colors.borderStrong,
+  },
+  planIconBox: {
+    backgroundColor: colors.subtle,
+  },
+  planHeroCard: {
+    backgroundColor: colors.surface,
+    borderRadius: radii.xl,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    padding: spacing.lg,
+    gap: 10,
+  },
+  planHeroTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: colors.textPrimary,
+    letterSpacing: -0.3,
+    flex: 1,
+  },
+  planHeroSub: {
+    fontSize: 13,
+    lineHeight: 19,
+    color: colors.textSecondary,
+  },
+  benefitList: {
+    gap: 8,
+    paddingTop: 4,
+  },
+  benefitRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  benefitText: {
+    flex: 1,
+    fontSize: 13.5,
+    fontWeight: '600',
+    color: colors.textPrimary,
+    lineHeight: 19,
   },
   listIconBox: {
     width: 38,

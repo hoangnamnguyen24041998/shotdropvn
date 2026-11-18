@@ -114,6 +114,12 @@ export default function App() {
   const [authStatus, setAuthStatus] = useState<string | null>(null);
   const [isAccountOpen, setIsAccountOpen] = useState(false);
 
+  useEffect(() => {
+    if (!authStatus) return;
+    const t = window.setTimeout(() => setAuthStatus(null), 2000);
+    return () => window.clearTimeout(t);
+  }, [authStatus]);
+
   const [sessions, setSessions] = useState<SessionRecord[]>([]);
   const [activeSession, setActiveSession] = useState<SessionRecord | null>(
     null
@@ -1136,6 +1142,7 @@ export default function App() {
           onResetPassword={handleResetPassword}
           onSignInOAuth={handleSignInOAuth}
           onUpdateProfile={handleUpdateProfile}
+          onRefreshEntitlements={refreshEntitlements}
           onSignOut={handleSignOut}
           onClose={() => setIsAccountOpen(false)}
         />

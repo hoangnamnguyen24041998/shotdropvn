@@ -6,7 +6,7 @@ export function useToast() {
   const toastTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const showToast = useCallback(
-    (type: 'success' | 'error' | 'info', message: string, durationMs = 3500) => {
+    (type: 'success' | 'error' | 'info', message: string, durationMs = 2000) => {
       if (toastTimeoutRef.current) {
         clearTimeout(toastTimeoutRef.current);
       }

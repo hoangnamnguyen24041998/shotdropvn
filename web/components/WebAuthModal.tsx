@@ -41,6 +41,7 @@ interface WebAuthModalProps {
     studioName?: string;
     phoneOrZalo?: string;
   }) => Promise<boolean>;
+  onRefreshEntitlements?: () => Promise<void>;
   onSignOut: () => Promise<void>;
   onClose: () => void;
 }
@@ -62,6 +63,7 @@ export const WebAuthModal: React.FC<WebAuthModalProps> = ({
   onResetPassword,
   onSignInOAuth,
   onUpdateProfile,
+  onRefreshEntitlements,
   onSignOut,
   onClose,
 }) => {
@@ -85,6 +87,7 @@ export const WebAuthModal: React.FC<WebAuthModalProps> = ({
   const [emailOtp, setEmailOtp] = useState('');
 
   const [editing, setEditing] = useState(false);
+  const [planRefreshing, setPlanRefreshing] = useState(false);
   const [editName, setEditName] = useState('');
   const [editUsername, setEditUsername] = useState('');
   const [editStudio, setEditStudio] = useState('');
@@ -98,13 +101,13 @@ export const WebAuthModal: React.FC<WebAuthModalProps> = ({
   }, [visible]);
 
   useEffect(() => {
-    if (profile) {
+    if (profile && !editing) {
       setEditName(profile.displayName || '');
       setEditUsername(profile.username || '');
       setEditStudio(profile.studioName || '');
       setEditPhone(profile.phoneOrZalo || profile.phone || '');
     }
-  }, [profile]);
+  }, [editing, profile]);
 
   useEffect(() => {
     if (cooldown <= 0) return;
@@ -328,6 +331,36 @@ export const WebAuthModal: React.FC<WebAuthModalProps> = ({
                   >
                     {isPro ? 'Pro' : 'Free'}
                   </span>
+                </div>
+
+                <div className="rounded-2xl bg-white border border-stone-200 p-4 space-y-2.5 text-xs text-stone-600">
+                  <div className="flex items-center justify-between gap-2 font-semibold text-stone-900">
+                    <span>
+                      {isPro
+                        ? `Gói Pro đang bật (${entitlements.maxActiveSessions} phiên QR)`
+                        : 'Gói Free (1 phiên QR)'}
+                    </span>
+                    {onRefreshEntitlements && (
+                      <button
+                        type="button"
+                        disabled={planRefreshing}
+                        onClick={() => {
+                          setPlanRefreshing(true);
+                          void onRefreshEntitlements().finally(() =>
+                            setPlanRefreshing(false)
+                          );
+                        }}
+                        className="px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-800 font-semibold cursor-pointer disabled:opacity-50"
+                      >
+                        {planRefreshing ? 'Đang kiểm tra...' : 'Làm mới gói'}
+                      </button>
+                    )}
+                  </div>
+                  <p className="leading-relaxed">
+                    {isPro
+                      ? 'Bạn đã mở khóa tối đa 20 phiên QR, không giới hạn ảnh/phiên, Sync Desktop 2 chiều và tắt Watermark.'
+                      : 'Nâng cấp từ Free lên Pro để mở 20 phiên QR song song, không giới hạn ảnh và Sync Desktop.'}
+                  </p>
                 </div>
 
                 <div className="flex gap-2.5">

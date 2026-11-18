@@ -88,6 +88,7 @@ export default function App() {
     authLoading,
     authFeedback,
     clearAuthFeedback,
+    refreshEntitlements,
     signInWithIdentifier,
     signUpAccount,
     sendPhoneOtp,
@@ -716,6 +717,7 @@ export default function App() {
         onResetPassword={sendPasswordReset}
         onSignInOAuth={signInWithOAuth}
         onUpdateProfile={updateProfile}
+        onRefreshEntitlements={refreshEntitlements}
         onSignOut={signOut}
         onOpenSessions={() => setIsSessionSwitcherVisible(true)}
         onCheckOtaUpdate={() => void checkForOtaUpdate(true)}

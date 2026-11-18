@@ -39,6 +39,7 @@ interface AccountModalProps {
     studioName?: string;
     phoneOrZalo?: string;
   }) => Promise<boolean>;
+  onRefreshEntitlements?: () => Promise<void>;
   onSignOut: () => Promise<void>;
   onClose: () => void;
 }
@@ -60,6 +61,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
   onResetPassword,
   onSignInOAuth,
   onUpdateProfile,
+  onRefreshEntitlements,
   onSignOut,
   onClose,
 }) => {
@@ -83,6 +85,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
   const [emailOtp, setEmailOtp] = useState('');
 
   const [editing, setEditing] = useState(false);
+  const [planRefreshing, setPlanRefreshing] = useState(false);
   const [editName, setEditName] = useState('');
   const [editUsername, setEditUsername] = useState('');
   const [editStudio, setEditStudio] = useState('');
@@ -96,13 +99,13 @@ export const AccountModal: React.FC<AccountModalProps> = ({
   }, [visible]);
 
   useEffect(() => {
-    if (profile) {
+    if (profile && !editing) {
       setEditName(profile.displayName || '');
       setEditUsername(profile.username || '');
       setEditStudio(profile.studioName || '');
       setEditPhone(profile.phoneOrZalo || profile.phone || '');
     }
-  }, [profile]);
+  }, [editing, profile]);
 
   useEffect(() => {
     if (cooldown <= 0) return;
@@ -325,11 +328,51 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                   </div>
                 </div>
 
-                <div className="rounded-2xl bg-white border border-[#E4E4E0] p-4 flex items-center justify-between text-[13px] text-[#4A4945]">
-                  <span>Giới hạn phiên hoạt động</span>
-                  <strong className="text-[#111110] tabular-nums">
-                    Tối đa {entitlements.maxActiveSessions} phiên
-                  </strong>
+                <div className="rounded-2xl bg-white border border-[#E4E4E0] p-4 space-y-3 text-[13px] text-[#4A4945]">
+                  <div className="flex items-center justify-between gap-2">
+                    <span>Gói dịch vụ</span>
+                    <span
+                      className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase ${
+                        isPro
+                          ? 'bg-[#DCFCE7] text-[#15803D] border border-[#BBF7D0]'
+                          : 'bg-[#EFEFEC] text-[#4A4945] border border-[#D4D3CD]'
+                      }`}
+                    >
+                      {isPro ? 'PRO' : 'FREE'} • Tối đa {entitlements.maxActiveSessions} phiên
+                    </span>
+                  </div>
+                  <div className="text-[12px] text-[#7A7872]">
+                    {isPro
+                      ? 'Đã mở khóa 20 phiên QR, không giới hạn ảnh và Sync Desktop 2 chiều.'
+                      : 'Nâng cấp từ Free lên Pro để mở tới 20 phiên QR, không giới hạn ảnh & tắt Watermark.'}
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {!isPro && (
+                      <a
+                        href="https://web-six-alpha-35.vercel.app"
+                        target="_blank"
+                        rel="noreferrer"
+                        className="flex-1 h-9 px-3 rounded-lg bg-[#111110] hover:bg-[#262624] text-white text-[12.5px] font-bold inline-flex items-center justify-center no-underline"
+                      >
+                        Đăng ký gói Pro
+                      </a>
+                    )}
+                    {onRefreshEntitlements && (
+                      <button
+                        type="button"
+                        disabled={planRefreshing}
+                        onClick={() => {
+                          setPlanRefreshing(true);
+                          void onRefreshEntitlements().finally(() =>
+                            setPlanRefreshing(false)
+                          );
+                        }}
+                        className="h-9 px-3 rounded-lg bg-[#FAFAF8] border border-[#CFCEC8] hover:bg-[#EFEFEC] text-[#111110] text-[12.5px] font-semibold cursor-pointer disabled:opacity-50"
+                      >
+                        {planRefreshing ? 'Đang kiểm tra...' : 'Làm mới gói'}
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 <div className="flex gap-2.5">

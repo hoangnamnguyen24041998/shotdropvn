@@ -82,6 +82,12 @@ export function useWebAuth() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (!statusMsg) return;
+    const t = window.setTimeout(() => setStatusMsg(null), 2000);
+    return () => window.clearTimeout(t);
+  }, [statusMsg]);
+
   const refreshEntitlements = useCallback(async () => {
     if (!isSupabaseConfigured) return;
     try {
@@ -639,6 +645,7 @@ export function useWebAuth() {
     resetPassword,
     signInOAuth,
     updateProfile,
+    refreshEntitlements,
     createSession,
     endSession,
     signOut,
