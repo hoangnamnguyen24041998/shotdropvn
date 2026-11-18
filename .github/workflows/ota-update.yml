@@ -1,0 +1,55 @@
+name: Publish Mobile OTA Update
+
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: 'Kênh OTA (mặc định: production)'
+        required: false
+        default: 'production'
+        type: string
+      note:
+        description: 'Ghi chú phiên bản OTA'
+        required: false
+        default: 'OTA JS update'
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  publish-ota:
+    name: Export & Publish OTA Bundle
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'npm'
+          cache-dependency-path: 'mobile/package-lock.json'
+
+      - name: Install Mobile Dependencies
+        run: |
+          cd mobile
+          npm ci --prefer-offline --no-audit
+
+      - name: Export & Update Web OTA Manifest
+        run: |
+          node scripts/ota-publish.js --channel "${{ inputs.channel || 'production' }}"
+
+      - name: Commit & Push OTA Bundle
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add web/public/ota/
+          if git diff --cached --quiet; then
+            echo "No OTA changes detected."
+            exit 0
+          fi
+          git commit -m "chore(ota): ${{ inputs.note || 'OTA JS update' }} [skip ci]"
+          git push

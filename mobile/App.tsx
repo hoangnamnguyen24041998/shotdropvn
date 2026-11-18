@@ -14,6 +14,7 @@ import { StatusBar as ExpoStatusBar } from 'expo-status-bar';
 
 // Modular Custom Hooks
 import { useToast } from './src/hooks/useToast';
+import { useOtaUpdates } from './src/hooks/useOtaUpdates';
 import { useActiveSession } from './src/hooks/useActiveSession';
 import { useUsbCamera } from './src/hooks/useUsbCamera';
 import { usePhotoSync } from './src/hooks/usePhotoSync';
@@ -52,6 +53,15 @@ export const APP_BUILD = 27;
 
 export default function App() {
   const { toast, showToast } = useToast();
+  const {
+    isChecking: isCheckingOta,
+    isDownloading: isDownloadingOta,
+    isUpdateReady: isOtaUpdateReady,
+    updateId: otaUpdateId,
+    isEmbeddedLaunch,
+    checkForOtaUpdate,
+    applyOtaUpdate,
+  } = useOtaUpdates({ onShowToast: showToast });
 
   const [isSelectionMenuExpanded, setIsSelectionMenuExpanded] =
     useState<boolean>(false);
@@ -553,7 +563,44 @@ export default function App() {
           <View style={styles.versionFooterWrap}>
             <Text style={styles.versionFooterText}>
               ShotDropVN Studio • Version {APP_VERSION} (Build {APP_BUILD})
+              {otaUpdateId && !isEmbeddedLaunch
+                ? ` • OTA ${otaUpdateId.slice(0, 6)}`
+                : ''}
             </Text>
+            <Pressable
+              onPress={() =>
+                isOtaUpdateReady
+                  ? void applyOtaUpdate()
+                  : void checkForOtaUpdate(true)
+              }
+              disabled={isCheckingOta || isDownloadingOta}
+              accessibilityRole="button"
+              accessibilityLabel={
+                isOtaUpdateReady
+                  ? 'Khởi động lại để áp dụng bản cập nhật OTA'
+                  : 'Kiểm tra bản cập nhật OTA'
+              }
+              style={({ pressed }) => [
+                styles.otaActionPill,
+                isOtaUpdateReady && styles.otaActionPillReady,
+                pressed && styles.primaryPressed,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.otaActionPillText,
+                  isOtaUpdateReady && styles.otaActionPillTextReady,
+                ]}
+              >
+                {isOtaUpdateReady
+                  ? 'Đã có bản OTA mới • Chạm để áp dụng'
+                  : isDownloadingOta
+                    ? 'Đang tải bản cập nhật OTA...'
+                    : isCheckingOta
+                      ? 'Đang kiểm tra OTA...'
+                      : 'Kiểm tra cập nhật OTA'}
+              </Text>
+            </Pressable>
           </View>
         }
       />

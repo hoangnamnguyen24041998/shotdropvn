@@ -32,6 +32,7 @@ const MOBILE_APP_TSX = path.join(ROOT_DIR, 'mobile', 'App.tsx');
 const WEB_PKG = path.join(ROOT_DIR, 'web', 'package.json');
 
 const bumpType = process.argv[2] || 'patch';
+const bumpNativeRuntime = process.argv.includes('--native');
 
 // 1. Read current version
 let currentVersion = '1.2.0';
@@ -91,10 +92,38 @@ if (fs.existsSync(MOBILE_APP_JSON)) {
   const appJson = JSON.parse(fs.readFileSync(MOBILE_APP_JSON, 'utf8'));
   if (appJson.expo) {
     appJson.expo.version = nextVersion;
+    if (bumpNativeRuntime) {
+      appJson.expo.runtimeVersion = nextVersion;
+    }
+    if (!appJson.expo.ios) appJson.expo.ios = {};
+    appJson.expo.ios.buildNumber = String(nextBuild);
     if (!appJson.expo.android) appJson.expo.android = {};
     appJson.expo.android.versionCode = nextBuild;
   }
   fs.writeFileSync(MOBILE_APP_JSON, JSON.stringify(appJson, null, 2) + '\n', 'utf8');
+}
+
+// 5b. Update Android strings.xml runtimeVersion only on --native bump
+const ANDROID_STRINGS = path.join(
+  ROOT_DIR,
+  'mobile',
+  'android',
+  'app',
+  'src',
+  'main',
+  'res',
+  'values',
+  'strings.xml'
+);
+if (bumpNativeRuntime && fs.existsSync(ANDROID_STRINGS)) {
+  let stringsXml = fs.readFileSync(ANDROID_STRINGS, 'utf8');
+  if (/<string name="expo_runtime_version">[^<]*<\/string>/.test(stringsXml)) {
+    stringsXml = stringsXml.replace(
+      /<string name="expo_runtime_version">[^<]*<\/string>/,
+      `<string name="expo_runtime_version">${nextVersion}</string>`
+    );
+    fs.writeFileSync(ANDROID_STRINGS, stringsXml, 'utf8');
+  }
 }
 
 // 6. Update mobile/android/app/build.gradle

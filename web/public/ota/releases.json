@@ -1,0 +1,55 @@
+{
+  "updatedAt": "2026-11-18T04:21:28.458Z",
+  "releases": {
+    "production": {
+      "1.2.24": {
+        "ios": {
+          "id": "aee1f9dd-f597-420c-b228-88a566da72f1",
+          "createdAt": "2026-11-18T04:21:28.458Z",
+          "runtimeVersion": "1.2.24",
+          "version": "1.2.24",
+          "launchAsset": {
+            "hash": "Ir4BC97jSRBHGGizRT8gu-R2wFOo5NhX8JjiD96TkGs",
+            "key": "c0cd32dc68dcf7a402b506449de3a420",
+            "contentType": "application/javascript",
+            "fileExtension": ".hbc",
+            "path": "/ota/production/1.2.24/ios/bundle-c0cd32dc68dcf7a402b506449de3a420.hbc"
+          },
+          "assets": [
+            {
+              "hash": "sIYv963pUmgV-a-EKMKXRJffhZTuYTW7OpGQgICw1-4",
+              "key": "3d81d6ab76c387287a3b1db07754757d",
+              "contentType": "image/png",
+              "fileExtension": ".png",
+              "path": "/ota/production/1.2.24/assets/3d81d6ab76c387287a3b1db07754757d.png"
+            }
+          ],
+          "metadata": {}
+        },
+        "android": {
+          "id": "cb6aeccd-6477-4be6-92c2-5a5a22264060",
+          "createdAt": "2026-11-18T04:21:28.458Z",
+          "runtimeVersion": "1.2.24",
+          "version": "1.2.24",
+          "launchAsset": {
+            "hash": "Is354CJ21Vko9YEwP2MfGH0s9AxgW4-JyzWJOSUqZwg",
+            "key": "d06e0eb1dffe0517bd313a120398dda8",
+            "contentType": "application/javascript",
+            "fileExtension": ".hbc",
+            "path": "/ota/production/1.2.24/android/bundle-d06e0eb1dffe0517bd313a120398dda8.hbc"
+          },
+          "assets": [
+            {
+              "hash": "sIYv963pUmgV-a-EKMKXRJffhZTuYTW7OpGQgICw1-4",
+              "key": "3d81d6ab76c387287a3b1db07754757d",
+              "contentType": "image/png",
+              "fileExtension": ".png",
+              "path": "/ota/production/1.2.24/assets/3d81d6ab76c387287a3b1db07754757d.png"
+            }
+          ],
+          "metadata": {}
+        }
+      }
+    }
+  }
+}

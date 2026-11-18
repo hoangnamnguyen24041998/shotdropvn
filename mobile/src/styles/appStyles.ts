@@ -76,12 +76,33 @@ export const styles = StyleSheet.create({
     paddingVertical: 18,
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 8,
   },
   versionFooterText: {
     fontSize: 11.5,
     fontWeight: '600',
     color: colors.textMuted,
     letterSpacing: 0.2,
+  },
+  otaActionPill: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: colors.subtle,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  otaActionPillReady: {
+    backgroundColor: colors.textPrimary,
+    borderColor: colors.textPrimary,
+  },
+  otaActionPillText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: colors.textSecondary,
+  },
+  otaActionPillTextReady: {
+    color: colors.textInverse,
   },
   brandSub: {
     fontSize: 11,
