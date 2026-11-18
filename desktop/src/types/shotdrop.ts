@@ -1,5 +1,5 @@
 export type PlanTier = 'free' | 'pro';
-export type OAuthProviderId = 'google' | 'apple' | 'facebook' | 'github';
+export type OAuthProviderId = 'google';
 
 export interface AuthUserProfile {
   id: string;

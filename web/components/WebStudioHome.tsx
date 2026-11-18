@@ -245,6 +245,15 @@ export const WebStudioHome: React.FC = () => {
                   </p>
                 </div>
 
+                {errorMsg && !isAuthOpen && (
+                  <div
+                    role="alert"
+                    className="rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-xs font-medium text-red-700"
+                  >
+                    {errorMsg}
+                  </div>
+                )}
+
                 <div className="space-y-2">
                   <button
                     type="button"
@@ -441,6 +450,7 @@ export const WebStudioHome: React.FC = () => {
         loading={loading}
         errorMsg={errorMsg}
         statusMsg={statusMsg}
+        onClearMessages={clearMessages}
         onSignInIdentifier={signInWithIdentifier}
         onSignUpAccount={signUpAccount}
         onSendPhoneOtp={sendPhoneOtp}

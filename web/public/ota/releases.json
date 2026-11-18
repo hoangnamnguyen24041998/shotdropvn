@@ -1,19 +1,19 @@
 {
-  "updatedAt": "2026-11-18T06:52:41.502Z",
+  "updatedAt": "2026-11-18T11:59:37.784Z",
   "releases": {
     "production": {
       "1.2.24": {
         "ios": {
-          "id": "21097148-e942-4359-9892-88435eaf67c2",
-          "createdAt": "2026-11-18T06:52:41.502Z",
+          "id": "7467051c-6320-4126-897f-ab96e0ccae35",
+          "createdAt": "2026-11-18T11:59:37.784Z",
           "runtimeVersion": "1.2.24",
-          "version": "1.2.26",
+          "version": "1.2.27",
           "launchAsset": {
-            "hash": "tWiTR3DT1_CGmzgALaYYZr7tBbWAKYTw1ga4VYcGUwU",
-            "key": "2c0eb65f12dc5ddc784e628e0d35d790",
+            "hash": "bSDdSQkCL4yyCi9L3FT-torOspNy-F8YbV42HFks8TU",
+            "key": "eb3278779d7d5a74ad95c3073ce69e64",
             "contentType": "application/javascript",
             "fileExtension": ".hbc",
-            "path": "/ota/production/1.2.24/ios/bundle-2c0eb65f12dc5ddc784e628e0d35d790.hbc"
+            "path": "/ota/production/1.2.24/ios/bundle-eb3278779d7d5a74ad95c3073ce69e64.hbc"
           },
           "assets": [
             {
@@ -27,16 +27,16 @@
           "metadata": {}
         },
         "android": {
-          "id": "969c70cf-d6d6-48b5-a03c-412e92d7cdcf",
-          "createdAt": "2026-11-18T06:52:41.502Z",
+          "id": "d47905eb-2869-42d8-8789-57843943c84d",
+          "createdAt": "2026-11-18T11:59:37.784Z",
           "runtimeVersion": "1.2.24",
-          "version": "1.2.26",
+          "version": "1.2.27",
           "launchAsset": {
-            "hash": "9vVTLjhFqwH-143EgmpnotV3CdpPFV2cZCqC6c2sNTo",
-            "key": "0b2871b89698c4f902284505b04c5188",
+            "hash": "eVIdUJiMXMvkLaEgqfcFH1UymqcjCB8U7EkwnIUc94k",
+            "key": "d61681f7a617a2ac7fbb53ed85b59479",
             "contentType": "application/javascript",
             "fileExtension": ".hbc",
-            "path": "/ota/production/1.2.24/android/bundle-0b2871b89698c4f902284505b04c5188.hbc"
+            "path": "/ota/production/1.2.24/android/bundle-d61681f7a617a2ac7fbb53ed85b59479.hbc"
           },
           "assets": [
             {

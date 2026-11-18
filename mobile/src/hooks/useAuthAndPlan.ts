@@ -4,13 +4,16 @@ import * as FileSystem from 'expo-file-system/legacy';
 import type { Session, User } from '@supabase/supabase-js';
 import {
   isLikelyPhoneInput,
+  isOAuthProviderEnabled,
   mapAuthErrorMessage,
   normalizePhoneVN,
   parseOAuthCallbackUrl,
   sanitizeUsername,
 } from '../lib/authHelpers';
+import { getBackendConfig } from '../config/backendConfig';
 import { getSupabaseClient, isSupabaseReady } from '../lib/supabase';
 import type {
+  AuthFeedback,
   AuthUserSummary,
   OAuthProviderId,
   UserEntitlements,
@@ -88,6 +91,19 @@ export function useAuthAndPlan(options?: {
     DEFAULT_FREE_ENTITLEMENTS
   );
   const [authLoading, setAuthLoading] = useState<boolean>(false);
+  const [authFeedback, setAuthFeedback] = useState<AuthFeedback | null>(null);
+
+  const notifyAuth = useCallback(
+    (type: 'success' | 'error' | 'info', message: string) => {
+      setAuthFeedback({ type, message });
+      options?.onShowToast?.(type, message);
+    },
+    [options]
+  );
+
+  const clearAuthFeedback = useCallback(() => {
+    setAuthFeedback(null);
+  }, []);
 
   const authFilePath = FileSystem.documentDirectory
     ? `${FileSystem.documentDirectory}${AUTH_SESSION_FILE}`
@@ -187,11 +203,11 @@ export function useAuthAndPlan(options?: {
       await hydrateUserProfile(authUser);
       await refreshEntitlements();
       if (toastLabel) {
-        options?.onShowToast?.('success', toastLabel);
+        notifyAuth('success', toastLabel);
       }
       return true;
     },
-    [hydrateUserProfile, options, persistTokens, refreshEntitlements]
+    [hydrateUserProfile, notifyAuth, persistTokens, refreshEntitlements]
   );
 
   // Restore saved tokens on startup
@@ -231,7 +247,7 @@ export function useAuthAndPlan(options?: {
 
       const parsed = parseOAuthCallbackUrl(rawUrl);
       if (parsed.errorDescription) {
-        options?.onShowToast?.(
+        notifyAuth(
           'error',
           mapAuthErrorMessage(parsed.errorDescription)
         );
@@ -246,7 +262,7 @@ export function useAuthAndPlan(options?: {
             parsed.code
           );
           if (error) {
-            options?.onShowToast?.('error', mapAuthErrorMessage(error));
+            notifyAuth('error', mapAuthErrorMessage(error));
             return;
           }
           await applyAuthenticatedSession(
@@ -263,7 +279,7 @@ export function useAuthAndPlan(options?: {
             refresh_token: parsed.refreshToken,
           });
           if (error) {
-            options?.onShowToast?.('error', mapAuthErrorMessage(error));
+            notifyAuth('error', mapAuthErrorMessage(error));
             return;
           }
           await applyAuthenticatedSession(
@@ -273,12 +289,12 @@ export function useAuthAndPlan(options?: {
           );
         }
       } catch (err) {
-        options?.onShowToast?.('error', mapAuthErrorMessage(err));
+        notifyAuth('error', mapAuthErrorMessage(err));
       } finally {
         setAuthLoading(false);
       }
     },
-    [applyAuthenticatedSession, options]
+    [applyAuthenticatedSession, notifyAuth]
   );
 
   useEffect(() => {
@@ -297,12 +313,12 @@ export function useAuthAndPlan(options?: {
   const signInWithIdentifier = useCallback(
     async (identifier: string, password: string): Promise<boolean> => {
       if (!isSupabaseReady()) {
-        options?.onShowToast?.('error', 'Chưa cấu hình Supabase.');
+        notifyAuth('error', 'Chưa cấu hình Supabase.');
         return false;
       }
       const cleaned = identifier.trim();
       if (!cleaned || password.length < 6) {
-        options?.onShowToast?.(
+        notifyAuth(
           'error',
           'Nhập Email / @tài khoản / SĐT và mật khẩu tối thiểu 6 ký tự.'
         );
@@ -336,7 +352,7 @@ export function useAuthAndPlan(options?: {
         }
 
         if (!targetEmail && !targetPhone) {
-          options?.onShowToast?.(
+          notifyAuth(
             'error',
             'Không tìm thấy tài khoản khớp với tên tài khoản này.'
           );
@@ -354,7 +370,7 @@ export function useAuthAndPlan(options?: {
             });
 
         if (res.error) {
-          options?.onShowToast?.('error', mapAuthErrorMessage(res.error));
+          notifyAuth('error', mapAuthErrorMessage(res.error));
           return false;
         }
 
@@ -364,20 +380,20 @@ export function useAuthAndPlan(options?: {
           `Chào mừng trở lại, ${res.data.user?.email || targetPhone || cleaned}!`
         );
       } catch (err) {
-        options?.onShowToast?.('error', mapAuthErrorMessage(err));
+        notifyAuth('error', mapAuthErrorMessage(err));
         return false;
       } finally {
         setAuthLoading(false);
       }
     },
-    [applyAuthenticatedSession, options]
+    [applyAuthenticatedSession, notifyAuth]
   );
 
   // Sign up new studio account with Email, Password, Username & Studio metadata
   const signUpAccount = useCallback(
     async (payload: SignUpAccountPayload): Promise<boolean> => {
       if (!isSupabaseReady()) {
-        options?.onShowToast?.('error', 'Chưa cấu hình Supabase.');
+        notifyAuth('error', 'Chưa cấu hình Supabase.');
         return false;
       }
       const trimmedEmail = payload.email.trim().toLowerCase();
@@ -389,7 +405,7 @@ export function useAuthAndPlan(options?: {
         : '';
 
       if (!trimmedEmail || !trimmedEmail.includes('@') || payload.password.length < 6) {
-        options?.onShowToast?.(
+        notifyAuth(
           'error',
           'Vui lòng nhập email hợp lệ và mật khẩu tối thiểu 6 ký tự.'
         );
@@ -414,12 +430,12 @@ export function useAuthAndPlan(options?: {
         });
 
         if (res.error) {
-          options?.onShowToast?.('error', mapAuthErrorMessage(res.error));
+          notifyAuth('error', mapAuthErrorMessage(res.error));
           return false;
         }
 
         if (!res.data.session || !res.data.user) {
-          options?.onShowToast?.(
+          notifyAuth(
             'info',
             'Đã tạo tài khoản! Kiểm tra hộp thư hoặc dùng mã OTP Email để kích hoạt.'
           );
@@ -432,13 +448,13 @@ export function useAuthAndPlan(options?: {
           `Đã tạo tài khoản @${cleanedUsername || trimmedEmail.split('@')[0]}!`
         );
       } catch (err) {
-        options?.onShowToast?.('error', mapAuthErrorMessage(err));
+        notifyAuth('error', mapAuthErrorMessage(err));
         return false;
       } finally {
         setAuthLoading(false);
       }
     },
-    [applyAuthenticatedSession, options]
+    [applyAuthenticatedSession, notifyAuth]
   );
 
   // Send Phone OTP (SMS)
@@ -446,11 +462,11 @@ export function useAuthAndPlan(options?: {
     async (rawPhone: string): Promise<{ ok: boolean; normalized: string }> => {
       const normalized = normalizePhoneVN(rawPhone);
       if (!isSupabaseReady()) {
-        options?.onShowToast?.('error', 'Chưa cấu hình Supabase.');
+        notifyAuth('error', 'Chưa cấu hình Supabase.');
         return { ok: false, normalized };
       }
       if (!normalized || normalized.length < 10) {
-        options?.onShowToast?.(
+        notifyAuth(
           'error',
           'Số điện thoại không hợp lệ (ví dụ: 0912345678).'
         );
@@ -463,19 +479,19 @@ export function useAuthAndPlan(options?: {
           phone: normalized,
         });
         if (error) {
-          options?.onShowToast?.('error', mapAuthErrorMessage(error));
+          notifyAuth('error', mapAuthErrorMessage(error));
           return { ok: false, normalized };
         }
-        options?.onShowToast?.('info', `Đã gửi mã OTP tới ${normalized}`);
+        notifyAuth('info', `Đã gửi mã OTP tới ${normalized}`);
         return { ok: true, normalized };
       } catch (err) {
-        options?.onShowToast?.('error', mapAuthErrorMessage(err));
+        notifyAuth('error', mapAuthErrorMessage(err));
         return { ok: false, normalized };
       } finally {
         setAuthLoading(false);
       }
     },
-    [options]
+    [notifyAuth]
   );
 
   // Verify Phone OTP (SMS)
@@ -484,7 +500,7 @@ export function useAuthAndPlan(options?: {
       const normalized = normalizePhoneVN(rawPhone);
       const otp = token.trim();
       if (!normalized || otp.length < 6) {
-        options?.onShowToast?.('error', 'Vui lòng nhập đủ 6 chữ số OTP.');
+        notifyAuth('error', 'Vui lòng nhập đủ 6 chữ số OTP.');
         return false;
       }
 
@@ -496,7 +512,7 @@ export function useAuthAndPlan(options?: {
           type: 'sms',
         });
         if (error) {
-          options?.onShowToast?.('error', mapAuthErrorMessage(error));
+          notifyAuth('error', mapAuthErrorMessage(error));
           return false;
         }
         return await applyAuthenticatedSession(
@@ -505,13 +521,13 @@ export function useAuthAndPlan(options?: {
           `Đã xác thực SĐT ${normalized}!`
         );
       } catch (err) {
-        options?.onShowToast?.('error', mapAuthErrorMessage(err));
+        notifyAuth('error', mapAuthErrorMessage(err));
         return false;
       } finally {
         setAuthLoading(false);
       }
     },
-    [applyAuthenticatedSession, options]
+    [applyAuthenticatedSession, notifyAuth]
   );
 
   // Send Email OTP (passwordless login)
@@ -519,11 +535,11 @@ export function useAuthAndPlan(options?: {
     async (rawEmail: string): Promise<boolean> => {
       const email = rawEmail.trim().toLowerCase();
       if (!isSupabaseReady()) {
-        options?.onShowToast?.('error', 'Chưa cấu hình Supabase.');
+        notifyAuth('error', 'Chưa cấu hình Supabase.');
         return false;
       }
       if (!email || !email.includes('@')) {
-        options?.onShowToast?.('error', 'Vui lòng nhập địa chỉ email hợp lệ.');
+        notifyAuth('error', 'Vui lòng nhập địa chỉ email hợp lệ.');
         return false;
       }
 
@@ -536,19 +552,19 @@ export function useAuthAndPlan(options?: {
           },
         });
         if (error) {
-          options?.onShowToast?.('error', mapAuthErrorMessage(error));
+          notifyAuth('error', mapAuthErrorMessage(error));
           return false;
         }
-        options?.onShowToast?.('info', `Đã gửi mã OTP / link đăng nhập tới ${email}`);
+        notifyAuth('info', `Đã gửi mã OTP / link đăng nhập tới ${email}`);
         return true;
       } catch (err) {
-        options?.onShowToast?.('error', mapAuthErrorMessage(err));
+        notifyAuth('error', mapAuthErrorMessage(err));
         return false;
       } finally {
         setAuthLoading(false);
       }
     },
-    [options]
+    [notifyAuth]
   );
 
   // Verify Email OTP
@@ -557,7 +573,7 @@ export function useAuthAndPlan(options?: {
       const email = rawEmail.trim().toLowerCase();
       const otp = token.trim();
       if (!email || otp.length < 6) {
-        options?.onShowToast?.('error', 'Vui lòng nhập đủ mã OTP trong email.');
+        notifyAuth('error', 'Vui lòng nhập đủ mã OTP trong email.');
         return false;
       }
 
@@ -569,7 +585,7 @@ export function useAuthAndPlan(options?: {
           type: 'email',
         });
         if (error) {
-          options?.onShowToast?.('error', mapAuthErrorMessage(error));
+          notifyAuth('error', mapAuthErrorMessage(error));
           return false;
         }
         return await applyAuthenticatedSession(
@@ -578,13 +594,13 @@ export function useAuthAndPlan(options?: {
           `Đã đăng nhập: ${email}`
         );
       } catch (err) {
-        options?.onShowToast?.('error', mapAuthErrorMessage(err));
+        notifyAuth('error', mapAuthErrorMessage(err));
         return false;
       } finally {
         setAuthLoading(false);
       }
     },
-    [applyAuthenticatedSession, options]
+    [applyAuthenticatedSession, notifyAuth]
   );
 
   // Password Reset via email / username
@@ -593,7 +609,7 @@ export function useAuthAndPlan(options?: {
       if (!isSupabaseReady()) return false;
       let targetEmail = identifier.trim().toLowerCase();
       if (!targetEmail) {
-        options?.onShowToast?.('error', 'Nhập email hoặc @tài khoản để đặt lại mật khẩu.');
+        notifyAuth('error', 'Nhập email hoặc @tài khoản để đặt lại mật khẩu.');
         return false;
       }
 
@@ -616,7 +632,7 @@ export function useAuthAndPlan(options?: {
           }
         }
         if (!targetEmail.includes('@')) {
-          options?.onShowToast?.(
+          notifyAuth(
             'error',
             'Không tìm thấy email liên kết với tài khoản này.'
           );
@@ -626,33 +642,48 @@ export function useAuthAndPlan(options?: {
           redirectTo: MOBILE_OAUTH_REDIRECT_URI,
         });
         if (error) {
-          options?.onShowToast?.('error', mapAuthErrorMessage(error));
+          notifyAuth('error', mapAuthErrorMessage(error));
           return false;
         }
-        options?.onShowToast?.(
+        notifyAuth(
           'success',
           `Đã gửi email đặt lại mật khẩu tới ${targetEmail}`
         );
         return true;
       } catch (err) {
-        options?.onShowToast?.('error', mapAuthErrorMessage(err));
+        notifyAuth('error', mapAuthErrorMessage(err));
         return false;
       } finally {
         setAuthLoading(false);
       }
     },
-    [options]
+    [notifyAuth]
   );
 
-  // OAuth Login: Google, Apple, Facebook, GitHub
+  // OAuth Login: Google
   const signInWithOAuth = useCallback(
     async (provider: OAuthProviderId): Promise<boolean> => {
       if (!isSupabaseReady()) {
-        options?.onShowToast?.('error', 'Chưa cấu hình Supabase.');
+        notifyAuth('error', 'Chưa cấu hình Supabase.');
         return false;
       }
       setAuthLoading(true);
+      setAuthFeedback(null);
       try {
+        const cfg = getBackendConfig();
+        const check = await isOAuthProviderEnabled(
+          cfg.supabase.url,
+          cfg.supabase.anonKey,
+          provider
+        );
+        if (check.checked && !check.enabled) {
+          notifyAuth(
+            'error',
+            'Google chưa được bật trên Supabase Project (Auth > Providers > Google). Hãy bật Google Client ID & Secret hoặc dùng Email / @username bên dưới.'
+          );
+          return false;
+        }
+
         const { data, error } = await getSupabaseClient().auth.signInWithOAuth({
           provider,
           options: {
@@ -661,22 +692,22 @@ export function useAuthAndPlan(options?: {
           },
         });
         if (error || !data?.url) {
-          options?.onShowToast?.(
+          notifyAuth(
             'error',
-            mapAuthErrorMessage(error || 'Không mở được trang đăng nhập OAuth.')
+            mapAuthErrorMessage(error || 'Không mở được trang đăng nhập Google.')
           );
           return false;
         }
         await Linking.openURL(data.url);
         return true;
       } catch (err) {
-        options?.onShowToast?.('error', mapAuthErrorMessage(err));
+        notifyAuth('error', mapAuthErrorMessage(err));
         return false;
       } finally {
         setAuthLoading(false);
       }
     },
-    [options]
+    [notifyAuth]
   );
 
   const updateProfile = useCallback(
@@ -694,7 +725,7 @@ export function useAuthAndPlan(options?: {
           p_phone_or_zalo: payload.phoneOrZalo?.trim() ?? null,
         });
         if (error) {
-          options?.onShowToast?.('error', mapAuthErrorMessage(error));
+          notifyAuth('error', mapAuthErrorMessage(error));
           return false;
         }
         const row = (Array.isArray(data) ? data[0] : data) as Record<
@@ -717,16 +748,16 @@ export function useAuthAndPlan(options?: {
               : prev
           );
         }
-        options?.onShowToast?.('success', 'Đã lưu hồ sơ Studio!');
+        notifyAuth('success', 'Đã lưu hồ sơ Studio!');
         return true;
       } catch (err) {
-        options?.onShowToast?.('error', mapAuthErrorMessage(err));
+        notifyAuth('error', mapAuthErrorMessage(err));
         return false;
       } finally {
         setAuthLoading(false);
       }
     },
-    [options, user]
+    [notifyAuth, user]
   );
 
   const signOut = useCallback(async () => {
@@ -738,16 +769,18 @@ export function useAuthAndPlan(options?: {
       await persistTokens(null);
       setUser(null);
       setEntitlements(DEFAULT_FREE_ENTITLEMENTS);
-      options?.onShowToast?.('info', 'Đã đăng xuất tài khoản.');
+      notifyAuth('info', 'Đã đăng xuất tài khoản.');
     } finally {
       setAuthLoading(false);
     }
-  }, [options, persistTokens]);
+  }, [notifyAuth, persistTokens]);
 
   return {
     user,
     entitlements,
     authLoading,
+    authFeedback,
+    clearAuthFeedback,
     refreshEntitlements,
     signInWithIdentifier,
     signUpAccount,

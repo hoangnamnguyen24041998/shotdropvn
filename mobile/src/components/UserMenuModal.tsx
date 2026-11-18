@@ -1,23 +1,23 @@
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  BackHandler,
   KeyboardAvoidingView,
-  Modal,
   Platform,
   Pressable,
   ScrollView,
+  StatusBar,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
 import {
-  AppleBrandIcon,
+  CheckIcon,
   CloseIcon,
-  FacebookBrandIcon,
-  GitHubBrandIcon,
   GoogleBrandIcon,
   RefreshIcon,
+  SparklesIcon,
   UserProfileIcon,
 } from './Icons';
 import { normalizePhoneVN } from '../lib/authHelpers';
@@ -27,6 +27,7 @@ import type {
   SignUpAccountPayload,
 } from '../hooks/useAuthAndPlan';
 import type {
+  AuthFeedback,
   AuthUserSummary,
   OAuthProviderId,
   UserEntitlements,
@@ -41,6 +42,7 @@ interface UserMenuModalProps {
   user: AuthUserSummary | null;
   entitlements: UserEntitlements;
   authLoading: boolean;
+  authFeedback: AuthFeedback | null;
   appVersion: string;
   appBuild: number;
   runtimeVersion: string | null;
@@ -50,6 +52,7 @@ interface UserMenuModalProps {
   isDownloadingOta: boolean;
   isOtaUpdateReady: boolean;
   androidBottomInset?: number;
+  onClearFeedback: () => void;
   onSignInIdentifier: (identifier: string, password: string) => Promise<boolean>;
   onSignUpAccount: (payload: SignUpAccountPayload) => Promise<boolean>;
   onSendPhoneOtp: (
@@ -73,6 +76,7 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
   user,
   entitlements,
   authLoading,
+  authFeedback,
   appVersion,
   appBuild,
   runtimeVersion,
@@ -82,6 +86,7 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
   isDownloadingOta,
   isOtaUpdateReady,
   androidBottomInset = 0,
+  onClearFeedback,
   onSignInIdentifier,
   onSignUpAccount,
   onSendPhoneOtp,
@@ -101,7 +106,6 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
   const [authView, setAuthView] = useState<AuthView>('signin');
   const [signInMethod, setSignInMethod] = useState<SignInMethod>('account');
 
-  // Sign in / reset / sign up
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [signUpName, setSignUpName] = useState('');
@@ -109,18 +113,15 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
   const [signUpEmail, setSignUpEmail] = useState('');
   const [signUpPassword, setSignUpPassword] = useState('');
 
-  // Phone OTP
   const [phoneInput, setPhoneInput] = useState('');
   const [phoneOtpSentTo, setPhoneOtpSentTo] = useState<string | null>(null);
   const [phoneOtpCode, setPhoneOtpCode] = useState('');
   const [phoneCooldown, setPhoneCooldown] = useState(0);
 
-  // Email OTP
   const [otpEmailInput, setOtpEmailInput] = useState('');
   const [emailOtpSent, setEmailOtpSent] = useState(false);
   const [emailOtpCode, setEmailOtpCode] = useState('');
 
-  // Profile Editor
   const [editName, setEditName] = useState('');
   const [editUsername, setEditUsername] = useState('');
   const [editStudio, setEditStudio] = useState('');
@@ -130,8 +131,9 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
     if (!visible) {
       setScreen('menu');
       setAuthView('signin');
+      onClearFeedback();
     }
-  }, [visible]);
+  }, [onClearFeedback, visible]);
 
   useEffect(() => {
     if (user) {
@@ -149,22 +151,67 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
     return () => clearTimeout(t);
   }, [phoneCooldown]);
 
+  useEffect(() => {
+    if (!visible || Platform.OS !== 'android') return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (screen === 'profile_edit') {
+        setScreen('menu');
+        return true;
+      }
+      if (screen === 'auth') {
+        if (authView === 'email_otp' || authView === 'reset') {
+          setAuthView('signin');
+        } else {
+          setScreen('menu');
+        }
+        return true;
+      }
+      onClose();
+      return true;
+    });
+    return () => sub.remove();
+  }, [authView, onClose, screen, visible]);
+
+  if (!visible) return null;
+
   const otaBusy = isCheckingOta || isDownloadingOta;
   const isPro = entitlements.plan === 'pro';
   const normalizedPhone = normalizePhoneVN(phoneInput);
 
-  const sheetTitle =
+  const screenTitle =
     screen === 'profile_edit'
       ? 'Sửa hồ sơ'
       : screen === 'auth'
         ? authView === 'signup'
-          ? 'Tạo tài khoản'
+          ? 'Đăng ký tài khoản'
           : authView === 'email_otp'
             ? 'OTP qua Email'
             : authView === 'reset'
               ? 'Khôi phục mật khẩu'
               : 'Đăng nhập'
         : 'Tài khoản';
+
+  const switchAuthTab = (next: AuthView) => {
+    onClearFeedback();
+    setAuthView(next);
+  };
+
+  const handleBackPress = () => {
+    onClearFeedback();
+    if (screen === 'profile_edit') {
+      setScreen('menu');
+      return;
+    }
+    if (screen === 'auth') {
+      if (authView === 'email_otp' || authView === 'reset') {
+        setAuthView('signin');
+      } else {
+        setScreen('menu');
+      }
+      return;
+    }
+    onClose();
+  };
 
   const handleSignInSubmit = async () => {
     const ok = await onSignInIdentifier(identifier, password);
@@ -183,6 +230,9 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
     });
     if (ok) {
       setSignUpPassword('');
+      if (signUpEmail.trim()) {
+        setIdentifier(signUpEmail.trim().toLowerCase());
+      }
       setAuthView('signin');
     }
   };
@@ -199,805 +249,1000 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
     }
   };
 
-  return (
-    <Modal
-      visible={visible}
-      transparent
-      animationType="slide"
-      statusBarTranslucent
-      navigationBarTranslucent
-      onRequestClose={onClose}
+  const renderGoogleButton = (label: string) => (
+    <Pressable
+      onPress={() => void onSignInOAuth('google')}
+      disabled={authLoading}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      style={({ pressed }) => [
+        pageStyles.oauthPrimaryBtn,
+        authLoading && pageStyles.disabled,
+        pressed && pageStyles.pressed,
+      ]}
     >
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={menuStyles.backdrop}
-      >
-        <Pressable
-          style={StyleSheet.absoluteFill}
-          accessibilityLabel="Đóng"
-          onPress={onClose}
-        />
+      <GoogleBrandIcon size={18} />
+      <Text style={pageStyles.oauthPrimaryText}>{label}</Text>
+    </Pressable>
+  );
 
+  const renderInlineFeedback = () => {
+    if (!authFeedback) return null;
+    const isErr = authFeedback.type === 'error';
+    const isSuccess = authFeedback.type === 'success';
+    return (
+      <View
+        accessibilityRole="alert"
+        accessibilityLiveRegion="assertive"
+        style={[
+          pageStyles.feedbackBanner,
+          isErr
+            ? pageStyles.feedbackError
+            : isSuccess
+              ? pageStyles.feedbackSuccess
+              : pageStyles.feedbackInfo,
+        ]}
+      >
         <View
           style={[
-            menuStyles.sheet,
+            pageStyles.feedbackIconCircle,
+            isErr
+              ? pageStyles.feedbackIconError
+              : isSuccess
+                ? pageStyles.feedbackIconSuccess
+                : pageStyles.feedbackIconInfo,
+          ]}
+        >
+          {isErr ? (
+            <CloseIcon size={13} color={colors.textInverse} />
+          ) : isSuccess ? (
+            <CheckIcon size={13} color={colors.textInverse} />
+          ) : (
+            <SparklesIcon size={13} color={colors.textInverse} />
+          )}
+        </View>
+        <Text
+          style={[
+            pageStyles.feedbackText,
+            isErr
+              ? pageStyles.feedbackTextError
+              : isSuccess
+                ? pageStyles.feedbackTextSuccess
+                : pageStyles.feedbackTextInfo,
+          ]}
+        >
+          {authFeedback.message}
+        </Text>
+      </View>
+    );
+  };
+
+  return (
+    <View style={pageStyles.screenOverlay}>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        style={pageStyles.flexRoot}
+      >
+        {/* Full-screen Studio Navigation Header */}
+        <View style={pageStyles.topNav}>
+          <Pressable
+            onPress={handleBackPress}
+            hitSlop={10}
+            accessibilityRole="button"
+            accessibilityLabel={screen === 'menu' ? 'Đóng màn tài khoản' : 'Quay lại'}
+            style={({ pressed }) => [
+              pageStyles.navBackBtn,
+              pressed && pageStyles.pressed,
+            ]}
+          >
+            <Text style={pageStyles.navBackText}>
+              {screen === 'menu' ? '← Trang chính' : '← Quay lại'}
+            </Text>
+          </Pressable>
+
+          <Text style={pageStyles.navTitle} numberOfLines={1}>
+            {screenTitle}
+          </Text>
+
+          <View style={pageStyles.navRightSpacer} />
+        </View>
+
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={[
+            pageStyles.scrollContent,
             {
               paddingBottom:
                 Platform.OS === 'android'
-                  ? Math.max(24, androidBottomInset + 12)
-                  : spacing.xl,
+                  ? Math.max(36, androidBottomInset + 24)
+                  : spacing.xxl + 16,
             },
           ]}
         >
-          <View style={menuStyles.handle} />
+          {renderInlineFeedback()}
 
-          {/* Clean Sheet Top Bar */}
-          <View style={menuStyles.headerRow}>
-            <View style={menuStyles.headerLeftGroup}>
-              {screen !== 'menu' && (
-                <Pressable
-                  onPress={() => {
-                    if (screen === 'auth' && authView !== 'signin') {
-                      setAuthView('signin');
-                    } else {
-                      setScreen('menu');
-                    }
-                  }}
-                  hitSlop={8}
-                  accessibilityRole="button"
-                  style={({ pressed }) => [
-                    menuStyles.backPillBtn,
-                    pressed && menuStyles.pressed,
+          {/* ==================== VIEW 1: ACCOUNT OVERVIEW ==================== */}
+          {screen === 'menu' && (
+            <View style={pageStyles.sectionStack}>
+              <View style={pageStyles.profileCard}>
+                <View
+                  style={[
+                    pageStyles.avatarCircle,
+                    Boolean(user) && pageStyles.avatarCircleActive,
                   ]}
                 >
-                  <Text style={menuStyles.backPillText}>← Quay lại</Text>
-                </Pressable>
-              )}
-              <Text style={menuStyles.title}>{sheetTitle}</Text>
-            </View>
-
-            <Pressable
-              onPress={onClose}
-              hitSlop={10}
-              accessibilityRole="button"
-              accessibilityLabel="Đóng"
-              style={({ pressed }) => [
-                menuStyles.closeBtn,
-                pressed && menuStyles.pressed,
-              ]}
-            >
-              <CloseIcon size={18} color={colors.textPrimary} />
-            </Pressable>
-          </View>
-
-          <ScrollView
-            showsVerticalScrollIndicator={false}
-            keyboardShouldPersistTaps="handled"
-            contentContainerStyle={menuStyles.scrollBody}
-          >
-            {/* ==================== SCREEN 1: ACCOUNT MENU ==================== */}
-            {screen === 'menu' && (
-              <>
-                <View style={menuStyles.profileCard}>
-                  <View
-                    style={[
-                      menuStyles.avatarCircle,
-                      Boolean(user) && menuStyles.avatarCircleActive,
-                    ]}
-                  >
-                    {user ? (
-                      <Text style={menuStyles.avatarInitial}>
-                        {user.displayName.charAt(0).toUpperCase()}
-                      </Text>
-                    ) : (
-                      <UserProfileIcon size={20} color={colors.textPrimary} />
-                    )}
-                  </View>
-
-                  <View style={menuStyles.profileTextCol}>
-                    <View style={menuStyles.profileNameRow}>
-                      <Text style={menuStyles.profileName} numberOfLines={1}>
-                        {user ? user.displayName : 'Chế độ khách'}
-                      </Text>
-                      <View
-                        style={[
-                          menuStyles.planPill,
-                          isPro && menuStyles.planPillPro,
-                        ]}
-                      >
-                        <Text
-                          style={[
-                            menuStyles.planPillText,
-                            isPro && menuStyles.planPillTextPro,
-                          ]}
-                        >
-                          {isPro ? 'PRO' : 'FREE'}
-                        </Text>
-                      </View>
-                    </View>
-
-                    <Text style={menuStyles.profileSub} numberOfLines={1}>
-                      {user
-                        ? [
-                            user.username ? `@${user.username}` : null,
-                            user.email || user.phone || null,
-                          ]
-                            .filter(Boolean)
-                            .join(' • ')
-                        : `Tối đa ${entitlements.maxActiveSessions} phiên`}
+                  {user ? (
+                    <Text style={pageStyles.avatarInitial}>
+                      {user.displayName.charAt(0).toUpperCase()}
                     </Text>
-                  </View>
+                  ) : (
+                    <UserProfileIcon size={22} color={colors.textPrimary} />
+                  )}
                 </View>
 
-                {!user ? (
+                <View style={pageStyles.profileTextCol}>
+                  <View style={pageStyles.profileNameRow}>
+                    <Text style={pageStyles.profileName} numberOfLines={1}>
+                      {user ? user.displayName : 'Chế độ khách'}
+                    </Text>
+                    <View
+                      style={[
+                        pageStyles.planPill,
+                        isPro && pageStyles.planPillPro,
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          pageStyles.planPillText,
+                          isPro && pageStyles.planPillTextPro,
+                        ]}
+                      >
+                        {isPro ? 'PRO' : 'FREE'}
+                      </Text>
+                    </View>
+                  </View>
+
+                  <Text style={pageStyles.profileSub} numberOfLines={2}>
+                    {user
+                      ? [
+                          user.username ? `@${user.username}` : null,
+                          user.email || user.phone || null,
+                          user.studioName || null,
+                        ]
+                          .filter(Boolean)
+                          .join(' • ')
+                      : `Tối đa ${entitlements.maxActiveSessions} phiên QR • Đăng nhập để đồng bộ`}
+                  </Text>
+                </View>
+              </View>
+
+              {!user ? (
+                <View style={pageStyles.guestAuthCard}>
+                  <View style={pageStyles.actionRowSplit}>
+                    <Pressable
+                      onPress={() => {
+                        onClearFeedback();
+                        setAuthView('signin');
+                        setScreen('auth');
+                      }}
+                      accessibilityRole="button"
+                      style={({ pressed }) => [
+                        pageStyles.primaryBtn,
+                        pressed && pageStyles.pressed,
+                      ]}
+                    >
+                      <Text style={pageStyles.primaryBtnText}>Đăng nhập</Text>
+                    </Pressable>
+                    <Pressable
+                      onPress={() => {
+                        onClearFeedback();
+                        setAuthView('signup');
+                        setScreen('auth');
+                      }}
+                      accessibilityRole="button"
+                      style={({ pressed }) => [
+                        pageStyles.outlineBtn,
+                        pressed && pageStyles.pressed,
+                      ]}
+                    >
+                      <Text style={pageStyles.outlineBtnText}>Đăng ký</Text>
+                    </Pressable>
+                  </View>
+
+                  {renderGoogleButton('Tiếp tục với Google')}
+                </View>
+              ) : (
+                <View style={pageStyles.actionRowSplit}>
                   <Pressable
                     onPress={() => {
-                      setAuthView('signin');
-                      setScreen('auth');
+                      onClearFeedback();
+                      setScreen('profile_edit');
                     }}
                     accessibilityRole="button"
                     style={({ pressed }) => [
-                      menuStyles.primaryLaunchBtn,
-                      pressed && menuStyles.pressed,
+                      pageStyles.outlineBtn,
+                      pressed && pageStyles.pressed,
                     ]}
                   >
-                    <Text style={menuStyles.primaryLaunchBtnText}>
-                      Đăng nhập / Tạo tài khoản
-                    </Text>
-                    <Text style={menuStyles.primaryLaunchBtnSub}>
-                      Email • @username • SĐT • Google • OAuth
+                    <Text style={pageStyles.outlineBtnText}>Sửa hồ sơ</Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={() => void onSignOut()}
+                    disabled={authLoading}
+                    accessibilityRole="button"
+                    style={({ pressed }) => [
+                      pageStyles.splitBtnDanger,
+                      authLoading && pageStyles.disabled,
+                      pressed && pageStyles.pressed,
+                    ]}
+                  >
+                    <Text style={pageStyles.splitBtnDangerText}>
+                      {authLoading ? 'Đang xử lý...' : 'Đăng xuất'}
                     </Text>
                   </Pressable>
-                ) : (
-                  <View style={menuStyles.actionRowSplit}>
+                </View>
+              )}
+
+              <Pressable
+                onPress={() => {
+                  onClose();
+                  onOpenSessions();
+                }}
+                accessibilityRole="button"
+                style={({ pressed }) => [
+                  pageStyles.listItem,
+                  pressed && pageStyles.pressed,
+                ]}
+              >
+                <View style={pageStyles.listTextCol}>
+                  <Text style={pageStyles.listItemTitle}>Phiên chụp</Text>
+                  <Text style={pageStyles.listItemSub}>
+                    {isPro
+                      ? `Pro • Tối đa ${entitlements.maxActiveSessions} phiên hoạt động`
+                      : 'Free • Tối đa 1 phiên hoạt động'}
+                  </Text>
+                </View>
+              </Pressable>
+
+              <Pressable
+                onPress={() =>
+                  isOtaUpdateReady ? onApplyOtaUpdate() : onCheckOtaUpdate()
+                }
+                disabled={otaBusy}
+                accessibilityRole="button"
+                style={({ pressed }) => [
+                  pageStyles.listItem,
+                  isOtaUpdateReady && pageStyles.listItemHighlight,
+                  pressed && pageStyles.pressed,
+                  otaBusy && pageStyles.disabled,
+                ]}
+              >
+                <View
+                  style={[
+                    pageStyles.listIconBox,
+                    isOtaUpdateReady && pageStyles.listIconBoxHighlight,
+                  ]}
+                >
+                  <RefreshIcon
+                    size={17}
+                    color={
+                      isOtaUpdateReady ? colors.textInverse : colors.textPrimary
+                    }
+                  />
+                </View>
+                <View style={pageStyles.listTextCol}>
+                  <Text
+                    style={[
+                      pageStyles.listItemTitle,
+                      isOtaUpdateReady && pageStyles.listItemTitleHighlight,
+                    ]}
+                  >
+                    {isOtaUpdateReady
+                      ? 'Áp dụng bản cập nhật mới'
+                      : 'Kiểm tra bản cập nhật mới nhất'}
+                  </Text>
+                  <Text
+                    style={[
+                      pageStyles.listItemSub,
+                      isOtaUpdateReady && pageStyles.listItemSubHighlight,
+                    ]}
+                  >
+                    {isOtaUpdateReady
+                      ? 'Chạm để khởi động lại'
+                      : isDownloadingOta
+                        ? 'Đang tải OTA...'
+                        : isCheckingOta
+                          ? 'Đang kiểm tra...'
+                          : `v${appVersion} (Build ${appBuild})${
+                              otaUpdateId && !isEmbeddedLaunch
+                                ? ` • ${otaUpdateId.slice(0, 6)}`
+                                : ''
+                            }`}
+                  </Text>
+                </View>
+              </Pressable>
+
+              <View style={pageStyles.metaRow}>
+                <Text style={pageStyles.metaText}>
+                  v{appVersion} ({appBuild})
+                </Text>
+                <Text style={pageStyles.metaText}>
+                  Runtime {runtimeVersion || appVersion}
+                </Text>
+              </View>
+            </View>
+          )}
+
+          {/* ==================== VIEW 2: FULL-SCREEN AUTH FLOW ==================== */}
+          {screen === 'auth' && (
+            <View style={pageStyles.sectionStack}>
+              {(authView === 'signin' || authView === 'signup') && (
+                <>
+                  {/* Top Mode Switcher: Đăng nhập | Đăng ký */}
+                  <View style={pageStyles.segmentTrack} accessibilityRole="tablist">
                     <Pressable
-                      onPress={() => setScreen('profile_edit')}
-                      style={({ pressed }) => [
-                        menuStyles.splitBtn,
-                        pressed && menuStyles.pressed,
+                      onPress={() => switchAuthTab('signin')}
+                      accessibilityRole="tab"
+                      accessibilityState={{ selected: authView === 'signin' }}
+                      style={[
+                        pageStyles.segmentBtn,
+                        authView === 'signin' && pageStyles.segmentBtnActive,
                       ]}
                     >
-                      <Text style={menuStyles.splitBtnText}>Sửa hồ sơ</Text>
+                      <Text
+                        style={[
+                          pageStyles.segmentText,
+                          authView === 'signin' && pageStyles.segmentTextActive,
+                        ]}
+                      >
+                        Đăng nhập
+                      </Text>
                     </Pressable>
                     <Pressable
-                      onPress={() => void onSignOut()}
-                      disabled={authLoading}
-                      style={({ pressed }) => [
-                        menuStyles.splitBtnDanger,
-                        pressed && menuStyles.pressed,
+                      onPress={() => switchAuthTab('signup')}
+                      accessibilityRole="tab"
+                      accessibilityState={{ selected: authView === 'signup' }}
+                      style={[
+                        pageStyles.segmentBtn,
+                        authView === 'signup' && pageStyles.segmentBtnActive,
                       ]}
                     >
-                      <Text style={menuStyles.splitBtnDangerText}>
-                        Đăng xuất
+                      <Text
+                        style={[
+                          pageStyles.segmentText,
+                          authView === 'signup' && pageStyles.segmentTextActive,
+                        ]}
+                      >
+                        Đăng ký
                       </Text>
                     </Pressable>
                   </View>
-                )}
 
-                <Pressable
-                  onPress={() => {
-                    onClose();
-                    onOpenSessions();
-                  }}
-                  accessibilityRole="button"
-                  style={({ pressed }) => [
-                    menuStyles.listItem,
-                    pressed && menuStyles.pressed,
-                  ]}
-                >
-                  <View style={menuStyles.listTextCol}>
-                    <Text style={menuStyles.listItemTitle}>Phiên chụp</Text>
-                    <Text style={menuStyles.listItemSub}>
-                      {isPro
-                        ? `Pro • Tối đa ${entitlements.maxActiveSessions} phiên`
-                        : 'Free • Tối đa 1 phiên'}
+                  {/* Third-party Google OAuth available equally in BOTH Đăng nhập and Đăng ký */}
+                  {renderGoogleButton(
+                    authView === 'signup'
+                      ? 'Đăng ký nhanh với Google'
+                      : 'Tiếp tục với Google'
+                  )}
+
+                  <View style={pageStyles.dividerRow}>
+                    <View style={pageStyles.dividerLine} />
+                    <Text style={pageStyles.dividerText}>
+                      {authView === 'signup'
+                        ? 'hoặc tạo bằng Email'
+                        : 'hoặc'}
                     </Text>
+                    <View style={pageStyles.dividerLine} />
                   </View>
-                </Pressable>
+                </>
+              )}
 
-                <Pressable
-                  onPress={() =>
-                    isOtaUpdateReady ? onApplyOtaUpdate() : onCheckOtaUpdate()
-                  }
-                  disabled={otaBusy}
-                  accessibilityRole="button"
-                  style={({ pressed }) => [
-                    menuStyles.listItem,
-                    isOtaUpdateReady && menuStyles.listItemHighlight,
-                    pressed && menuStyles.pressed,
-                    otaBusy && menuStyles.disabled,
-                  ]}
-                >
-                  <View
-                    style={[
-                      menuStyles.listIconBox,
-                      isOtaUpdateReady && menuStyles.listIconBoxHighlight,
-                    ]}
-                  >
-                    <RefreshIcon
-                      size={17}
-                      color={
-                        isOtaUpdateReady
-                          ? colors.textInverse
-                          : colors.textPrimary
-                      }
+              {/* Sub-view: Sign In */}
+              {authView === 'signin' && (
+                <View style={pageStyles.sectionStack}>
+                  <View style={pageStyles.segmentTrack}>
+                    <Pressable
+                      onPress={() => {
+                        onClearFeedback();
+                        setSignInMethod('account');
+                      }}
+                      style={[
+                        pageStyles.segmentBtn,
+                        signInMethod === 'account' && pageStyles.segmentBtnActive,
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          pageStyles.segmentText,
+                          signInMethod === 'account' &&
+                            pageStyles.segmentTextActive,
+                        ]}
+                      >
+                        Email / Tài khoản
+                      </Text>
+                    </Pressable>
+                    <Pressable
+                      onPress={() => {
+                        onClearFeedback();
+                        setSignInMethod('phone');
+                      }}
+                      style={[
+                        pageStyles.segmentBtn,
+                        signInMethod === 'phone' && pageStyles.segmentBtnActive,
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          pageStyles.segmentText,
+                          signInMethod === 'phone' &&
+                            pageStyles.segmentTextActive,
+                        ]}
+                      >
+                        Số điện thoại
+                      </Text>
+                    </Pressable>
+                  </View>
+
+                  {signInMethod === 'account' ? (
+                    <View style={pageStyles.formCard}>
+                      <View style={pageStyles.fieldGroup}>
+                        <Text style={pageStyles.fieldLabel}>
+                          Email hoặc @username
+                        </Text>
+                        <TextInput
+                          value={identifier}
+                          onChangeText={setIdentifier}
+                          autoCapitalize="none"
+                          autoCorrect={false}
+                          keyboardType="email-address"
+                          textContentType="username"
+                          autoComplete="username"
+                          placeholder="studio@email.com hoặc @ten_ban"
+                          placeholderTextColor={colors.textMuted}
+                          style={pageStyles.input}
+                        />
+                      </View>
+
+                      <View style={pageStyles.fieldGroup}>
+                        <Text style={pageStyles.fieldLabel}>Mật khẩu</Text>
+                        <TextInput
+                          value={password}
+                          onChangeText={setPassword}
+                          secureTextEntry
+                          textContentType="password"
+                          autoComplete="password"
+                          placeholder="Nhập mật khẩu"
+                          placeholderTextColor={colors.textMuted}
+                          style={pageStyles.input}
+                        />
+                      </View>
+
+                      <View style={pageStyles.inlineLinksRow}>
+                        <Pressable onPress={() => switchAuthTab('email_otp')}>
+                          <Text style={pageStyles.inlineLinkText}>
+                            Dùng OTP Email
+                          </Text>
+                        </Pressable>
+                        <Pressable onPress={() => switchAuthTab('reset')}>
+                          <Text style={pageStyles.inlineLinkText}>
+                            Quên mật khẩu?
+                          </Text>
+                        </Pressable>
+                      </View>
+
+                      <Pressable
+                        onPress={() => void handleSignInSubmit()}
+                        disabled={authLoading}
+                        accessibilityRole="button"
+                        style={({ pressed }) => [
+                          pageStyles.primaryBtn,
+                          authLoading && pageStyles.disabled,
+                          pressed && pageStyles.pressed,
+                        ]}
+                      >
+                        {authLoading ? (
+                          <ActivityIndicator
+                            size="small"
+                            color={colors.textInverse}
+                          />
+                        ) : (
+                          <Text style={pageStyles.primaryBtnText}>
+                            Đăng nhập
+                          </Text>
+                        )}
+                      </Pressable>
+                    </View>
+                  ) : (
+                    <View style={pageStyles.formCard}>
+                      <View style={pageStyles.fieldGroup}>
+                        <Text style={pageStyles.fieldLabel}>Số điện thoại</Text>
+                        <TextInput
+                          value={phoneInput}
+                          onChangeText={setPhoneInput}
+                          keyboardType="phone-pad"
+                          textContentType="telephoneNumber"
+                          autoComplete="tel"
+                          placeholder="09xx xxx xxx"
+                          placeholderTextColor={colors.textMuted}
+                          style={pageStyles.input}
+                        />
+                        {normalizedPhone.length >= 4 && (
+                          <Text style={pageStyles.helperNote}>
+                            {normalizedPhone}
+                          </Text>
+                        )}
+                      </View>
+
+                      {phoneOtpSentTo && (
+                        <View style={pageStyles.fieldGroup}>
+                          <Text style={pageStyles.fieldLabel}>Mã OTP 6 số</Text>
+                          <TextInput
+                            value={phoneOtpCode}
+                            onChangeText={setPhoneOtpCode}
+                            keyboardType="number-pad"
+                            textContentType="oneTimeCode"
+                            maxLength={6}
+                            placeholder="000000"
+                            placeholderTextColor={colors.textMuted}
+                            style={[pageStyles.input, pageStyles.otpInput]}
+                          />
+                        </View>
+                      )}
+
+                      <View style={pageStyles.authBtnRow}>
+                        <Pressable
+                          onPress={() =>
+                            void onSendPhoneOtp(phoneInput).then((res) => {
+                              if (res.ok) {
+                                setPhoneOtpSentTo(res.normalized);
+                                setPhoneCooldown(60);
+                              }
+                            })
+                          }
+                          disabled={authLoading || phoneCooldown > 0}
+                          style={({ pressed }) => [
+                            phoneOtpSentTo
+                              ? pageStyles.secondaryBtn
+                              : pageStyles.primaryBtn,
+                            (authLoading || phoneCooldown > 0) &&
+                              pageStyles.disabled,
+                            pressed && pageStyles.pressed,
+                          ]}
+                        >
+                          <Text
+                            style={
+                              phoneOtpSentTo
+                                ? pageStyles.secondaryBtnText
+                                : pageStyles.primaryBtnText
+                            }
+                          >
+                            {phoneCooldown > 0
+                              ? `${phoneCooldown}s`
+                              : phoneOtpSentTo
+                                ? 'Gửi lại'
+                                : 'Gửi mã OTP'}
+                          </Text>
+                        </Pressable>
+
+                        {phoneOtpSentTo && (
+                          <Pressable
+                            onPress={() =>
+                              void onVerifyPhoneOtp(
+                                phoneOtpSentTo || phoneInput,
+                                phoneOtpCode
+                              ).then((ok) => {
+                                if (ok) {
+                                  setPhoneOtpCode('');
+                                  setPhoneOtpSentTo(null);
+                                }
+                              })
+                            }
+                            disabled={authLoading}
+                            style={({ pressed }) => [
+                              pageStyles.primaryBtn,
+                              authLoading && pageStyles.disabled,
+                              pressed && pageStyles.pressed,
+                            ]}
+                          >
+                            <Text style={pageStyles.primaryBtnText}>
+                              Xác thực
+                            </Text>
+                          </Pressable>
+                        )}
+                      </View>
+                    </View>
+                  )}
+                </View>
+              )}
+
+              {/* Sub-view: Sign Up */}
+              {authView === 'signup' && (
+                <View style={pageStyles.formCard}>
+                  <View style={pageStyles.fieldGroup}>
+                    <Text style={pageStyles.fieldLabel}>
+                      Tên hiển thị / Studio
+                    </Text>
+                    <TextInput
+                      value={signUpName}
+                      onChangeText={setSignUpName}
+                      placeholder="VD: Minh Anh Studio"
+                      placeholderTextColor={colors.textMuted}
+                      style={pageStyles.input}
                     />
                   </View>
-                  <View style={menuStyles.listTextCol}>
-                    <Text
-                      style={[
-                        menuStyles.listItemTitle,
-                        isOtaUpdateReady && menuStyles.listItemTitleHighlight,
-                      ]}
-                    >
-                      {isOtaUpdateReady
-                        ? 'Áp dụng bản cập nhật mới'
-                        : 'Kiểm tra bản cập nhật mới nhất'}
+
+                  <View style={pageStyles.fieldGroup}>
+                    <Text style={pageStyles.fieldLabel}>
+                      @username (tuỳ chọn)
                     </Text>
-                    <Text
-                      style={[
-                        menuStyles.listItemSub,
-                        isOtaUpdateReady && menuStyles.listItemSubHighlight,
-                      ]}
-                    >
-                      {isOtaUpdateReady
-                        ? 'Chạm để khởi động lại'
-                        : isDownloadingOta
-                          ? 'Đang tải OTA...'
-                          : isCheckingOta
-                            ? 'Đang kiểm tra...'
-                            : `v${appVersion} (Build ${appBuild})${
-                                otaUpdateId && !isEmbeddedLaunch
-                                  ? ` • ${otaUpdateId.slice(0, 6)}`
-                                  : ''
-                              }`}
-                    </Text>
+                    <TextInput
+                      value={signUpUsername}
+                      onChangeText={setSignUpUsername}
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      placeholder="@minhanh"
+                      placeholderTextColor={colors.textMuted}
+                      style={pageStyles.input}
+                    />
                   </View>
-                </Pressable>
 
-                <View style={menuStyles.metaRow}>
-                  <Text style={menuStyles.metaText}>
-                    v{appVersion} ({appBuild})
-                  </Text>
-                  <Text style={menuStyles.metaText}>
-                    Runtime {runtimeVersion || appVersion}
-                  </Text>
-                </View>
-              </>
-            )}
+                  <View style={pageStyles.fieldGroup}>
+                    <Text style={pageStyles.fieldLabel}>Email *</Text>
+                    <TextInput
+                      value={signUpEmail}
+                      onChangeText={setSignUpEmail}
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      keyboardType="email-address"
+                      textContentType="emailAddress"
+                      autoComplete="email"
+                      placeholder="studio@email.com"
+                      placeholderTextColor={colors.textMuted}
+                      style={pageStyles.input}
+                    />
+                  </View>
 
-            {/* ==================== SCREEN 2: CLEAN AUTH FLOW ==================== */}
-            {screen === 'auth' && authView === 'signin' && (
-              <View style={menuStyles.authStack}>
-                {/* 1. Primary Google OAuth */}
-                <Pressable
-                  onPress={() => void onSignInOAuth('google')}
-                  disabled={authLoading}
-                  style={({ pressed }) => [
-                    menuStyles.oauthPrimaryBtn,
-                    pressed && menuStyles.pressed,
-                  ]}
-                >
-                  <GoogleBrandIcon size={18} />
-                  <Text style={menuStyles.oauthPrimaryText}>
-                    Tiếp tục với Google
-                  </Text>
-                </Pressable>
+                  <View style={pageStyles.fieldGroup}>
+                    <Text style={pageStyles.fieldLabel}>
+                      Mật khẩu (tối thiểu 6 ký tự) *
+                    </Text>
+                    <TextInput
+                      value={signUpPassword}
+                      onChangeText={setSignUpPassword}
+                      secureTextEntry
+                      textContentType="newPassword"
+                      autoComplete="new-password"
+                      placeholder="••••••"
+                      placeholderTextColor={colors.textMuted}
+                      style={pageStyles.input}
+                    />
+                  </View>
 
-                {/* 2. Secondary OAuth row: Apple, Facebook, GitHub */}
-                <View style={menuStyles.oauthSecondaryRow}>
                   <Pressable
-                    onPress={() => void onSignInOAuth('apple')}
+                    onPress={() => void handleSignUpSubmit()}
                     disabled={authLoading}
+                    accessibilityRole="button"
                     style={({ pressed }) => [
-                      menuStyles.oauthChipBtn,
-                      pressed && menuStyles.pressed,
+                      pageStyles.primaryBtn,
+                      authLoading && pageStyles.disabled,
+                      pressed && pageStyles.pressed,
                     ]}
                   >
-                    <AppleBrandIcon size={16} color={colors.textPrimary} />
-                    <Text style={menuStyles.oauthChipText}>Apple</Text>
-                  </Pressable>
-                  <Pressable
-                    onPress={() => void onSignInOAuth('facebook')}
-                    disabled={authLoading}
-                    style={({ pressed }) => [
-                      menuStyles.oauthChipBtn,
-                      pressed && menuStyles.pressed,
-                    ]}
-                  >
-                    <FacebookBrandIcon size={16} />
-                    <Text style={menuStyles.oauthChipText}>Facebook</Text>
-                  </Pressable>
-                  <Pressable
-                    onPress={() => void onSignInOAuth('github')}
-                    disabled={authLoading}
-                    style={({ pressed }) => [
-                      menuStyles.oauthChipBtn,
-                      pressed && menuStyles.pressed,
-                    ]}
-                  >
-                    <GitHubBrandIcon size={16} color={colors.textPrimary} />
-                    <Text style={menuStyles.oauthChipText}>GitHub</Text>
+                    {authLoading ? (
+                      <ActivityIndicator
+                        size="small"
+                        color={colors.textInverse}
+                      />
+                    ) : (
+                      <Text style={pageStyles.primaryBtnText}>
+                        Tạo tài khoản Free
+                      </Text>
+                    )}
                   </Pressable>
                 </View>
+              )}
 
-                <View style={menuStyles.dividerRow}>
-                  <View style={menuStyles.dividerLine} />
-                  <Text style={menuStyles.dividerText}>hoặc</Text>
-                  <View style={menuStyles.dividerLine} />
-                </View>
-
-                {/* 3. Single clean switcher: Tài khoản vs Số điện thoại */}
-                <View style={menuStyles.segmentTrack}>
-                  <Pressable
-                    onPress={() => setSignInMethod('account')}
-                    style={[
-                      menuStyles.segmentBtn,
-                      signInMethod === 'account' && menuStyles.segmentBtnActive,
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        menuStyles.segmentText,
-                        signInMethod === 'account' &&
-                          menuStyles.segmentTextActive,
+              {/* Sub-view: Passwordless Email OTP */}
+              {authView === 'email_otp' && (
+                <View style={pageStyles.formCard}>
+                  <View style={pageStyles.fieldGroup}>
+                    <Text style={pageStyles.fieldLabel}>Email nhận mã OTP</Text>
+                    <TextInput
+                      value={otpEmailInput}
+                      onChangeText={setOtpEmailInput}
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      keyboardType="email-address"
+                      textContentType="emailAddress"
+                      placeholder="studio@email.com"
+                      placeholderTextColor={colors.textMuted}
+                      style={pageStyles.input}
+                    />
+                  </View>
+                  {emailOtpSent && (
+                    <View style={pageStyles.fieldGroup}>
+                      <Text style={pageStyles.fieldLabel}>Mã OTP 6 số</Text>
+                      <TextInput
+                        value={emailOtpCode}
+                        onChangeText={setEmailOtpCode}
+                        keyboardType="number-pad"
+                        textContentType="oneTimeCode"
+                        maxLength={6}
+                        placeholder="000000"
+                        placeholderTextColor={colors.textMuted}
+                        style={[pageStyles.input, pageStyles.otpInput]}
+                      />
+                    </View>
+                  )}
+                  <View style={pageStyles.authBtnRow}>
+                    <Pressable
+                      onPress={() =>
+                        void onSendEmailOtp(otpEmailInput).then((ok) => {
+                          if (ok) setEmailOtpSent(true);
+                        })
+                      }
+                      disabled={authLoading}
+                      style={({ pressed }) => [
+                        emailOtpSent
+                          ? pageStyles.secondaryBtn
+                          : pageStyles.primaryBtn,
+                        authLoading && pageStyles.disabled,
+                        pressed && pageStyles.pressed,
                       ]}
                     >
-                      Email / Tài khoản
-                    </Text>
-                  </Pressable>
-                  <Pressable
-                    onPress={() => setSignInMethod('phone')}
-                    style={[
-                      menuStyles.segmentBtn,
-                      signInMethod === 'phone' && menuStyles.segmentBtnActive,
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        menuStyles.segmentText,
-                        signInMethod === 'phone' && menuStyles.segmentTextActive,
-                      ]}
-                    >
-                      Số điện thoại
-                    </Text>
-                  </Pressable>
+                      <Text
+                        style={
+                          emailOtpSent
+                            ? pageStyles.secondaryBtnText
+                            : pageStyles.primaryBtnText
+                        }
+                      >
+                        {emailOtpSent ? 'Gửi lại' : 'Gửi OTP Email'}
+                      </Text>
+                    </Pressable>
+                    {emailOtpSent && (
+                      <Pressable
+                        onPress={() =>
+                          void onVerifyEmailOtp(otpEmailInput, emailOtpCode).then(
+                            (ok) => {
+                              if (ok) {
+                                setEmailOtpCode('');
+                                setEmailOtpSent(false);
+                              }
+                            }
+                          )
+                        }
+                        disabled={authLoading}
+                        style={({ pressed }) => [
+                          pageStyles.primaryBtn,
+                          authLoading && pageStyles.disabled,
+                          pressed && pageStyles.pressed,
+                        ]}
+                      >
+                        <Text style={pageStyles.primaryBtnText}>Xác nhận</Text>
+                      </Pressable>
+                    )}
+                  </View>
                 </View>
+              )}
 
-                {signInMethod === 'account' ? (
-                  <View style={menuStyles.formCard}>
+              {/* Sub-view: Password Reset */}
+              {authView === 'reset' && (
+                <View style={pageStyles.formCard}>
+                  <View style={pageStyles.fieldGroup}>
+                    <Text style={pageStyles.fieldLabel}>
+                      Email hoặc @username
+                    </Text>
                     <TextInput
                       value={identifier}
                       onChangeText={setIdentifier}
                       autoCapitalize="none"
+                      autoCorrect={false}
                       keyboardType="email-address"
-                      placeholder="Email hoặc @username"
+                      placeholder="Nhập email hoặc @username"
                       placeholderTextColor={colors.textMuted}
-                      style={menuStyles.input}
+                      style={pageStyles.input}
                     />
-                    <TextInput
-                      value={password}
-                      onChangeText={setPassword}
-                      secureTextEntry
-                      placeholder="Mật khẩu"
-                      placeholderTextColor={colors.textMuted}
-                      style={menuStyles.input}
-                    />
-
-                    <View style={menuStyles.inlineLinksRow}>
-                      <Pressable onPress={() => setAuthView('email_otp')}>
-                        <Text style={menuStyles.inlineLinkText}>
-                          Dùng OTP Email
-                        </Text>
-                      </Pressable>
-                      <Pressable onPress={() => setAuthView('reset')}>
-                        <Text style={menuStyles.inlineLinkText}>
-                          Quên mật khẩu?
-                        </Text>
-                      </Pressable>
-                    </View>
-
-                    <Pressable
-                      onPress={() => void handleSignInSubmit()}
-                      disabled={authLoading}
-                      style={({ pressed }) => [
-                        menuStyles.primaryBtn,
-                        authLoading && menuStyles.disabled,
-                        pressed && menuStyles.pressed,
-                      ]}
-                    >
-                      {authLoading ? (
-                        <ActivityIndicator
-                          size="small"
-                          color={colors.textInverse}
-                        />
-                      ) : (
-                        <Text style={menuStyles.primaryBtnText}>Đăng nhập</Text>
-                      )}
-                    </Pressable>
                   </View>
-                ) : (
-                  <View style={menuStyles.formCard}>
-                    <TextInput
-                      value={phoneInput}
-                      onChangeText={setPhoneInput}
-                      keyboardType="phone-pad"
-                      placeholder="Số điện thoại (09xx...)"
-                      placeholderTextColor={colors.textMuted}
-                      style={menuStyles.input}
-                    />
-                    {normalizedPhone.length >= 4 && (
-                      <Text style={menuStyles.helperNote}>
-                        {normalizedPhone}
-                      </Text>
-                    )}
-
-                    {phoneOtpSentTo && (
-                      <TextInput
-                        value={phoneOtpCode}
-                        onChangeText={setPhoneOtpCode}
-                        keyboardType="number-pad"
-                        maxLength={6}
-                        placeholder="Mã OTP 6 số"
-                        placeholderTextColor={colors.textMuted}
-                        style={[menuStyles.input, menuStyles.otpInput]}
-                      />
-                    )}
-
-                    <View style={menuStyles.authBtnRow}>
-                      <Pressable
-                        onPress={() =>
-                          void onSendPhoneOtp(phoneInput).then((res) => {
-                            if (res.ok) {
-                              setPhoneOtpSentTo(res.normalized);
-                              setPhoneCooldown(60);
-                            }
-                          })
-                        }
-                        disabled={authLoading || phoneCooldown > 0}
-                        style={({ pressed }) => [
-                          phoneOtpSentTo
-                            ? menuStyles.secondaryBtn
-                            : menuStyles.primaryBtn,
-                          (authLoading || phoneCooldown > 0) &&
-                            menuStyles.disabled,
-                          pressed && menuStyles.pressed,
-                        ]}
-                      >
-                        <Text
-                          style={
-                            phoneOtpSentTo
-                              ? menuStyles.secondaryBtnText
-                              : menuStyles.primaryBtnText
-                          }
-                        >
-                          {phoneCooldown > 0
-                            ? `${phoneCooldown}s`
-                            : phoneOtpSentTo
-                              ? 'Gửi lại'
-                              : 'Gửi mã OTP'}
-                        </Text>
-                      </Pressable>
-
-                      {phoneOtpSentTo && (
-                        <Pressable
-                          onPress={() =>
-                            void onVerifyPhoneOtp(
-                              phoneOtpSentTo || phoneInput,
-                              phoneOtpCode
-                            ).then((ok) => {
-                              if (ok) {
-                                setPhoneOtpCode('');
-                                setPhoneOtpSentTo(null);
-                              }
-                            })
-                          }
-                          disabled={authLoading}
-                          style={({ pressed }) => [
-                            menuStyles.primaryBtn,
-                            authLoading && menuStyles.disabled,
-                            pressed && menuStyles.pressed,
-                          ]}
-                        >
-                          <Text style={menuStyles.primaryBtnText}>
-                            Xác thực
-                          </Text>
-                        </Pressable>
-                      )}
-                    </View>
-                  </View>
-                )}
-
-                <Pressable
-                  onPress={() => setAuthView('signup')}
-                  style={menuStyles.footerSwitchBtn}
-                >
-                  <Text style={menuStyles.footerSwitchMuted}>
-                    Chưa có tài khoản?{' '}
-                    <Text style={menuStyles.footerSwitchStrong}>
-                      Đăng ký ngay
-                    </Text>
-                  </Text>
-                </Pressable>
-              </View>
-            )}
-
-            {/* Sub-view: Sign Up */}
-            {screen === 'auth' && authView === 'signup' && (
-              <View style={menuStyles.formCard}>
-                <TextInput
-                  value={signUpName}
-                  onChangeText={setSignUpName}
-                  placeholder="Tên hiển thị / Studio"
-                  placeholderTextColor={colors.textMuted}
-                  style={menuStyles.input}
-                />
-                <TextInput
-                  value={signUpUsername}
-                  onChangeText={setSignUpUsername}
-                  autoCapitalize="none"
-                  placeholder="@username (tuỳ chọn)"
-                  placeholderTextColor={colors.textMuted}
-                  style={menuStyles.input}
-                />
-                <TextInput
-                  value={signUpEmail}
-                  onChangeText={setSignUpEmail}
-                  autoCapitalize="none"
-                  keyboardType="email-address"
-                  placeholder="Email *"
-                  placeholderTextColor={colors.textMuted}
-                  style={menuStyles.input}
-                />
-                <TextInput
-                  value={signUpPassword}
-                  onChangeText={setSignUpPassword}
-                  secureTextEntry
-                  placeholder="Mật khẩu (>= 6 ký tự) *"
-                  placeholderTextColor={colors.textMuted}
-                  style={menuStyles.input}
-                />
-                <Pressable
-                  onPress={() => void handleSignUpSubmit()}
-                  disabled={authLoading}
-                  style={({ pressed }) => [
-                    menuStyles.primaryBtn,
-                    authLoading && menuStyles.disabled,
-                    pressed && menuStyles.pressed,
-                  ]}
-                >
-                  <Text style={menuStyles.primaryBtnText}>
-                    {authLoading ? 'Đang tạo...' : 'Tạo tài khoản Free'}
-                  </Text>
-                </Pressable>
-              </View>
-            )}
-
-            {/* Sub-view: Passwordless Email OTP */}
-            {screen === 'auth' && authView === 'email_otp' && (
-              <View style={menuStyles.formCard}>
-                <TextInput
-                  value={otpEmailInput}
-                  onChangeText={setOtpEmailInput}
-                  autoCapitalize="none"
-                  keyboardType="email-address"
-                  placeholder="Email nhận mã OTP"
-                  placeholderTextColor={colors.textMuted}
-                  style={menuStyles.input}
-                />
-                {emailOtpSent && (
-                  <TextInput
-                    value={emailOtpCode}
-                    onChangeText={setEmailOtpCode}
-                    keyboardType="number-pad"
-                    maxLength={6}
-                    placeholder="Mã OTP 6 số"
-                    placeholderTextColor={colors.textMuted}
-                    style={[menuStyles.input, menuStyles.otpInput]}
-                  />
-                )}
-                <View style={menuStyles.authBtnRow}>
                   <Pressable
                     onPress={() =>
-                      void onSendEmailOtp(otpEmailInput).then((ok) => {
-                        if (ok) setEmailOtpSent(true);
+                      void onResetPassword(identifier).then((ok) => {
+                        if (ok) setAuthView('signin');
                       })
                     }
                     disabled={authLoading}
                     style={({ pressed }) => [
-                      emailOtpSent
-                        ? menuStyles.secondaryBtn
-                        : menuStyles.primaryBtn,
-                      authLoading && menuStyles.disabled,
-                      pressed && menuStyles.pressed,
+                      pageStyles.primaryBtn,
+                      authLoading && pageStyles.disabled,
+                      pressed && pageStyles.pressed,
                     ]}
                   >
-                    <Text
-                      style={
-                        emailOtpSent
-                          ? menuStyles.secondaryBtnText
-                          : menuStyles.primaryBtnText
-                      }
-                    >
-                      {emailOtpSent ? 'Gửi lại' : 'Gửi OTP Email'}
+                    <Text style={pageStyles.primaryBtnText}>
+                      Gửi email đặt lại mật khẩu
                     </Text>
                   </Pressable>
-                  {emailOtpSent && (
-                    <Pressable
-                      onPress={() =>
-                        void onVerifyEmailOtp(otpEmailInput, emailOtpCode).then(
-                          (ok) => {
-                            if (ok) {
-                              setEmailOtpCode('');
-                              setEmailOtpSent(false);
-                            }
-                          }
-                        )
-                      }
-                      disabled={authLoading}
-                      style={({ pressed }) => [
-                        menuStyles.primaryBtn,
-                        authLoading && menuStyles.disabled,
-                        pressed && menuStyles.pressed,
-                      ]}
-                    >
-                      <Text style={menuStyles.primaryBtnText}>Xác nhận</Text>
-                    </Pressable>
-                  )}
                 </View>
-              </View>
-            )}
+              )}
+            </View>
+          )}
 
-            {/* Sub-view: Password Reset */}
-            {screen === 'auth' && authView === 'reset' && (
-              <View style={menuStyles.formCard}>
-                <TextInput
-                  value={identifier}
-                  onChangeText={setIdentifier}
-                  autoCapitalize="none"
-                  keyboardType="email-address"
-                  placeholder="Email hoặc @username"
-                  placeholderTextColor={colors.textMuted}
-                  style={menuStyles.input}
-                />
-                <Pressable
-                  onPress={() =>
-                    void onResetPassword(identifier).then((ok) => {
-                      if (ok) setAuthView('signin');
-                    })
-                  }
-                  disabled={authLoading}
-                  style={({ pressed }) => [
-                    menuStyles.primaryBtn,
-                    authLoading && menuStyles.disabled,
-                    pressed && menuStyles.pressed,
-                  ]}
-                >
-                  <Text style={menuStyles.primaryBtnText}>
-                    Gửi email đặt lại mật khẩu
-                  </Text>
-                </Pressable>
-              </View>
-            )}
-
-            {/* ==================== SCREEN 3: PROFILE EDITOR ==================== */}
-            {screen === 'profile_edit' && (
-              <View style={menuStyles.formCard}>
+          {/* ==================== VIEW 3: PROFILE EDITOR ==================== */}
+          {screen === 'profile_edit' && (
+            <View style={pageStyles.formCard}>
+              <View style={pageStyles.fieldGroup}>
+                <Text style={pageStyles.fieldLabel}>Tên hiển thị</Text>
                 <TextInput
                   value={editName}
                   onChangeText={setEditName}
-                  placeholder="Tên hiển thị"
+                  placeholder="Tên của bạn"
                   placeholderTextColor={colors.textMuted}
-                  style={menuStyles.input}
+                  style={pageStyles.input}
                 />
+              </View>
+              <View style={pageStyles.fieldGroup}>
+                <Text style={pageStyles.fieldLabel}>@username</Text>
                 <TextInput
                   value={editUsername}
                   onChangeText={setEditUsername}
                   autoCapitalize="none"
-                  placeholder="@username"
+                  autoCorrect={false}
+                  placeholder="@ten_studio"
                   placeholderTextColor={colors.textMuted}
-                  style={menuStyles.input}
+                  style={pageStyles.input}
                 />
+              </View>
+              <View style={pageStyles.fieldGroup}>
+                <Text style={pageStyles.fieldLabel}>Tên Studio</Text>
                 <TextInput
                   value={editStudio}
                   onChangeText={setEditStudio}
                   placeholder="Tên Studio"
                   placeholderTextColor={colors.textMuted}
-                  style={menuStyles.input}
+                  style={pageStyles.input}
                 />
+              </View>
+              <View style={pageStyles.fieldGroup}>
+                <Text style={pageStyles.fieldLabel}>SĐT / Zalo</Text>
                 <TextInput
                   value={editPhoneOrZalo}
                   onChangeText={setEditPhoneOrZalo}
                   keyboardType="phone-pad"
-                  placeholder="SĐT / Zalo"
+                  placeholder="09xx xxx xxx"
                   placeholderTextColor={colors.textMuted}
-                  style={menuStyles.input}
+                  style={pageStyles.input}
                 />
-                <Pressable
-                  onPress={() => void handleSaveProfile()}
-                  disabled={authLoading}
-                  style={({ pressed }) => [
-                    menuStyles.primaryBtn,
-                    authLoading && menuStyles.disabled,
-                    pressed && menuStyles.pressed,
-                  ]}
-                >
-                  <Text style={menuStyles.primaryBtnText}>
-                    {authLoading ? 'Đang lưu...' : 'Lưu hồ sơ'}
-                  </Text>
-                </Pressable>
               </View>
-            )}
-          </ScrollView>
-        </View>
+              <Pressable
+                onPress={() => void handleSaveProfile()}
+                disabled={authLoading}
+                style={({ pressed }) => [
+                  pageStyles.primaryBtn,
+                  authLoading && pageStyles.disabled,
+                  pressed && pageStyles.pressed,
+                ]}
+              >
+                <Text style={pageStyles.primaryBtnText}>
+                  {authLoading ? 'Đang lưu...' : 'Lưu hồ sơ'}
+                </Text>
+              </Pressable>
+            </View>
+          )}
+        </ScrollView>
       </KeyboardAvoidingView>
-    </Modal>
+    </View>
   );
 };
 
-const menuStyles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    justifyContent: 'flex-end',
-    backgroundColor: 'rgba(15, 23, 42, 0.45)',
-  },
-  sheet: {
-    maxHeight: '88%',
+const pageStyles = StyleSheet.create({
+  screenOverlay: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    zIndex: 4000,
     backgroundColor: colors.canvas,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    paddingHorizontal: spacing.lg,
-    paddingTop: 10,
-    gap: 12,
+    paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight ?? 0 : 48,
   },
-  handle: {
-    alignSelf: 'center',
-    width: 38,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: colors.borderStrong,
-    marginBottom: 2,
+  flexRoot: {
+    flex: 1,
   },
-  headerRow: {
+  topNav: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: spacing.sm,
-  },
-  headerLeftGroup: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    paddingHorizontal: spacing.lg,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+    backgroundColor: colors.canvas,
     gap: 10,
-    flex: 1,
   },
-  backPillBtn: {
-    paddingHorizontal: 10,
-    paddingVertical: 5,
+  navBackBtn: {
+    paddingHorizontal: 11,
+    paddingVertical: 6,
     borderRadius: radii.pill,
     backgroundColor: colors.subtle,
+    minHeight: 34,
+    justifyContent: 'center',
   },
-  backPillText: {
-    fontSize: 12.5,
+  navBackText: {
+    fontSize: 13,
     fontWeight: '700',
     color: colors.textPrimary,
   },
-  title: {
-    fontSize: 18,
+  navTitle: {
+    flex: 1,
+    textAlign: 'center',
+    fontSize: 17,
     fontWeight: '800',
     color: colors.textPrimary,
     letterSpacing: -0.3,
   },
-  closeBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: colors.subtle,
+  navRightSpacer: {
+    width: 78,
+  },
+  scrollContent: {
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.lg,
+    gap: 14,
+  },
+  sectionStack: {
+    gap: 14,
+  },
+  feedbackBanner: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+    borderRadius: radii.lg,
+    borderWidth: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  feedbackError: {
+    backgroundColor: colors.errorSoft,
+    borderColor: colors.errorBorder,
+  },
+  feedbackSuccess: {
+    backgroundColor: colors.liveSoft,
+    borderColor: colors.liveBorder,
+  },
+  feedbackInfo: {
+    backgroundColor: colors.surface,
+    borderColor: colors.borderStrong,
+  },
+  feedbackIconCircle: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
     alignItems: 'center',
     justifyContent: 'center',
+    marginTop: 1,
   },
-  scrollBody: {
-    gap: 12,
-    paddingBottom: spacing.sm,
+  feedbackIconError: {
+    backgroundColor: colors.error,
+  },
+  feedbackIconSuccess: {
+    backgroundColor: colors.live,
+  },
+  feedbackIconInfo: {
+    backgroundColor: colors.accent,
+  },
+  feedbackText: {
+    flex: 1,
+    fontSize: 13,
+    fontWeight: '600',
+    lineHeight: 19,
+  },
+  feedbackTextError: {
+    color: colors.error,
+  },
+  feedbackTextSuccess: {
+    color: colors.liveDark,
+  },
+  feedbackTextInfo: {
+    color: colors.textPrimary,
   },
   profileCard: {
     flexDirection: 'row',
@@ -1007,12 +1252,12 @@ const menuStyles = StyleSheet.create({
     borderRadius: radii.lg,
     borderWidth: 1,
     borderColor: colors.border,
-    padding: spacing.md,
+    padding: spacing.lg,
   },
   avatarCircle: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     backgroundColor: colors.subtle,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1021,13 +1266,13 @@ const menuStyles = StyleSheet.create({
     backgroundColor: colors.accent,
   },
   avatarInitial: {
-    fontSize: 17,
+    fontSize: 18,
     fontWeight: '800',
     color: colors.textInverse,
   },
   profileTextCol: {
     flex: 1,
-    gap: 2,
+    gap: 3,
   },
   profileNameRow: {
     flexDirection: 'row',
@@ -1035,7 +1280,7 @@ const menuStyles = StyleSheet.create({
     gap: 8,
   },
   profileName: {
-    fontSize: 15,
+    fontSize: 16,
     fontWeight: '800',
     color: colors.textPrimary,
     flexShrink: 1,
@@ -1062,31 +1307,20 @@ const menuStyles = StyleSheet.create({
     color: colors.liveDark,
   },
   profileSub: {
-    fontSize: 12,
+    fontSize: 12.5,
     color: colors.textSecondary,
+    lineHeight: 18,
   },
-  primaryLaunchBtn: {
-    backgroundColor: colors.accent,
+  guestAuthCard: {
+    backgroundColor: colors.surface,
     borderRadius: radii.lg,
-    paddingHorizontal: spacing.md,
-    paddingVertical: 14,
-    alignItems: 'center',
-    gap: 2,
-  },
-  primaryLaunchBtnText: {
-    fontSize: 14.5,
-    fontWeight: '800',
-    color: colors.textInverse,
-  },
-  primaryLaunchBtnSub: {
-    fontSize: 11.5,
-    color: colors.textInverseMuted,
-  },
-  authStack: {
-    gap: 12,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: spacing.md,
+    gap: 10,
   },
   oauthPrimaryBtn: {
-    height: 46,
+    height: 48,
     borderRadius: radii.lg,
     backgroundColor: colors.surface,
     borderWidth: 1,
@@ -1094,32 +1328,11 @@ const menuStyles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 9,
+    gap: 10,
   },
   oauthPrimaryText: {
-    fontSize: 14,
+    fontSize: 14.5,
     fontWeight: '700',
-    color: colors.textPrimary,
-  },
-  oauthSecondaryRow: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  oauthChipBtn: {
-    flex: 1,
-    height: 42,
-    borderRadius: radii.md,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-  },
-  oauthChipText: {
-    fontSize: 12.5,
-    fontWeight: '600',
     color: colors.textPrimary,
   },
   dividerRow: {
@@ -1134,7 +1347,7 @@ const menuStyles = StyleSheet.create({
     backgroundColor: colors.border,
   },
   dividerText: {
-    fontSize: 11.5,
+    fontSize: 12,
     fontWeight: '600',
     color: colors.textMuted,
   },
@@ -1142,12 +1355,12 @@ const menuStyles = StyleSheet.create({
     flexDirection: 'row',
     backgroundColor: colors.subtle,
     borderRadius: radii.md,
-    padding: 3,
+    padding: 4,
     gap: 4,
   },
   segmentBtn: {
     flex: 1,
-    height: 36,
+    height: 38,
     borderRadius: 9,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1161,7 +1374,7 @@ const menuStyles = StyleSheet.create({
     elevation: 1,
   },
   segmentText: {
-    fontSize: 12.5,
+    fontSize: 13,
     fontWeight: '700',
     color: colors.textSecondary,
   },
@@ -1173,17 +1386,25 @@ const menuStyles = StyleSheet.create({
     borderRadius: radii.lg,
     borderWidth: 1,
     borderColor: colors.border,
-    padding: spacing.md,
-    gap: 10,
+    padding: spacing.lg,
+    gap: 14,
+  },
+  fieldGroup: {
+    gap: 6,
+  },
+  fieldLabel: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: colors.textSecondary,
   },
   input: {
-    height: 46,
+    height: 48,
     borderRadius: radii.md,
     borderWidth: 1,
     borderColor: colors.borderStrong,
     backgroundColor: colors.surfaceElevated,
-    paddingHorizontal: 13,
-    fontSize: 14,
+    paddingHorizontal: 14,
+    fontSize: 14.5,
     color: colors.textPrimary,
   },
   otpInput: {
@@ -1193,28 +1414,27 @@ const menuStyles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
   },
   helperNote: {
-    fontSize: 11.5,
+    fontSize: 12,
     fontWeight: '600',
     color: colors.liveDark,
-    marginTop: -4,
   },
   inlineLinksRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    paddingHorizontal: 2,
+    paddingVertical: 2,
   },
   inlineLinkText: {
-    fontSize: 12,
+    fontSize: 12.5,
     fontWeight: '700',
     color: colors.textSecondary,
   },
   authBtnRow: {
     flexDirection: 'row',
-    gap: 8,
+    gap: 10,
   },
   secondaryBtn: {
     flex: 1,
-    height: 46,
+    height: 48,
     borderRadius: radii.md,
     backgroundColor: colors.subtle,
     alignItems: 'center',
@@ -1222,13 +1442,13 @@ const menuStyles = StyleSheet.create({
     paddingHorizontal: 12,
   },
   secondaryBtnText: {
-    fontSize: 13.5,
+    fontSize: 14,
     fontWeight: '700',
     color: colors.textPrimary,
   },
   primaryBtn: {
     flex: 1,
-    height: 46,
+    height: 48,
     borderRadius: radii.md,
     backgroundColor: colors.accent,
     alignItems: 'center',
@@ -1236,53 +1456,42 @@ const menuStyles = StyleSheet.create({
     paddingHorizontal: 14,
   },
   primaryBtnText: {
-    fontSize: 14,
+    fontSize: 14.5,
     fontWeight: '800',
     color: colors.textInverse,
   },
-  footerSwitchBtn: {
-    alignItems: 'center',
-    paddingVertical: 6,
-  },
-  footerSwitchMuted: {
-    fontSize: 13,
-    color: colors.textSecondary,
-  },
-  footerSwitchStrong: {
-    fontWeight: '800',
-    color: colors.textPrimary,
-  },
-  actionRowSplit: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  splitBtn: {
+  outlineBtn: {
     flex: 1,
-    height: 44,
-    borderRadius: radii.lg,
+    height: 48,
+    borderRadius: radii.md,
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.borderStrong,
     alignItems: 'center',
     justifyContent: 'center',
+    paddingHorizontal: 14,
   },
-  splitBtnText: {
-    fontSize: 13,
+  outlineBtnText: {
+    fontSize: 14,
     fontWeight: '700',
     color: colors.textPrimary,
   },
+  actionRowSplit: {
+    flexDirection: 'row',
+    gap: 10,
+  },
   splitBtnDanger: {
-    height: 44,
-    borderRadius: radii.lg,
+    height: 48,
+    borderRadius: radii.md,
     backgroundColor: colors.errorSoft,
     borderWidth: 1,
     borderColor: colors.errorBorder,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 16,
+    paddingHorizontal: 18,
   },
   splitBtnDangerText: {
-    fontSize: 13,
+    fontSize: 13.5,
     fontWeight: '800',
     color: colors.error,
   },
@@ -1295,15 +1504,15 @@ const menuStyles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
     paddingHorizontal: spacing.md,
-    paddingVertical: 13,
+    paddingVertical: 14,
   },
   listItemHighlight: {
     backgroundColor: colors.liveSoft,
     borderColor: colors.liveBorder,
   },
   listIconBox: {
-    width: 36,
-    height: 36,
+    width: 38,
+    height: 38,
     borderRadius: 11,
     backgroundColor: colors.subtle,
     alignItems: 'center',
@@ -1317,7 +1526,7 @@ const menuStyles = StyleSheet.create({
     gap: 2,
   },
   listItemTitle: {
-    fontSize: 14,
+    fontSize: 14.5,
     fontWeight: '700',
     color: colors.textPrimary,
   },
@@ -1325,7 +1534,7 @@ const menuStyles = StyleSheet.create({
     color: colors.liveDark,
   },
   listItemSub: {
-    fontSize: 12,
+    fontSize: 12.5,
     color: colors.textSecondary,
   },
   listItemSubHighlight: {

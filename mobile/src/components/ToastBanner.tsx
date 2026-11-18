@@ -13,6 +13,7 @@ export const ToastBanner: React.FC<ToastBannerProps> = ({ toast }) => {
 
   return (
     <View
+      pointerEvents="none"
       style={[
         styles.toastContainer,
         toast.type === 'success' && styles.toastSuccess,

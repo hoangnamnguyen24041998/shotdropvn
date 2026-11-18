@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { User } from '@supabase/supabase-js';
 import {
   isLikelyPhoneInput,
+  isOAuthProviderEnabled,
   mapAuthErrorMessage,
   normalizePhoneVN,
   sanitizeUsername,
@@ -11,7 +12,12 @@ import {
   type WebAuthProfile,
   type WebEntitlements,
 } from '@/lib/authHelpers';
-import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import {
+  SUPABASE_ANON_KEY,
+  SUPABASE_URL,
+  isSupabaseConfigured,
+  supabase,
+} from '@/lib/supabase';
 import type { SessionRecord } from '@/services/sessionRepository';
 
 const FREE_DEFAULTS: WebEntitlements = {
@@ -448,6 +454,18 @@ export function useWebAuth() {
       setErrorMsg(null);
       setStatusMsg(null);
       try {
+        const check = await isOAuthProviderEnabled(
+          SUPABASE_URL,
+          SUPABASE_ANON_KEY,
+          provider
+        );
+        if (check.checked && !check.enabled) {
+          setErrorMsg(
+            'Google chưa được bật trên Supabase Project (Auth > Providers > Google). Hãy bật Google Client ID & Secret hoặc dùng Email / @username.'
+          );
+          return false;
+        }
+
         const { error } = await supabase.auth.signInWithOAuth({
           provider,
           options: {

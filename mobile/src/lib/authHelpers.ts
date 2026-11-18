@@ -23,6 +23,30 @@ export function isLikelyPhoneInput(raw: string): boolean {
   return /^\+?[0-9\s.-]{9,15}$/.test(trimmed);
 }
 
+export async function isOAuthProviderEnabled(
+  supabaseUrl: string,
+  anonKey: string,
+  provider: 'google'
+): Promise<{ checked: boolean; enabled: boolean }> {
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3500);
+    const res = await fetch(`${supabaseUrl.replace(/\/$/, '')}/auth/v1/settings`, {
+      headers: { apikey: anonKey },
+      signal: controller.signal,
+    });
+    clearTimeout(timer);
+    if (!res.ok) return { checked: false, enabled: true };
+    const json = (await res.json()) as { external?: Record<string, boolean> };
+    return {
+      checked: true,
+      enabled: Boolean(json?.external?.[provider]),
+    };
+  } catch {
+    return { checked: false, enabled: true };
+  }
+}
+
 export function parseOAuthCallbackUrl(url: string): {
   code?: string;
   accessToken?: string;

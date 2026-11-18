@@ -8,6 +8,8 @@ import { AccountModal } from './components/AccountModal';
 import { encodeSdxBytes } from './lib/mediaDecoder';
 import {
   STORAGE_BUCKET,
+  SUPABASE_ANON_KEY,
+  SUPABASE_URL,
   getOrCreateDesktopDeviceId,
   supabase,
 } from './lib/supabase';
@@ -30,6 +32,7 @@ import {
 } from './lib/tauriBridge';
 import {
   isLikelyPhoneInput,
+  isOAuthProviderEnabled,
   mapAuthErrorMessage,
   normalizePhoneVN,
   sanitizeUsername,
@@ -984,6 +987,18 @@ export default function App() {
     setAuthError(null);
     setAuthStatus(null);
     try {
+      const check = await isOAuthProviderEnabled(
+        SUPABASE_URL,
+        SUPABASE_ANON_KEY,
+        provider
+      );
+      if (check.checked && !check.enabled) {
+        setAuthError(
+          'Google chưa được bật trên Supabase Project (Auth > Providers > Google). Hãy bật Google Client ID & Secret hoặc dùng Email / @username bên dưới.'
+        );
+        return false;
+      }
+
       const redirectTo = isTauriRuntime()
         ? await startOAuthLoopback()
         : `${window.location.origin}/`;
@@ -997,13 +1012,13 @@ export default function App() {
       });
       if (error || !data?.url) {
         setAuthError(
-          mapAuthErrorMessage(error || 'Không mở được trang đăng nhập OAuth.')
+          mapAuthErrorMessage(error || 'Không mở được trang đăng nhập Google.')
         );
         return false;
       }
       if (isTauriRuntime()) {
         await openShell(data.url);
-        setAuthStatus('Đang mở trình duyệt để xác thực tài khoản...');
+        setAuthStatus('Đang mở trình duyệt để xác thực Google...');
       }
       return true;
     } catch (err) {
@@ -1086,11 +1101,15 @@ export default function App() {
         sessions={sessions}
         activeSession={activeSession}
         creatingSession={creatingSession}
-        onSelectSession={setActiveSession}
+        isAccountOpen={isAccountOpen}
+        onSelectSession={(s) => {
+          setIsAccountOpen(false);
+          setActiveSession(s);
+        }}
         onCreateSession={handleCreateSession}
         onPairByCode={handlePairByCode}
         onEndSession={handleEndSession}
-        onOpenAccount={() => setIsAccountOpen(true)}
+        onOpenAccount={() => setIsAccountOpen((prev) => !prev)}
         onOpenUrl={(url) => {
           if (isTauriRuntime()) {
             void openShell(url);
@@ -1100,7 +1119,32 @@ export default function App() {
         }}
       />
 
-      <SyncWorkspace
+      {isAccountOpen ? (
+        <AccountModal
+          visible={isAccountOpen}
+          profile={userProfile}
+          entitlements={entitlements}
+          loading={authLoading}
+          errorMsg={authError}
+          statusMsg={authStatus}
+          onClearMessages={() => {
+            setAuthError(null);
+            setAuthStatus(null);
+          }}
+          onSignInIdentifier={handleSignInIdentifier}
+          onSignUpAccount={handleSignUpAccount}
+          onSendPhoneOtp={handleSendPhoneOtp}
+          onVerifyPhoneOtp={handleVerifyPhoneOtp}
+          onSendEmailOtp={handleSendEmailOtp}
+          onVerifyEmailOtp={handleVerifyEmailOtp}
+          onResetPassword={handleResetPassword}
+          onSignInOAuth={handleSignInOAuth}
+          onUpdateProfile={handleUpdateProfile}
+          onSignOut={handleSignOut}
+          onClose={() => setIsAccountOpen(false)}
+        />
+      ) : (
+        <SyncWorkspace
         activeSession={activeSession}
         photos={photos}
         folders={folders}
@@ -1176,27 +1220,8 @@ export default function App() {
             )
           );
         }}
-      />
-
-      <AccountModal
-        visible={isAccountOpen}
-        profile={userProfile}
-        entitlements={entitlements}
-        loading={authLoading}
-        errorMsg={authError}
-        statusMsg={authStatus}
-        onSignInIdentifier={handleSignInIdentifier}
-        onSignUpAccount={handleSignUpAccount}
-        onSendPhoneOtp={handleSendPhoneOtp}
-        onVerifyPhoneOtp={handleVerifyPhoneOtp}
-        onSendEmailOtp={handleSendEmailOtp}
-        onVerifyEmailOtp={handleVerifyEmailOtp}
-        onResetPassword={handleResetPassword}
-        onSignInOAuth={handleSignInOAuth}
-        onUpdateProfile={handleUpdateProfile}
-        onSignOut={handleSignOut}
-        onClose={() => setIsAccountOpen(false)}
-      />
+        />
+      )}
     </div>
   );
 }

@@ -19,6 +19,7 @@ interface SidebarRailProps {
   sessions: SessionRecord[];
   activeSession: SessionRecord | null;
   creatingSession: boolean;
+  isAccountOpen?: boolean;
   onSelectSession: (session: SessionRecord) => void;
   onCreateSession: (title?: string) => Promise<void>;
   onPairByCode: (code: string) => Promise<void>;
@@ -33,6 +34,7 @@ export const SidebarRail: React.FC<SidebarRailProps> = ({
   sessions,
   activeSession,
   creatingSession,
+  isAccountOpen = false,
   onSelectSession,
   onCreateSession,
   onPairByCode,
@@ -92,21 +94,41 @@ export const SidebarRail: React.FC<SidebarRailProps> = ({
             type="button"
             onClick={onOpenAccount}
             aria-label="Tài khoản và gói dịch vụ"
-            className="h-8 pl-1.5 pr-2.5 rounded-full bg-white border border-[#CFCEC8] hover:bg-[#FAFAF8] transition-colors flex items-center gap-1.5 cursor-pointer shrink-0 max-w-[132px]"
+            aria-pressed={isAccountOpen}
+            className={`h-8 pl-1.5 pr-2.5 rounded-full border transition-colors flex items-center gap-1.5 cursor-pointer shrink-0 max-w-[132px] ${
+              isAccountOpen
+                ? 'bg-[#111110] border-[#111110] text-white'
+                : 'bg-white border-[#CFCEC8] hover:bg-[#FAFAF8] text-[#111110]'
+            }`}
           >
             {userDisplayName ? (
-              <span className="w-5 h-5 rounded-full bg-[#111110] text-white text-[10px] font-extrabold flex items-center justify-center shrink-0">
+              <span
+                className={`w-5 h-5 rounded-full text-[10px] font-extrabold flex items-center justify-center shrink-0 ${
+                  isAccountOpen
+                    ? 'bg-white text-[#111110]'
+                    : 'bg-[#111110] text-white'
+                }`}
+              >
                 {userDisplayName.charAt(0).toUpperCase()}
               </span>
             ) : (
-              <User className="w-3.5 h-3.5 text-[#111110] shrink-0" strokeWidth={1.9} />
+              <User
+                className={`w-3.5 h-3.5 shrink-0 ${
+                  isAccountOpen ? 'text-white' : 'text-[#111110]'
+                }`}
+                strokeWidth={1.9}
+              />
             )}
-            <span className="text-[11px] font-semibold text-[#111110] truncate">
-              {userDisplayName || 'Đăng nhập'}
+            <span className="text-[11px] font-semibold truncate">
+              {userDisplayName || 'Tài khoản'}
             </span>
             <span
               className={`text-[9.5px] font-bold uppercase shrink-0 ${
-                isPro ? 'text-[#166534]' : 'text-[#686761]'
+                isAccountOpen
+                  ? 'text-[#D6D6D1]'
+                  : isPro
+                    ? 'text-[#166534]'
+                    : 'text-[#686761]'
               }`}
             >
               {isPro ? 'Pro' : 'Free'}
@@ -148,7 +170,7 @@ export const SidebarRail: React.FC<SidebarRailProps> = ({
               onClick={onOpenAccount}
               className="text-[11px] font-semibold text-[#111110] underline underline-offset-2 hover:text-[#4A4945] cursor-pointer"
             >
-              Đăng nhập
+              Đăng nhập / Đăng ký
             </button>
           )}
         </div>

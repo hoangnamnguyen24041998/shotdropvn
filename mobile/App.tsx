@@ -52,8 +52,8 @@ import { ToastBanner } from './src/components/ToastBanner';
 import { styles } from './src/styles/appStyles';
 import { colors, spacing } from './src/theme/tokens';
 
-export const APP_VERSION = '1.2.26';
-export const APP_BUILD = 29;
+export const APP_VERSION = '1.2.27';
+export const APP_BUILD = 30;
 
 export default function App() {
   const { width: windowWidth } = useWindowDimensions();
@@ -77,6 +77,8 @@ export default function App() {
     user: authUser,
     entitlements,
     authLoading,
+    authFeedback,
+    clearAuthFeedback,
     signInWithIdentifier,
     signUpAccount,
     sendPhoneOtp,
@@ -678,12 +680,13 @@ export default function App() {
         onClose={() => setIsSessionSwitcherVisible(false)}
       />
 
-      {/* User Info & OTA Update Sheet */}
+      {/* Full-Screen Account, Auth & OTA View */}
       <UserMenuModal
         visible={isUserMenuVisible}
         user={authUser}
         entitlements={entitlements}
         authLoading={authLoading}
+        authFeedback={authFeedback}
         appVersion={APP_VERSION}
         appBuild={APP_BUILD}
         runtimeVersion={otaRuntimeVersion}
@@ -693,6 +696,7 @@ export default function App() {
         isDownloadingOta={isDownloadingOta}
         isOtaUpdateReady={isOtaUpdateReady}
         androidBottomInset={androidBottomInset}
+        onClearFeedback={clearAuthFeedback}
         onSignInIdentifier={signInWithIdentifier}
         onSignUpAccount={signUpAccount}
         onSendPhoneOtp={sendPhoneOtp}

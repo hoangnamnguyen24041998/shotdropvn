@@ -13,7 +13,12 @@ export interface UserEntitlements {
   expiresAt: string | null;
 }
 
-export type OAuthProviderId = 'google' | 'apple' | 'facebook' | 'github';
+export type OAuthProviderId = 'google';
+
+export interface AuthFeedback {
+  type: 'success' | 'error' | 'info';
+  message: string;
+}
 
 export interface AuthUserSummary {
   id: string;

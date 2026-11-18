@@ -9,6 +9,9 @@ export { DEFAULT_SUPABASE_ANON_KEY, DEFAULT_SUPABASE_URL };
 
 const { url: supabaseUrl, anonKey: supabaseAnonKey } = webBackendConfig.supabase;
 
+export const SUPABASE_URL = supabaseUrl;
+export const SUPABASE_ANON_KEY = supabaseAnonKey;
+
 export const isSupabaseConfigured =
   Boolean(supabaseUrl) && Boolean(supabaseAnonKey);
 
