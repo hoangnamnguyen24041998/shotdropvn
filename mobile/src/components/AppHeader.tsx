@@ -1,6 +1,8 @@
 import React from 'react';
-import { Image, Text, View } from 'react-native';
+import { Image, Pressable, Text, View } from 'react-native';
+import { UserProfileIcon } from './Icons';
 import { styles } from '../styles/appStyles';
+import { colors } from '../theme/tokens';
 import type { ActiveSession, UsbCameraStatus } from '../types';
 
 interface AppHeaderProps {
@@ -9,15 +11,15 @@ interface AppHeaderProps {
   usbCameraStatus: UsbCameraStatus;
   wifiFtpRunning?: boolean;
   connectionMode?: 'otg' | 'wifi';
+  hasOtaUpdateReady?: boolean;
+  onOpenUserMenu?: () => void;
 }
 
 export const AppHeader: React.FC<AppHeaderProps> = ({
   appVersion,
-  usbCameraStatus,
-  wifiFtpRunning = false,
+  hasOtaUpdateReady = false,
+  onOpenUserMenu,
 }) => {
-  const showStandbyBadge = !usbCameraStatus.connected && !wifiFtpRunning;
-
   return (
     <View style={styles.header}>
       <View style={styles.brandRow}>
@@ -35,30 +37,23 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
         </View>
       </View>
 
-      {/* <View style={styles.headerActionsRow}>
-        {wifiFtpRunning && (
-          <View style={[styles.statusBadge, styles.statusBadgeLive]}>
-            <View style={[styles.statusDot, styles.dotLive]} />
-            <Text style={[styles.statusBadgeText, styles.statusBadgeTextLive]}>
-              WIFI FTP
-            </Text>
-          </View>
-        )}
-        {usbCameraStatus.connected && (
-          <View style={[styles.statusBadge, styles.statusBadgeLive]}>
-            <View style={[styles.statusDot, styles.dotLive]} />
-            <Text style={[styles.statusBadgeText, styles.statusBadgeTextLive]}>
-              OTG LIVE
-            </Text>
-          </View>
-        )}
-        {showStandbyBadge && (
-          <View style={[styles.statusBadge, styles.statusBadgeStandby]}>
-            <View style={[styles.statusDot, styles.dotStandby]} />
-            <Text style={styles.statusBadgeText}>CHỜ KẾT NỐI</Text>
-          </View>
-        )}
-      </View> */}
+      {onOpenUserMenu && (
+        <View style={styles.headerActionsRow}>
+          <Pressable
+            onPress={onOpenUserMenu}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel="Mở thông tin người dùng và cài đặt"
+            style={({ pressed }) => [
+              styles.headerSettingsBtn,
+              pressed && styles.subtlePressed,
+            ]}
+          >
+            <UserProfileIcon size={18} color={colors.textPrimary} />
+            {hasOtaUpdateReady && <View style={styles.headerUserDot} />}
+          </Pressable>
+        </View>
+      )}
     </View>
   );
 };

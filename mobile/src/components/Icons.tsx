@@ -487,3 +487,21 @@ export function RefreshIcon({
   );
 }
 
+export function UserProfileIcon({
+  size = iconSizes.md,
+  color = colors.textPrimary,
+  strokeWidth = 1.9,
+}: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Circle cx="12" cy="8" r="4" stroke={color} strokeWidth={strokeWidth} />
+      <Path
+        d="M4.5 20.5a7.5 7.5 0 0 1 15 0"
+        stroke={color}
+        strokeWidth={strokeWidth}
+        strokeLinecap="round"
+      />
+    </Svg>
+  );
+}
+

@@ -42,14 +42,15 @@ import { SelectionFloatingBar } from './src/components/SelectionFloatingBar';
 import { SelectionMenuModal } from './src/components/SelectionMenuModal';
 import { CameraOtgPickerModal } from './src/components/CameraOtgPickerModal';
 import { DeletingSpinnerModal } from './src/components/DeletingSpinnerModal';
+import { UserMenuModal } from './src/components/UserMenuModal';
 import { ToastBanner } from './src/components/ToastBanner';
 
 // Styles & Tokens
 import { styles } from './src/styles/appStyles';
 import { colors } from './src/theme/tokens';
 
-export const APP_VERSION = '1.2.24';
-export const APP_BUILD = 27;
+export const APP_VERSION = '1.2.25';
+export const APP_BUILD = 28;
 
 export default function App() {
   const { toast, showToast } = useToast();
@@ -57,6 +58,7 @@ export default function App() {
     isChecking: isCheckingOta,
     isDownloading: isDownloadingOta,
     isUpdateReady: isOtaUpdateReady,
+    runtimeVersion: otaRuntimeVersion,
     updateId: otaUpdateId,
     isEmbeddedLaunch,
     checkForOtaUpdate,
@@ -67,6 +69,7 @@ export default function App() {
     useState<boolean>(false);
   const [connectionMode, setConnectionMode] = useState<ConnectionMode>("otg");
   const [isGuideVisible, setIsGuideVisible] = useState<boolean>(false);
+  const [isUserMenuVisible, setIsUserMenuVisible] = useState<boolean>(false);
   const [androidBottomInset, setAndroidBottomInset] = useState<number>(
     Platform.OS === "android" ? 48 : 0,
   );
@@ -369,6 +372,8 @@ export default function App() {
         usbCameraStatus={usbCameraStatus}
         wifiFtpRunning={isWifiFtpEnabled && wifiFtpStatus.running}
         connectionMode={connectionMode}
+        hasOtaUpdateReady={isOtaUpdateReady}
+        onOpenUserMenu={() => setIsUserMenuVisible(true)}
       />
 
       <FlatList
@@ -563,44 +568,7 @@ export default function App() {
           <View style={styles.versionFooterWrap}>
             <Text style={styles.versionFooterText}>
               ShotDropVN Studio • Version {APP_VERSION} (Build {APP_BUILD})
-              {otaUpdateId && !isEmbeddedLaunch
-                ? ` • OTA ${otaUpdateId.slice(0, 6)}`
-                : ''}
             </Text>
-            <Pressable
-              onPress={() =>
-                isOtaUpdateReady
-                  ? void applyOtaUpdate()
-                  : void checkForOtaUpdate(true)
-              }
-              disabled={isCheckingOta || isDownloadingOta}
-              accessibilityRole="button"
-              accessibilityLabel={
-                isOtaUpdateReady
-                  ? 'Khởi động lại để áp dụng bản cập nhật OTA'
-                  : 'Kiểm tra bản cập nhật OTA'
-              }
-              style={({ pressed }) => [
-                styles.otaActionPill,
-                isOtaUpdateReady && styles.otaActionPillReady,
-                pressed && styles.primaryPressed,
-              ]}
-            >
-              <Text
-                style={[
-                  styles.otaActionPillText,
-                  isOtaUpdateReady && styles.otaActionPillTextReady,
-                ]}
-              >
-                {isOtaUpdateReady
-                  ? 'Đã có bản OTA mới • Chạm để áp dụng'
-                  : isDownloadingOta
-                    ? 'Đang tải bản cập nhật OTA...'
-                    : isCheckingOta
-                      ? 'Đang kiểm tra OTA...'
-                      : 'Kiểm tra cập nhật OTA'}
-              </Text>
-            </Pressable>
           </View>
         }
       />
@@ -663,6 +631,23 @@ export default function App() {
         wifiFtpStatus={wifiFtpStatus}
         onSwitchConnectionMode={(mode) => setConnectionMode(mode)}
         onClose={() => setIsGuideVisible(false)}
+      />
+
+      {/* User Info & OTA Update Sheet */}
+      <UserMenuModal
+        visible={isUserMenuVisible}
+        appVersion={APP_VERSION}
+        appBuild={APP_BUILD}
+        runtimeVersion={otaRuntimeVersion}
+        otaUpdateId={otaUpdateId}
+        isEmbeddedLaunch={isEmbeddedLaunch}
+        isCheckingOta={isCheckingOta}
+        isDownloadingOta={isDownloadingOta}
+        isOtaUpdateReady={isOtaUpdateReady}
+        androidBottomInset={androidBottomInset}
+        onCheckOtaUpdate={() => void checkForOtaUpdate(true)}
+        onApplyOtaUpdate={() => void applyOtaUpdate()}
+        onClose={() => setIsUserMenuVisible(false)}
       />
 
       {/* Deleting Spinner Modal */}
