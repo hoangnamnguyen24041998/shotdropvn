@@ -24,7 +24,7 @@ drop policy if exists "profiles_insert_own" on public.profiles;
 create policy "profiles_insert_own"
     on public.profiles for insert
     to authenticated
-    with check (auth.uid() = id);
+    with check ((select auth.uid()) = id);
 
 -- ---------------------------------------------------------
 -- 2. Normalize VN phone numbers consistently (09xx -> +849xx)
@@ -33,6 +33,7 @@ create or replace function public.normalize_shotdrop_phone(raw_phone text)
 returns text
 language plpgsql
 immutable
+set search_path = public
 as $$
 declare
     cleaned text;

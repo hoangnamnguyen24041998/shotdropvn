@@ -33,24 +33,27 @@ create table if not exists public.subscriptions (
 alter table public.profiles      enable row level security;
 alter table public.subscriptions enable row level security;
 
+grant select, insert, update on public.profiles to authenticated;
+grant select on public.subscriptions to authenticated;
+
 drop policy if exists "profiles_select_own" on public.profiles;
 create policy "profiles_select_own"
     on public.profiles for select
     to authenticated
-    using (auth.uid() = id);
+    using ((select auth.uid()) = id);
 
 drop policy if exists "profiles_update_own" on public.profiles;
 create policy "profiles_update_own"
     on public.profiles for update
     to authenticated
-    using (auth.uid() = id)
-    with check (auth.uid() = id);
+    using ((select auth.uid()) = id)
+    with check ((select auth.uid()) = id);
 
 drop policy if exists "subscriptions_select_own" on public.subscriptions;
 create policy "subscriptions_select_own"
     on public.subscriptions for select
     to authenticated
-    using (auth.uid() = user_id);
+    using ((select auth.uid()) = user_id);
 
 -- Auto-create profile + free subscription when a new auth user signs up
 create or replace function public.handle_new_shotdrop_user()
