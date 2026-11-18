@@ -25,7 +25,6 @@ import {
   setFtpAutoPush,
   setSyncRootFolder,
   startFtpServer,
-  startOAuthLoopback,
   startOutboxWatcher,
   stopFtpServer,
   stopOutboxWatcher,
@@ -35,8 +34,11 @@ import {
   isOAuthProviderEnabled,
   mapAuthErrorMessage,
   normalizePhoneVN,
+  parseOAuthCallbackUrl,
   sanitizeUsername,
 } from './lib/authHelpers';
+
+const DESKTOP_OAUTH_REDIRECT_URI = 'vn.shotdrop.desktop://auth-callback';
 import type { User } from '@supabase/supabase-js';
 import type {
   AuthUserProfile,
@@ -274,34 +276,28 @@ export default function App() {
         void (async () => {
           const urlStr = evt.payload;
           try {
-            const parsed = new URL(urlStr);
-            const code = parsed.searchParams.get('code');
-            const accessToken = parsed.searchParams.get('access_token');
-            const refreshToken = parsed.searchParams.get('refresh_token');
-            const errDesc =
-              parsed.searchParams.get('error_description') ||
-              parsed.searchParams.get('error');
-            if (errDesc) {
-              setAuthError(mapAuthErrorMessage(errDesc));
+            const parsed = parseOAuthCallbackUrl(urlStr);
+            if (parsed.errorDescription) {
+              setAuthError(mapAuthErrorMessage(parsed.errorDescription));
               return;
             }
             setAuthLoading(true);
-            if (code) {
-              const { error } = await supabase.auth.exchangeCodeForSession(code);
+            if (parsed.code) {
+              const { error } = await supabase.auth.exchangeCodeForSession(parsed.code);
               if (error) setAuthError(mapAuthErrorMessage(error));
               else {
                 setAuthError(null);
-                setAuthStatus('Đăng nhập OAuth thành công!');
+                setAuthStatus('Đăng nhập Google thành công!');
               }
-            } else if (accessToken && refreshToken) {
+            } else if (parsed.accessToken && parsed.refreshToken) {
               const { error } = await supabase.auth.setSession({
-                access_token: accessToken,
-                refresh_token: refreshToken,
+                access_token: parsed.accessToken,
+                refresh_token: parsed.refreshToken,
               });
               if (error) setAuthError(mapAuthErrorMessage(error));
               else {
                 setAuthError(null);
-                setAuthStatus('Đăng nhập OAuth thành công!');
+                setAuthStatus('Đăng nhập Google thành công!');
               }
             }
           } catch (err) {
@@ -1000,8 +996,8 @@ export default function App() {
       }
 
       const redirectTo = isTauriRuntime()
-        ? await startOAuthLoopback()
-        : `${window.location.origin}/`;
+        ? DESKTOP_OAUTH_REDIRECT_URI
+        : `${window.location.origin}/auth/callback`;
 
       const { data, error } = await supabase.auth.signInWithOAuth({
         provider,

@@ -122,10 +122,6 @@ export async function setFtpAutoPush(enabled: boolean): Promise<FtpStatus> {
   return invoke<FtpStatus>('set_ftp_auto_push', { enabled });
 }
 
-export async function startOAuthLoopback(): Promise<string> {
-  return invoke<string>('start_oauth_loopback');
-}
-
 export function revealInFolder(path: string): Promise<void> {
   return invoke('reveal_in_folder', { path });
 }

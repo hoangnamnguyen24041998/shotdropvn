@@ -23,6 +23,41 @@ export function isLikelyPhoneInput(raw: string): boolean {
   return /^\+?[0-9\s.-]{9,15}$/.test(trimmed);
 }
 
+export function parseOAuthCallbackUrl(url: string): {
+  code?: string;
+  accessToken?: string;
+  refreshToken?: string;
+  errorDescription?: string;
+} {
+  try {
+    const [baseAndQuery, hashPart = ''] = url.split('#');
+    const queryIdx = baseAndQuery.indexOf('?');
+    const queryStr = queryIdx >= 0 ? baseAndQuery.slice(queryIdx + 1) : '';
+    const queryParams = new URLSearchParams(queryStr);
+    const hashParams = new URLSearchParams(hashPart);
+
+    const code = queryParams.get('code') || undefined;
+    const accessToken =
+      hashParams.get('access_token') ||
+      queryParams.get('access_token') ||
+      undefined;
+    const refreshToken =
+      hashParams.get('refresh_token') ||
+      queryParams.get('refresh_token') ||
+      undefined;
+    const errorDescription =
+      queryParams.get('error_description') ||
+      hashParams.get('error_description') ||
+      queryParams.get('error') ||
+      hashParams.get('error') ||
+      undefined;
+
+    return { code, accessToken, refreshToken, errorDescription };
+  } catch {
+    return {};
+  }
+}
+
 export async function isOAuthProviderEnabled(
   supabaseUrl: string,
   anonKey: string,

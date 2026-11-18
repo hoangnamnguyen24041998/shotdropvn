@@ -1,5 +1,4 @@
 mod ftp_server;
-mod oauth;
 mod sdx;
 mod sync_engine;
 
@@ -13,8 +12,9 @@ use sync_engine::{
 use tauri::{
   menu::{Menu, MenuItem},
   tray::TrayIconBuilder,
-  AppHandle, Manager, State,
+  AppHandle, Emitter, Manager, State,
 };
+use tauri_plugin_deep_link::DeepLinkExt;
 
 struct AppState {
   sync: Arc<SyncEngine>,
@@ -170,11 +170,6 @@ fn set_ftp_auto_push(state: State<'_, AppState>, enabled: bool) -> FtpStatus {
 }
 
 #[tauri::command]
-fn start_oauth_loopback(app: AppHandle) -> Result<String, String> {
-  oauth::start_loopback_listener(app)
-}
-
-#[tauri::command]
 fn reveal_in_folder(path: String) -> Result<(), String> {
   #[cfg(target_os = "macos")]
   {
@@ -203,9 +198,32 @@ fn reveal_in_folder(path: String) -> Result<(), String> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
   tauri::Builder::default()
+    .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+      if let Some(win) = app.get_webview_window("main") {
+        let _ = win.show();
+        let _ = win.set_focus();
+      }
+    }))
+    .plugin(tauri_plugin_deep_link::init())
     .plugin(tauri_plugin_dialog::init())
     .plugin(tauri_plugin_shell::init())
     .setup(|app| {
+      #[cfg(any(target_os = "linux", windows))]
+      {
+        let _ = app.deep_link().register_all();
+      }
+
+      let deep_link_handle = app.handle().clone();
+      app.deep_link().on_open_url(move |event| {
+        for url in event.urls() {
+          let _ = deep_link_handle.emit("oauth-callback", url.to_string());
+        }
+        if let Some(win) = deep_link_handle.get_webview_window("main") {
+          let _ = win.show();
+          let _ = win.set_focus();
+        }
+      });
+
       let data_dir = app
         .path()
         .app_data_dir()
@@ -263,7 +281,6 @@ pub fn run() {
       stop_ftp_server,
       get_ftp_status,
       set_ftp_auto_push,
-      start_oauth_loopback,
       reveal_in_folder
     ])
     .run(tauri::generate_context!())
