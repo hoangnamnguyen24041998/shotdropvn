@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-11-19T05:51:49.097Z",
+  "updatedAt": "2026-11-19T09:31:28.262Z",
   "releases": {
     "production": {
       "1.2.24": {
@@ -148,16 +148,16 @@
       },
       "1.2.30": {
         "ios": {
-          "id": "2d7d4fea-2089-41c6-8e72-27fc4aa44f98",
-          "createdAt": "2026-11-19T05:51:49.097Z",
+          "id": "3bd81caa-0c31-456d-b24f-3a4a5d0f79ca",
+          "createdAt": "2026-11-19T09:31:28.262Z",
           "runtimeVersion": "1.2.30",
           "version": "1.2.30",
           "launchAsset": {
-            "hash": "rBRWpHB4G6bsaV-L-8FRcyoWh1tkdFo-OXMyAa5Mr3g",
-            "key": "905b14e583fc6cc159e77a0cef9ede3d",
+            "hash": "_cU0KNdWa41qqjFY-S8P25tX9_ihaMcGdKJ53WvRyFg",
+            "key": "4d75c1c9df3e7b0d6c61707cc8c78eb4",
             "contentType": "application/javascript",
             "fileExtension": ".hbc",
-            "path": "/ota/production/1.2.30/ios/bundle-905b14e583fc6cc159e77a0cef9ede3d.hbc"
+            "path": "/ota/production/1.2.30/ios/bundle-4d75c1c9df3e7b0d6c61707cc8c78eb4.hbc"
           },
           "assets": [
             {
@@ -171,16 +171,16 @@
           "metadata": {}
         },
         "android": {
-          "id": "ca365020-e0f9-4741-bbd1-983abccf3899",
-          "createdAt": "2026-11-19T05:51:49.097Z",
+          "id": "6a42af65-23da-4f72-9126-0b2736481920",
+          "createdAt": "2026-11-19T09:31:28.262Z",
           "runtimeVersion": "1.2.30",
           "version": "1.2.30",
           "launchAsset": {
-            "hash": "0WrUNuqIu9_evvL32pIBXIkVY8eJDWJ8dQS2tR26_hA",
-            "key": "2a7af6f9410c1184bfd8b0542385cd46",
+            "hash": "mLlLrm8PVe3R-KX5TgeDQyT3Pi5UwsstwuneztfCCYM",
+            "key": "d9d6247c4cfa1aed8d559cf603f3387c",
             "contentType": "application/javascript",
             "fileExtension": ".hbc",
-            "path": "/ota/production/1.2.30/android/bundle-2a7af6f9410c1184bfd8b0542385cd46.hbc"
+            "path": "/ota/production/1.2.30/android/bundle-d9d6247c4cfa1aed8d559cf603f3387c.hbc"
           },
           "assets": [
             {

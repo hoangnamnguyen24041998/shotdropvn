@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Linking } from 'react-native';
 import { decode } from 'base64-arraybuffer';
 import * as FileSystem from 'expo-file-system/legacy';
+import * as WebBrowser from 'expo-web-browser';
 import type { Session, User } from '@supabase/supabase-js';
 import {
   isLikelyPhoneInput,
@@ -22,6 +23,8 @@ import type {
 
 const AUTH_SESSION_FILE = 'shotdrop_auth_session.json';
 const MOBILE_OAUTH_REDIRECT_URI = 'vn.shotdrop.mobile://auth-callback';
+
+WebBrowser.maybeCompleteAuthSession();
 
 export const DEFAULT_FREE_ENTITLEMENTS: UserEntitlements = {
   plan: 'free',
@@ -94,6 +97,7 @@ export function useAuthAndPlan(options?: {
   const onSignedOutRef = useRef(options?.onSignedOut);
   onSignedOutRef.current = options?.onSignedOut;
   const signingOutRef = useRef(false);
+  const lastOAuthUrlRef = useRef<string | null>(null);
   const [user, setUser] = useState<AuthUserSummary | null>(null);
   const [entitlements, setEntitlements] = useState<UserEntitlements>(
     DEFAULT_FREE_ENTITLEMENTS
@@ -319,6 +323,8 @@ export function useAuthAndPlan(options?: {
     async (rawUrl: string | null) => {
       if (!rawUrl || !rawUrl.startsWith('vn.shotdrop.mobile://')) return;
       if (!isSupabaseReady()) return;
+      if (lastOAuthUrlRef.current === rawUrl) return;
+      lastOAuthUrlRef.current = rawUrl;
 
       const parsed = parseOAuthCallbackUrl(rawUrl);
       if (parsed.errorDescription) {
@@ -773,8 +779,24 @@ export function useAuthAndPlan(options?: {
           );
           return false;
         }
-        await Linking.openURL(data.url);
-        return true;
+
+        lastOAuthUrlRef.current = null;
+        // Use in-app ASWebAuthenticationSession (iOS) / same-task Custom Tab (Android)
+        // so the auth browser dismisses automatically on vn.shotdrop.mobile://auth-callback
+        const result = await WebBrowser.openAuthSessionAsync(
+          data.url,
+          MOBILE_OAUTH_REDIRECT_URI,
+          {
+            createTask: false,
+            showInRecents: false,
+            preferEphemeralSession: false,
+          }
+        );
+        if (result.type === 'success' && result.url) {
+          await handleOAuthDeepLink(result.url);
+          return true;
+        }
+        return false;
       } catch (err) {
         notifyAuth('error', mapAuthErrorMessage(err));
         return false;
@@ -782,7 +804,7 @@ export function useAuthAndPlan(options?: {
         setAuthLoading(false);
       }
     },
-    [notifyAuth]
+    [handleOAuthDeepLink, notifyAuth]
   );
 
   const updateProfile = useCallback(

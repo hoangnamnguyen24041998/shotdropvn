@@ -68,7 +68,8 @@
           "photoLibraryPermission": "Cho phép ShotDrop chọn ảnh từ thư viện để tải lên phiên chụp."
         }
       ],
-      "./plugins/withIosNativeModules"
+      "./plugins/withIosNativeModules",
+      "expo-web-browser"
     ]
   }
 }
