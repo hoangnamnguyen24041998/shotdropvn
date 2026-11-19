@@ -1,8 +1,31 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import * as Updates from 'expo-updates';
+import {
+  useInAppUpdate,
+  type UpdateInfo,
+  type UpdateStatus,
+} from '@nameisjayant/react-native-in-app-update';
 
 const MIN_AUTO_CHECK_INTERVAL_MS = 3 * 60 * 1000;
+
+function formatStoreUpdateError(err: Error | null): string {
+  const raw = err?.message || '';
+  const lower = raw.toLowerCase();
+  if (
+    lower.includes('not owned') ||
+    lower.includes('app not owned') ||
+    lower.includes('play store') ||
+    lower.includes('error_app_not_owned') ||
+    lower.includes('error_api_not_available') ||
+    lower.includes('-10') ||
+    lower.includes('-9') ||
+    lower.includes('-3')
+  ) {
+    return 'Bản cài đặt ngoài Google Play / App Store — cập nhật JS dùng OTA ngay phía trên.';
+  }
+  return raw || 'Không kiểm tra được bản Store lúc này.';
+}
 
 function formatOtaErrorMessage(err: unknown): string {
   const raw = err instanceof Error ? err.message : String(err || '');
@@ -42,13 +65,18 @@ export interface OtaUpdateState {
   runtimeVersion: string | null;
   updateId: string | null;
   isEmbeddedLaunch: boolean;
+  storeUpdateStatus: UpdateStatus;
+  storeUpdateInfo: UpdateInfo | null;
+  storeProgress: number;
   checkForOtaUpdate: (manual?: boolean) => Promise<void>;
   applyOtaUpdate: () => Promise<void>;
+  checkStoreUpdate: () => Promise<void>;
+  completeStoreUpdate: () => Promise<void>;
 }
 
 /**
- * Wraps expo-updates for silent background checks + manual check/apply in UI.
- * Gracefully disables itself during __DEV__ or when Updates.isEnabled is false.
+ * Combines expo-updates (instant JS OTA over Vercel) with
+ * @nameisjayant/react-native-in-app-update (Google Play / App Store native updates).
  */
 export function useOtaUpdates(options?: {
   onShowToast?: (type: 'success' | 'error' | 'info', message: string) => void;
@@ -63,6 +91,31 @@ export function useOtaUpdates(options?: {
   const [isUpdateReady, setIsUpdateReady] = useState<boolean>(false);
   const lastCheckAtRef = useRef<number>(0);
   const inFlightRef = useRef<boolean>(false);
+  const manualStoreCheckRef = useRef<boolean>(false);
+
+  const {
+    status: storeUpdateStatus,
+    updateInfo: storeUpdateInfo,
+    error: storeUpdateError,
+    progress: storeProgress,
+    checkNow: runStoreUpdateCheck,
+    completeUpdate: completeStoreUpdate,
+  } = useInAppUpdate({
+    mandatory: false,
+    type: 'flexible',
+    checkOnMount: !__DEV__,
+    checkOnResume: false,
+    enabled: !__DEV__,
+  });
+
+  useEffect(() => {
+    if (storeUpdateStatus === 'downloaded') {
+      onShowToastRef.current?.(
+        'success',
+        'Đã tải bản Store mới — chạm "Cài bản Store mới" để cập nhật.'
+      );
+    }
+  }, [storeUpdateStatus]);
 
   const checkForOtaUpdate = useCallback(
     async (manual = false) => {
@@ -132,6 +185,33 @@ export function useOtaUpdates(options?: {
     }
   }, [isOtaSupported]);
 
+  const checkStoreUpdate = useCallback(async () => {
+    if (__DEV__) {
+      onShowToastRef.current?.(
+        'info',
+        'Kiểm tra Google Play / App Store chỉ chạy trên bản build Release.'
+      );
+      return;
+    }
+    manualStoreCheckRef.current = true;
+    await runStoreUpdateCheck();
+  }, [runStoreUpdateCheck]);
+
+  useEffect(() => {
+    if (!manualStoreCheckRef.current) return;
+    if (storeUpdateStatus === 'checking' || storeUpdateStatus === 'prompting') {
+      return;
+    }
+    manualStoreCheckRef.current = false;
+    if (storeUpdateStatus === 'up_to_date') {
+      onShowToastRef.current?.('info', 'Bản trên Store đã là mới nhất.');
+    } else if (storeUpdateStatus === 'error') {
+      onShowToastRef.current?.('info', formatStoreUpdateError(storeUpdateError));
+    } else if (storeUpdateStatus === 'unsupported') {
+      onShowToastRef.current?.('info', 'Nền tảng này không hỗ trợ cập nhật qua Store.');
+    }
+  }, [storeUpdateError, storeUpdateStatus]);
+
   useEffect(() => {
     if (!isOtaSupported) return;
     void checkForOtaUpdate(false);
@@ -155,7 +235,12 @@ export function useOtaUpdates(options?: {
     runtimeVersion: Updates.runtimeVersion ?? null,
     updateId: Updates.updateId ?? null,
     isEmbeddedLaunch: Updates.isEmbeddedLaunch,
+    storeUpdateStatus,
+    storeUpdateInfo,
+    storeProgress,
     checkForOtaUpdate,
     applyOtaUpdate,
+    checkStoreUpdate,
+    completeStoreUpdate,
   };
 }

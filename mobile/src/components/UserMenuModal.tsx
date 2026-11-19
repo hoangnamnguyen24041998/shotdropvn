@@ -33,6 +33,7 @@ import type {
   OAuthProviderId,
   UserEntitlements,
 } from '../types';
+import type { UpdateStatus } from '@nameisjayant/react-native-in-app-update';
 
 type SheetScreen = 'menu' | 'auth' | 'profile_edit' | 'pro_upgrade';
 type AuthView = 'signin' | 'signup' | 'email_otp' | 'reset';
@@ -61,6 +62,9 @@ interface UserMenuModalProps {
   isCheckingOta: boolean;
   isDownloadingOta: boolean;
   isOtaUpdateReady: boolean;
+  storeUpdateStatus?: UpdateStatus;
+  storeProgress?: number;
+  storeAvailableVersion?: string | null;
   androidBottomInset?: number;
   onClearFeedback: () => void;
   onSignInIdentifier: (identifier: string, password: string) => Promise<boolean>;
@@ -79,6 +83,8 @@ interface UserMenuModalProps {
   onOpenSessions: () => void;
   onCheckOtaUpdate: () => void;
   onApplyOtaUpdate: () => void;
+  onCheckStoreUpdate?: () => void;
+  onCompleteStoreUpdate?: () => void;
   onClose: () => void;
 }
 
@@ -97,6 +103,9 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
   isCheckingOta,
   isDownloadingOta,
   isOtaUpdateReady,
+  storeUpdateStatus = 'idle',
+  storeProgress = 0,
+  storeAvailableVersion = null,
   androidBottomInset = 0,
   onClearFeedback,
   onSignInIdentifier,
@@ -113,6 +122,8 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
   onOpenSessions,
   onCheckOtaUpdate,
   onApplyOtaUpdate,
+  onCheckStoreUpdate,
+  onCompleteStoreUpdate,
   onClose,
 }) => {
   const [screen, setScreen] = useState<SheetScreen>('menu');
@@ -688,6 +699,77 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
                   </Text>
                 </View>
               </Pressable>
+
+              {onCheckStoreUpdate && (
+                <Pressable
+                  onPress={() =>
+                    storeUpdateStatus === 'downloaded' && onCompleteStoreUpdate
+                      ? onCompleteStoreUpdate()
+                      : onCheckStoreUpdate()
+                  }
+                  disabled={
+                    storeUpdateStatus === 'checking' ||
+                    storeUpdateStatus === 'installing'
+                  }
+                  accessibilityRole="button"
+                  style={({ pressed }) => [
+                    pageStyles.listItem,
+                    storeUpdateStatus === 'downloaded' &&
+                      pageStyles.listItemHighlight,
+                    pressed && pageStyles.pressed,
+                    (storeUpdateStatus === 'checking' ||
+                      storeUpdateStatus === 'installing') &&
+                      pageStyles.disabled,
+                  ]}
+                >
+                  <View
+                    style={[
+                      pageStyles.listIconBox,
+                      storeUpdateStatus === 'downloaded' &&
+                        pageStyles.listIconBoxHighlight,
+                    ]}
+                  >
+                    <RefreshIcon
+                      size={17}
+                      color={
+                        storeUpdateStatus === 'downloaded'
+                          ? colors.textInverse
+                          : colors.textPrimary
+                      }
+                    />
+                  </View>
+                  <View style={pageStyles.listTextCol}>
+                    <Text
+                      style={[
+                        pageStyles.listItemTitle,
+                        storeUpdateStatus === 'downloaded' &&
+                          pageStyles.listItemTitleHighlight,
+                      ]}
+                    >
+                      {storeUpdateStatus === 'downloaded'
+                        ? 'Cài bản Store mới ngay'
+                        : 'Cập nhật ứng dụng qua Store'}
+                    </Text>
+                    <Text
+                      style={[
+                        pageStyles.listItemSub,
+                        storeUpdateStatus === 'downloaded' &&
+                          pageStyles.listItemSubHighlight,
+                      ]}
+                    >
+                      {storeUpdateStatus === 'downloaded'
+                        ? 'Chạm để cài đặt và khởi động lại app'
+                        : storeUpdateStatus === 'downloading'
+                          ? `Đang tải bản Store... ${Math.round(storeProgress * 100)}%`
+                          : storeUpdateStatus === 'checking'
+                            ? 'Đang kiểm tra Play / App Store...'
+                            : storeAvailableVersion
+                              ? `Phát hiện bản Store v${storeAvailableVersion}`
+                              : 'Google Play / App Store In-App Update'}
+                    </Text>
+                  </View>
+                </Pressable>
+              )}
 
               <View style={pageStyles.metaRow}>
                 <Text style={pageStyles.metaText}>

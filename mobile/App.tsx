@@ -52,8 +52,8 @@ import { ToastBanner } from './src/components/ToastBanner';
 import { styles } from './src/styles/appStyles';
 import { colors, spacing } from './src/theme/tokens';
 
-export const APP_VERSION = '1.2.28';
-export const APP_BUILD = 31;
+export const APP_VERSION = '1.2.29';
+export const APP_BUILD = 32;
 
 export default function App() {
   const { width: windowWidth } = useWindowDimensions();
@@ -78,8 +78,13 @@ export default function App() {
     runtimeVersion: otaRuntimeVersion,
     updateId: otaUpdateId,
     isEmbeddedLaunch,
+    storeUpdateStatus,
+    storeUpdateInfo,
+    storeProgress,
     checkForOtaUpdate,
     applyOtaUpdate,
+    checkStoreUpdate,
+    completeStoreUpdate,
   } = useOtaUpdates({ onShowToast: showToast });
 
   const {
@@ -714,6 +719,9 @@ export default function App() {
         isCheckingOta={isCheckingOta}
         isDownloadingOta={isDownloadingOta}
         isOtaUpdateReady={isOtaUpdateReady}
+        storeUpdateStatus={storeUpdateStatus}
+        storeProgress={storeProgress}
+        storeAvailableVersion={storeUpdateInfo?.availableVersion ?? null}
         androidBottomInset={androidBottomInset}
         onClearFeedback={clearAuthFeedback}
         onSignInIdentifier={signInWithIdentifier}
@@ -730,6 +738,8 @@ export default function App() {
         onOpenSessions={() => setIsSessionSwitcherVisible(true)}
         onCheckOtaUpdate={() => void checkForOtaUpdate(true)}
         onApplyOtaUpdate={() => void applyOtaUpdate()}
+        onCheckStoreUpdate={() => void checkStoreUpdate()}
+        onCompleteStoreUpdate={() => void completeStoreUpdate()}
         onClose={() => setIsUserMenuVisible(false)}
       />
 
