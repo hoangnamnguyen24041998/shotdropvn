@@ -1,9 +1,7 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React from 'react';
 import {
   ActivityIndicator,
-  BackHandler,
   KeyboardAvoidingView,
-  Linking,
   Platform,
   Pressable,
   ScrollView,
@@ -14,6 +12,7 @@ import {
   View,
 } from 'react-native';
 import {
+  BackArrowIcon,
   CheckIcon,
   CloseIcon,
   GoogleBrandIcon,
@@ -21,12 +20,12 @@ import {
   SparklesIcon,
   UserProfileIcon,
 } from './Icons';
-import { normalizePhoneVN } from '../lib/authHelpers';
 import { colors, radii, spacing } from '../theme/tokens';
 import type {
   ProfileUpdatePayload,
   SignUpAccountPayload,
 } from '../hooks/useAuthAndPlan';
+import { useUserMenuController } from '../hooks/useUserMenuController';
 import type {
   AuthFeedback,
   AuthUserSummary,
@@ -34,12 +33,6 @@ import type {
   UserEntitlements,
 } from '../types';
 import type { UpdateStatus } from '@nameisjayant/react-native-in-app-update';
-
-type SheetScreen = 'menu' | 'auth' | 'profile_edit' | 'pro_upgrade';
-type AuthView = 'signin' | 'signup' | 'email_otp' | 'reset';
-type SignInMethod = 'account' | 'phone';
-
-const WEB_PRO_PORTAL_URL = 'https://web-six-alpha-35.vercel.app';
 
 const PRO_BENEFITS = [
   'Mở tới 20 phiên QR song song cho nhiều studio / sự kiện',
@@ -126,181 +119,50 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
   onCompleteStoreUpdate,
   onClose,
 }) => {
-  const [screen, setScreen] = useState<SheetScreen>('menu');
-  const [authView, setAuthView] = useState<AuthView>('signin');
-  const [signInMethod, setSignInMethod] = useState<SignInMethod>('account');
-  const [planRefreshing, setPlanRefreshing] = useState(false);
-
-  const [identifier, setIdentifier] = useState('');
-  const [password, setPassword] = useState('');
-  const [signUpName, setSignUpName] = useState('');
-  const [signUpUsername, setSignUpUsername] = useState('');
-  const [signUpEmail, setSignUpEmail] = useState('');
-  const [signUpPassword, setSignUpPassword] = useState('');
-
-  const [phoneInput, setPhoneInput] = useState('');
-  const [phoneOtpSentTo, setPhoneOtpSentTo] = useState<string | null>(null);
-  const [phoneOtpCode, setPhoneOtpCode] = useState('');
-  const [phoneCooldown, setPhoneCooldown] = useState(0);
-
-  const [otpEmailInput, setOtpEmailInput] = useState('');
-  const [emailOtpSent, setEmailOtpSent] = useState(false);
-  const [emailOtpCode, setEmailOtpCode] = useState('');
-
-  const [editName, setEditName] = useState('');
-  const [editUsername, setEditUsername] = useState('');
-  const [editStudio, setEditStudio] = useState('');
-  const [editPhoneOrZalo, setEditPhoneOrZalo] = useState('');
-
-  const prevUserIdRef = useRef<string | null>(null);
-  const screenRef = useRef<SheetScreen>(screen);
-  screenRef.current = screen;
-
-  useEffect(() => {
-    if (!visible) {
-      setScreen('menu');
-      setAuthView('signin');
-      onClearFeedback();
-    }
-  }, [onClearFeedback, visible]);
-
-  useEffect(() => {
-    const nextId = user?.id ?? null;
-    const prevId = prevUserIdRef.current;
-    prevUserIdRef.current = nextId;
-    if (!user && screenRef.current === 'pro_upgrade') {
-      setScreen('menu');
-    }
-    if (user && prevId !== nextId && screenRef.current === 'auth') {
-      setScreen('menu');
-    }
-    if (user && screenRef.current !== 'profile_edit') {
-      setEditName(user.displayName || '');
-      setEditUsername(user.username || '');
-      setEditStudio(user.studioName || '');
-      setEditPhoneOrZalo(user.phoneOrZalo || user.phone || '');
-    }
-  }, [user]);
-
-  useEffect(() => {
-    if (phoneCooldown <= 0) return;
-    const t = setTimeout(() => setPhoneCooldown((c) => Math.max(0, c - 1)), 1000);
-    return () => clearTimeout(t);
-  }, [phoneCooldown]);
-
-  useEffect(() => {
-    if (!visible || Platform.OS !== 'android') return;
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (screen === 'profile_edit' || screen === 'pro_upgrade') {
-        setScreen('menu');
-        return true;
-      }
-      if (screen === 'auth') {
-        if (authView === 'email_otp' || authView === 'reset') {
-          setAuthView('signin');
-        } else {
-          setScreen('menu');
-        }
-        return true;
-      }
-      onClose();
-      return true;
-    });
-    return () => sub.remove();
-  }, [authView, onClose, screen, visible]);
+  const ctrl = useUserMenuController({
+    visible,
+    user,
+    entitlements,
+    isCheckingOta,
+    isDownloadingOta,
+    isOtaUpdateReady,
+    storeUpdateStatus,
+    onClearFeedback,
+    onSignInIdentifier,
+    onSignUpAccount,
+    onSendPhoneOtp,
+    onVerifyPhoneOtp,
+    onSendEmailOtp,
+    onVerifyEmailOtp,
+    onResetPassword,
+    onSignInOAuth,
+    onUpdateProfile,
+    onRefreshEntitlements,
+    onSignOut,
+    onOpenSessions,
+    onCheckOtaUpdate,
+    onApplyOtaUpdate,
+    onCheckStoreUpdate,
+    onCompleteStoreUpdate,
+    onClose,
+  });
 
   if (!visible) return null;
 
-  const otaBusy = isCheckingOta || isDownloadingOta;
-  const isPro = Boolean(user) && entitlements.plan === 'pro';
-  const normalizedPhone = normalizePhoneVN(phoneInput);
-
-  const screenTitle =
-    screen === 'profile_edit'
-      ? 'Sửa hồ sơ'
-      : screen === 'pro_upgrade'
-        ? 'Gói ShotDropVN Pro'
-        : screen === 'auth'
-          ? authView === 'signup'
-            ? 'Đăng ký tài khoản'
-            : authView === 'email_otp'
-              ? 'OTP qua Email'
-              : authView === 'reset'
-                ? 'Khôi phục mật khẩu'
-                : 'Đăng nhập'
-          : 'Tài khoản';
-
-  const switchAuthTab = (next: AuthView) => {
-    onClearFeedback();
-    setAuthView(next);
-  };
-
-  const handleBackPress = () => {
-    onClearFeedback();
-    if (screen === 'profile_edit' || screen === 'pro_upgrade') {
-      setScreen('menu');
-      return;
-    }
-    if (screen === 'auth') {
-      if (authView === 'email_otp' || authView === 'reset') {
-        setAuthView('signin');
-      } else {
-        setScreen('menu');
-      }
-      return;
-    }
-    onClose();
-  };
-
-  const handleRefreshPlan = async () => {
-    if (!onRefreshEntitlements || planRefreshing) return;
-    setPlanRefreshing(true);
-    try {
-      await onRefreshEntitlements();
-    } finally {
-      setPlanRefreshing(false);
-    }
-  };
-
-  const handleSignInSubmit = async () => {
-    const ok = await onSignInIdentifier(identifier, password);
-    if (ok) {
-      setPassword('');
-      setScreen('menu');
-    }
-  };
-
-  const handleSignUpSubmit = async () => {
-    const ok = await onSignUpAccount({
-      email: signUpEmail,
-      password: signUpPassword,
-      displayName: signUpName,
-      username: signUpUsername,
-    });
-    if (ok) {
-      setSignUpPassword('');
-      if (signUpEmail.trim()) {
-        setIdentifier(signUpEmail.trim().toLowerCase());
-      }
-      setAuthView('signin');
-    }
-  };
-
-  const handleSaveProfile = async () => {
-    const ok = await onUpdateProfile({
-      displayName: editName,
-      username: editUsername,
-      studioName: editStudio,
-      phoneOrZalo: editPhoneOrZalo,
-    });
-    if (ok) {
-      setScreen('menu');
-    }
-  };
+  const {
+    screen,
+    authView,
+    signInMethod,
+    planRefreshing,
+    otaBusy,
+    isPro,
+    normalizedPhone,
+    screenTitle,
+  } = ctrl;
 
   const renderGoogleButton = (label: string) => (
     <Pressable
-      onPress={() => void onSignInOAuth('google')}
+      onPress={ctrl.handleGoogleAuth}
       disabled={authLoading}
       accessibilityRole="button"
       accessibilityLabel={label}
@@ -375,7 +237,7 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
         {/* Full-screen Studio Navigation Header */}
         <View style={pageStyles.topNav}>
           <Pressable
-            onPress={handleBackPress}
+            onPress={ctrl.handleBackPress}
             hitSlop={10}
             accessibilityRole="button"
             accessibilityLabel={screen === 'menu' ? 'Đóng màn tài khoản' : 'Quay lại'}
@@ -384,9 +246,7 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
               pressed && pageStyles.pressed,
             ]}
           >
-            <Text style={pageStyles.navBackText}>
-              {screen === 'menu' ? '← Trang chính' : '← Quay lại'}
-            </Text>
+            <BackArrowIcon size={20} color={colors.textPrimary} />
           </Pressable>
 
           <Text style={pageStyles.navTitle} numberOfLines={1}>
@@ -472,11 +332,7 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
                 <View style={pageStyles.guestAuthCard}>
                   <View style={pageStyles.actionRowSplit}>
                     <Pressable
-                      onPress={() => {
-                        onClearFeedback();
-                        setAuthView('signin');
-                        setScreen('auth');
-                      }}
+                      onPress={ctrl.openSignIn}
                       accessibilityRole="button"
                       style={({ pressed }) => [
                         pageStyles.primaryBtn,
@@ -486,11 +342,7 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
                       <Text style={pageStyles.primaryBtnText}>Đăng nhập</Text>
                     </Pressable>
                     <Pressable
-                      onPress={() => {
-                        onClearFeedback();
-                        setAuthView('signup');
-                        setScreen('auth');
-                      }}
+                      onPress={ctrl.openSignUp}
                       accessibilityRole="button"
                       style={({ pressed }) => [
                         pageStyles.outlineBtn,
@@ -506,14 +358,7 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
               ) : (
                 <View style={pageStyles.actionRowSplit}>
                   <Pressable
-                    onPress={() => {
-                      onClearFeedback();
-                      setEditName(user.displayName || '');
-                      setEditUsername(user.username || '');
-                      setEditStudio(user.studioName || '');
-                      setEditPhoneOrZalo(user.phoneOrZalo || user.phone || '');
-                      setScreen('profile_edit');
-                    }}
+                    onPress={ctrl.openProfileEdit}
                     accessibilityRole="button"
                     style={({ pressed }) => [
                       pageStyles.outlineBtn,
@@ -523,7 +368,7 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
                     <Text style={pageStyles.outlineBtnText}>Sửa hồ sơ</Text>
                   </Pressable>
                   <Pressable
-                    onPress={() => void onSignOut()}
+                    onPress={ctrl.handleSignOutPress}
                     disabled={authLoading}
                     accessibilityRole="button"
                     style={({ pressed }) => [
@@ -603,10 +448,7 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
 
                   <View style={pageStyles.actionRowSplit}>
                     <Pressable
-                      onPress={() => {
-                        onClose();
-                        onOpenSessions();
-                      }}
+                      onPress={ctrl.openSessionsFromMenu}
                       accessibilityRole="button"
                       style={({ pressed }) => [
                         pageStyles.outlineBtn,
@@ -618,10 +460,7 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
                       </Text>
                     </Pressable>
                     <Pressable
-                      onPress={() => {
-                        onClearFeedback();
-                        setScreen('pro_upgrade');
-                      }}
+                      onPress={ctrl.openProUpgrade}
                       accessibilityRole="button"
                       style={({ pressed }) => [
                         isPro ? pageStyles.outlineBtn : pageStyles.primaryBtn,
@@ -643,9 +482,7 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
               )}
 
               <Pressable
-                onPress={() =>
-                  isOtaUpdateReady ? onApplyOtaUpdate() : onCheckOtaUpdate()
-                }
+                onPress={ctrl.handleOtaActionPress}
                 disabled={otaBusy}
                 accessibilityRole="button"
                 style={({ pressed }) => [
@@ -702,11 +539,7 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
 
               {onCheckStoreUpdate && (
                 <Pressable
-                  onPress={() =>
-                    storeUpdateStatus === 'downloaded' && onCompleteStoreUpdate
-                      ? onCompleteStoreUpdate()
-                      : onCheckStoreUpdate()
-                  }
+                  onPress={ctrl.handleStoreUpdateActionPress}
                   disabled={
                     storeUpdateStatus === 'checking' ||
                     storeUpdateStatus === 'installing'
@@ -790,7 +623,7 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
                   {/* Top Mode Switcher: Đăng nhập | Đăng ký */}
                   <View style={pageStyles.segmentTrack} accessibilityRole="tablist">
                     <Pressable
-                      onPress={() => switchAuthTab('signin')}
+                      onPress={ctrl.selectSignInTab}
                       accessibilityRole="tab"
                       accessibilityState={{ selected: authView === 'signin' }}
                       style={[
@@ -808,7 +641,7 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
                       </Text>
                     </Pressable>
                     <Pressable
-                      onPress={() => switchAuthTab('signup')}
+                      onPress={ctrl.selectSignUpTab}
                       accessibilityRole="tab"
                       accessibilityState={{ selected: authView === 'signup' }}
                       style={[
@@ -851,10 +684,7 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
                 <View style={pageStyles.sectionStack}>
                   <View style={pageStyles.segmentTrack}>
                     <Pressable
-                      onPress={() => {
-                        onClearFeedback();
-                        setSignInMethod('account');
-                      }}
+                      onPress={ctrl.selectAccountMethod}
                       style={[
                         pageStyles.segmentBtn,
                         signInMethod === 'account' && pageStyles.segmentBtnActive,
@@ -871,10 +701,7 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
                       </Text>
                     </Pressable>
                     <Pressable
-                      onPress={() => {
-                        onClearFeedback();
-                        setSignInMethod('phone');
-                      }}
+                      onPress={ctrl.selectPhoneMethod}
                       style={[
                         pageStyles.segmentBtn,
                         signInMethod === 'phone' && pageStyles.segmentBtnActive,
@@ -899,8 +726,8 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
                           Email hoặc @username
                         </Text>
                         <TextInput
-                          value={identifier}
-                          onChangeText={setIdentifier}
+                          value={ctrl.identifier}
+                          onChangeText={ctrl.setIdentifier}
                           autoCapitalize="none"
                           autoCorrect={false}
                           keyboardType="email-address"
@@ -915,8 +742,8 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
                       <View style={pageStyles.fieldGroup}>
                         <Text style={pageStyles.fieldLabel}>Mật khẩu</Text>
                         <TextInput
-                          value={password}
-                          onChangeText={setPassword}
+                          value={ctrl.password}
+                          onChangeText={ctrl.setPassword}
                           secureTextEntry
                           textContentType="password"
                           autoComplete="password"
@@ -927,12 +754,12 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
                       </View>
 
                       <View style={pageStyles.inlineLinksRow}>
-                        <Pressable onPress={() => switchAuthTab('email_otp')}>
+                        <Pressable onPress={ctrl.selectEmailOtpTab}>
                           <Text style={pageStyles.inlineLinkText}>
                             Dùng OTP Email
                           </Text>
                         </Pressable>
-                        <Pressable onPress={() => switchAuthTab('reset')}>
+                        <Pressable onPress={ctrl.selectResetTab}>
                           <Text style={pageStyles.inlineLinkText}>
                             Quên mật khẩu?
                           </Text>
@@ -940,7 +767,7 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
                       </View>
 
                       <Pressable
-                        onPress={() => void handleSignInSubmit()}
+                        onPress={ctrl.handleSignInSubmit}
                         disabled={authLoading}
                         accessibilityRole="button"
                         style={({ pressed }) => [
@@ -966,8 +793,8 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
                       <View style={pageStyles.fieldGroup}>
                         <Text style={pageStyles.fieldLabel}>Số điện thoại</Text>
                         <TextInput
-                          value={phoneInput}
-                          onChangeText={setPhoneInput}
+                          value={ctrl.phoneInput}
+                          onChangeText={ctrl.setPhoneInput}
                           keyboardType="phone-pad"
                           textContentType="telephoneNumber"
                           autoComplete="tel"
@@ -982,12 +809,12 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
                         )}
                       </View>
 
-                      {phoneOtpSentTo && (
+                      {ctrl.phoneOtpSentTo && (
                         <View style={pageStyles.fieldGroup}>
                           <Text style={pageStyles.fieldLabel}>Mã OTP 6 số</Text>
                           <TextInput
-                            value={phoneOtpCode}
-                            onChangeText={setPhoneOtpCode}
+                            value={ctrl.phoneOtpCode}
+                            onChangeText={ctrl.setPhoneOtpCode}
                             keyboardType="number-pad"
                             textContentType="oneTimeCode"
                             maxLength={6}
@@ -1000,52 +827,35 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
 
                       <View style={pageStyles.authBtnRow}>
                         <Pressable
-                          onPress={() =>
-                            void onSendPhoneOtp(phoneInput).then((res) => {
-                              if (res.ok) {
-                                setPhoneOtpSentTo(res.normalized);
-                                setPhoneCooldown(60);
-                              }
-                            })
-                          }
-                          disabled={authLoading || phoneCooldown > 0}
+                          onPress={ctrl.handleSendPhoneOtp}
+                          disabled={authLoading || ctrl.phoneCooldown > 0}
                           style={({ pressed }) => [
-                            phoneOtpSentTo
+                            ctrl.phoneOtpSentTo
                               ? pageStyles.secondaryBtn
                               : pageStyles.primaryBtn,
-                            (authLoading || phoneCooldown > 0) &&
+                            (authLoading || ctrl.phoneCooldown > 0) &&
                               pageStyles.disabled,
                             pressed && pageStyles.pressed,
                           ]}
                         >
                           <Text
                             style={
-                              phoneOtpSentTo
+                              ctrl.phoneOtpSentTo
                                 ? pageStyles.secondaryBtnText
                                 : pageStyles.primaryBtnText
                             }
                           >
-                            {phoneCooldown > 0
-                              ? `${phoneCooldown}s`
-                              : phoneOtpSentTo
+                            {ctrl.phoneCooldown > 0
+                              ? `${ctrl.phoneCooldown}s`
+                              : ctrl.phoneOtpSentTo
                                 ? 'Gửi lại'
                                 : 'Gửi mã OTP'}
                           </Text>
                         </Pressable>
 
-                        {phoneOtpSentTo && (
+                        {ctrl.phoneOtpSentTo && (
                           <Pressable
-                            onPress={() =>
-                              void onVerifyPhoneOtp(
-                                phoneOtpSentTo || phoneInput,
-                                phoneOtpCode
-                              ).then((ok) => {
-                                if (ok) {
-                                  setPhoneOtpCode('');
-                                  setPhoneOtpSentTo(null);
-                                }
-                              })
-                            }
+                            onPress={ctrl.handleVerifyPhoneOtp}
                             disabled={authLoading}
                             style={({ pressed }) => [
                               pageStyles.primaryBtn,
@@ -1072,8 +882,8 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
                       Tên hiển thị / Studio
                     </Text>
                     <TextInput
-                      value={signUpName}
-                      onChangeText={setSignUpName}
+                      value={ctrl.signUpName}
+                      onChangeText={ctrl.setSignUpName}
                       placeholder="VD: Minh Anh Studio"
                       placeholderTextColor={colors.textMuted}
                       style={pageStyles.input}
@@ -1085,8 +895,8 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
                       @username (tuỳ chọn)
                     </Text>
                     <TextInput
-                      value={signUpUsername}
-                      onChangeText={setSignUpUsername}
+                      value={ctrl.signUpUsername}
+                      onChangeText={ctrl.setSignUpUsername}
                       autoCapitalize="none"
                       autoCorrect={false}
                       placeholder="@minhanh"
@@ -1098,8 +908,8 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
                   <View style={pageStyles.fieldGroup}>
                     <Text style={pageStyles.fieldLabel}>Email *</Text>
                     <TextInput
-                      value={signUpEmail}
-                      onChangeText={setSignUpEmail}
+                      value={ctrl.signUpEmail}
+                      onChangeText={ctrl.setSignUpEmail}
                       autoCapitalize="none"
                       autoCorrect={false}
                       keyboardType="email-address"
@@ -1116,8 +926,8 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
                       Mật khẩu (tối thiểu 6 ký tự) *
                     </Text>
                     <TextInput
-                      value={signUpPassword}
-                      onChangeText={setSignUpPassword}
+                      value={ctrl.signUpPassword}
+                      onChangeText={ctrl.setSignUpPassword}
                       secureTextEntry
                       textContentType="newPassword"
                       autoComplete="new-password"
@@ -1128,7 +938,7 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
                   </View>
 
                   <Pressable
-                    onPress={() => void handleSignUpSubmit()}
+                    onPress={ctrl.handleSignUpSubmit}
                     disabled={authLoading}
                     accessibilityRole="button"
                     style={({ pressed }) => [
@@ -1157,8 +967,8 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
                   <View style={pageStyles.fieldGroup}>
                     <Text style={pageStyles.fieldLabel}>Email nhận mã OTP</Text>
                     <TextInput
-                      value={otpEmailInput}
-                      onChangeText={setOtpEmailInput}
+                      value={ctrl.otpEmailInput}
+                      onChangeText={ctrl.setOtpEmailInput}
                       autoCapitalize="none"
                       autoCorrect={false}
                       keyboardType="email-address"
@@ -1168,12 +978,12 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
                       style={pageStyles.input}
                     />
                   </View>
-                  {emailOtpSent && (
+                  {ctrl.emailOtpSent && (
                     <View style={pageStyles.fieldGroup}>
                       <Text style={pageStyles.fieldLabel}>Mã OTP 6 số</Text>
                       <TextInput
-                        value={emailOtpCode}
-                        onChangeText={setEmailOtpCode}
+                        value={ctrl.emailOtpCode}
+                        onChangeText={ctrl.setEmailOtpCode}
                         keyboardType="number-pad"
                         textContentType="oneTimeCode"
                         maxLength={6}
@@ -1185,14 +995,10 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
                   )}
                   <View style={pageStyles.authBtnRow}>
                     <Pressable
-                      onPress={() =>
-                        void onSendEmailOtp(otpEmailInput).then((ok) => {
-                          if (ok) setEmailOtpSent(true);
-                        })
-                      }
+                      onPress={ctrl.handleSendEmailOtp}
                       disabled={authLoading}
                       style={({ pressed }) => [
-                        emailOtpSent
+                        ctrl.emailOtpSent
                           ? pageStyles.secondaryBtn
                           : pageStyles.primaryBtn,
                         authLoading && pageStyles.disabled,
@@ -1201,26 +1007,17 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
                     >
                       <Text
                         style={
-                          emailOtpSent
+                          ctrl.emailOtpSent
                             ? pageStyles.secondaryBtnText
                             : pageStyles.primaryBtnText
                         }
                       >
-                        {emailOtpSent ? 'Gửi lại' : 'Gửi OTP Email'}
+                        {ctrl.emailOtpSent ? 'Gửi lại' : 'Gửi OTP Email'}
                       </Text>
                     </Pressable>
-                    {emailOtpSent && (
+                    {ctrl.emailOtpSent && (
                       <Pressable
-                        onPress={() =>
-                          void onVerifyEmailOtp(otpEmailInput, emailOtpCode).then(
-                            (ok) => {
-                              if (ok) {
-                                setEmailOtpCode('');
-                                setEmailOtpSent(false);
-                              }
-                            }
-                          )
-                        }
+                        onPress={ctrl.handleVerifyEmailOtp}
                         disabled={authLoading}
                         style={({ pressed }) => [
                           pageStyles.primaryBtn,
@@ -1243,8 +1040,8 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
                       Email hoặc @username
                     </Text>
                     <TextInput
-                      value={identifier}
-                      onChangeText={setIdentifier}
+                      value={ctrl.identifier}
+                      onChangeText={ctrl.setIdentifier}
                       autoCapitalize="none"
                       autoCorrect={false}
                       keyboardType="email-address"
@@ -1254,11 +1051,7 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
                     />
                   </View>
                   <Pressable
-                    onPress={() =>
-                      void onResetPassword(identifier).then((ok) => {
-                        if (ok) setAuthView('signin');
-                      })
-                    }
+                    onPress={ctrl.handleResetPasswordSubmit}
                     disabled={authLoading}
                     style={({ pressed }) => [
                       pageStyles.primaryBtn,
@@ -1281,8 +1074,8 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
               <View style={pageStyles.fieldGroup}>
                 <Text style={pageStyles.fieldLabel}>Tên hiển thị</Text>
                 <TextInput
-                  value={editName}
-                  onChangeText={setEditName}
+                  value={ctrl.editName}
+                  onChangeText={ctrl.setEditName}
                   placeholder="Tên của bạn"
                   placeholderTextColor={colors.textMuted}
                   style={pageStyles.input}
@@ -1291,8 +1084,8 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
               <View style={pageStyles.fieldGroup}>
                 <Text style={pageStyles.fieldLabel}>@username</Text>
                 <TextInput
-                  value={editUsername}
-                  onChangeText={setEditUsername}
+                  value={ctrl.editUsername}
+                  onChangeText={ctrl.setEditUsername}
                   autoCapitalize="none"
                   autoCorrect={false}
                   placeholder="@ten_studio"
@@ -1303,8 +1096,8 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
               <View style={pageStyles.fieldGroup}>
                 <Text style={pageStyles.fieldLabel}>Tên Studio</Text>
                 <TextInput
-                  value={editStudio}
-                  onChangeText={setEditStudio}
+                  value={ctrl.editStudio}
+                  onChangeText={ctrl.setEditStudio}
                   placeholder="Tên Studio"
                   placeholderTextColor={colors.textMuted}
                   style={pageStyles.input}
@@ -1313,8 +1106,8 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
               <View style={pageStyles.fieldGroup}>
                 <Text style={pageStyles.fieldLabel}>SĐT / Zalo</Text>
                 <TextInput
-                  value={editPhoneOrZalo}
-                  onChangeText={setEditPhoneOrZalo}
+                  value={ctrl.editPhoneOrZalo}
+                  onChangeText={ctrl.setEditPhoneOrZalo}
                   keyboardType="phone-pad"
                   placeholder="09xx xxx xxx"
                   placeholderTextColor={colors.textMuted}
@@ -1322,7 +1115,7 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
                 />
               </View>
               <Pressable
-                onPress={() => void handleSaveProfile()}
+                onPress={ctrl.handleSaveProfile}
                 disabled={authLoading}
                 style={({ pressed }) => [
                   pageStyles.primaryBtn,
@@ -1379,11 +1172,7 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
               <View style={pageStyles.formCard}>
                 {!user ? (
                   <Pressable
-                    onPress={() => {
-                      onClearFeedback();
-                      setAuthView('signin');
-                      setScreen('auth');
-                    }}
+                    onPress={ctrl.openSignIn}
                     style={({ pressed }) => [
                       pageStyles.primaryBtn,
                       pressed && pageStyles.pressed,
@@ -1395,7 +1184,7 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
                   </Pressable>
                 ) : isPro ? (
                   <Pressable
-                    onPress={() => void handleRefreshPlan()}
+                    onPress={ctrl.handleRefreshPlan}
                     disabled={planRefreshing}
                     style={({ pressed }) => [
                       pageStyles.outlineBtn,
@@ -1410,7 +1199,7 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
                 ) : (
                   <>
                     <Pressable
-                      onPress={() => void Linking.openURL(WEB_PRO_PORTAL_URL)}
+                      onPress={ctrl.handleOpenProPortal}
                       style={({ pressed }) => [
                         pageStyles.primaryBtn,
                         pressed && pageStyles.pressed,
@@ -1421,7 +1210,7 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
                       </Text>
                     </Pressable>
                     <Pressable
-                      onPress={() => void handleRefreshPlan()}
+                      onPress={ctrl.handleRefreshPlan}
                       disabled={planRefreshing}
                       style={({ pressed }) => [
                         pageStyles.outlineBtn,
@@ -1472,17 +1261,12 @@ const pageStyles = StyleSheet.create({
     gap: 10,
   },
   navBackBtn: {
-    paddingHorizontal: 11,
-    paddingVertical: 6,
-    borderRadius: radii.pill,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     backgroundColor: colors.subtle,
-    minHeight: 34,
+    alignItems: 'center',
     justifyContent: 'center',
-  },
-  navBackText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: colors.textPrimary,
   },
   navTitle: {
     flex: 1,
@@ -1493,7 +1277,7 @@ const pageStyles = StyleSheet.create({
     letterSpacing: -0.3,
   },
   navRightSpacer: {
-    width: 78,
+    width: 36,
   },
   scrollContent: {
     paddingHorizontal: spacing.lg,

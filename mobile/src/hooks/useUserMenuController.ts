@@ -1,0 +1,440 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { BackHandler, Linking, Platform } from 'react-native';
+import type { UpdateStatus } from '@nameisjayant/react-native-in-app-update';
+import { normalizePhoneVN } from '../lib/authHelpers';
+import type {
+  ProfileUpdatePayload,
+  SignUpAccountPayload,
+} from './useAuthAndPlan';
+import type {
+  AuthUserSummary,
+  OAuthProviderId,
+  UserEntitlements,
+} from '../types';
+
+export type SheetScreen = 'menu' | 'auth' | 'profile_edit' | 'pro_upgrade';
+export type AuthView = 'signin' | 'signup' | 'email_otp' | 'reset';
+export type SignInMethod = 'account' | 'phone';
+
+export const WEB_PRO_PORTAL_URL = 'https://web-six-alpha-35.vercel.app';
+
+export interface UseUserMenuControllerParams {
+  visible: boolean;
+  user: AuthUserSummary | null;
+  entitlements: UserEntitlements;
+  isCheckingOta: boolean;
+  isDownloadingOta: boolean;
+  isOtaUpdateReady: boolean;
+  storeUpdateStatus: UpdateStatus;
+  onClearFeedback: () => void;
+  onSignInIdentifier: (identifier: string, password: string) => Promise<boolean>;
+  onSignUpAccount: (payload: SignUpAccountPayload) => Promise<boolean>;
+  onSendPhoneOtp: (
+    phone: string
+  ) => Promise<{ ok: boolean; normalized: string }>;
+  onVerifyPhoneOtp: (phone: string, otp: string) => Promise<boolean>;
+  onSendEmailOtp: (email: string) => Promise<boolean>;
+  onVerifyEmailOtp: (email: string, otp: string) => Promise<boolean>;
+  onResetPassword: (identifier: string) => Promise<boolean>;
+  onSignInOAuth: (provider: OAuthProviderId) => Promise<boolean>;
+  onUpdateProfile: (payload: ProfileUpdatePayload) => Promise<boolean>;
+  onRefreshEntitlements?: () => Promise<void>;
+  onSignOut: () => Promise<void>;
+  onOpenSessions: () => void;
+  onCheckOtaUpdate: () => void;
+  onApplyOtaUpdate: () => void;
+  onCheckStoreUpdate?: () => void;
+  onCompleteStoreUpdate?: () => void;
+  onClose: () => void;
+}
+
+/**
+ * Encapsulates state, navigation, auth forms, profile editor, subscription
+ * upgrade actions, and update triggers for the Account screen.
+ */
+export function useUserMenuController(params: UseUserMenuControllerParams) {
+  const {
+    visible,
+    user,
+    entitlements,
+    isCheckingOta,
+    isDownloadingOta,
+    isOtaUpdateReady,
+    storeUpdateStatus,
+    onClearFeedback,
+    onSignInIdentifier,
+    onSignUpAccount,
+    onSendPhoneOtp,
+    onVerifyPhoneOtp,
+    onSendEmailOtp,
+    onVerifyEmailOtp,
+    onResetPassword,
+    onSignInOAuth,
+    onUpdateProfile,
+    onRefreshEntitlements,
+    onSignOut,
+    onOpenSessions,
+    onCheckOtaUpdate,
+    onApplyOtaUpdate,
+    onCheckStoreUpdate,
+    onCompleteStoreUpdate,
+    onClose,
+  } = params;
+
+  const [screen, setScreen] = useState<SheetScreen>('menu');
+  const [authView, setAuthView] = useState<AuthView>('signin');
+  const [signInMethod, setSignInMethod] = useState<SignInMethod>('account');
+  const [planRefreshing, setPlanRefreshing] = useState(false);
+
+  const [identifier, setIdentifier] = useState('');
+  const [password, setPassword] = useState('');
+  const [signUpName, setSignUpName] = useState('');
+  const [signUpUsername, setSignUpUsername] = useState('');
+  const [signUpEmail, setSignUpEmail] = useState('');
+  const [signUpPassword, setSignUpPassword] = useState('');
+
+  const [phoneInput, setPhoneInput] = useState('');
+  const [phoneOtpSentTo, setPhoneOtpSentTo] = useState<string | null>(null);
+  const [phoneOtpCode, setPhoneOtpCode] = useState('');
+  const [phoneCooldown, setPhoneCooldown] = useState(0);
+
+  const [otpEmailInput, setOtpEmailInput] = useState('');
+  const [emailOtpSent, setEmailOtpSent] = useState(false);
+  const [emailOtpCode, setEmailOtpCode] = useState('');
+
+  const [editName, setEditName] = useState('');
+  const [editUsername, setEditUsername] = useState('');
+  const [editStudio, setEditStudio] = useState('');
+  const [editPhoneOrZalo, setEditPhoneOrZalo] = useState('');
+
+  const prevUserIdRef = useRef<string | null>(null);
+  const screenRef = useRef<SheetScreen>(screen);
+  screenRef.current = screen;
+
+  useEffect(() => {
+    if (!visible) {
+      setScreen('menu');
+      setAuthView('signin');
+      onClearFeedback();
+    }
+  }, [onClearFeedback, visible]);
+
+  useEffect(() => {
+    const nextId = user?.id ?? null;
+    const prevId = prevUserIdRef.current;
+    prevUserIdRef.current = nextId;
+
+    if (!user && screenRef.current === 'pro_upgrade') {
+      setScreen('menu');
+    }
+    if (user && prevId !== nextId && screenRef.current === 'auth') {
+      setScreen('menu');
+    }
+    if (user && screenRef.current !== 'profile_edit') {
+      setEditName(user.displayName || '');
+      setEditUsername(user.username || '');
+      setEditStudio(user.studioName || '');
+      setEditPhoneOrZalo(user.phoneOrZalo || user.phone || '');
+    }
+  }, [user]);
+
+  useEffect(() => {
+    if (phoneCooldown <= 0) return;
+    const timer = setTimeout(
+      () => setPhoneCooldown((c) => Math.max(0, c - 1)),
+      1000
+    );
+    return () => clearTimeout(timer);
+  }, [phoneCooldown]);
+
+  const handleBackPress = useCallback(() => {
+    onClearFeedback();
+    if (screen === 'profile_edit' || screen === 'pro_upgrade') {
+      setScreen('menu');
+      return;
+    }
+    if (screen === 'auth') {
+      if (authView === 'email_otp' || authView === 'reset') {
+        setAuthView('signin');
+      } else {
+        setScreen('menu');
+      }
+      return;
+    }
+    onClose();
+  }, [authView, onClearFeedback, onClose, screen]);
+
+  useEffect(() => {
+    if (!visible || Platform.OS !== 'android') return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      handleBackPress();
+      return true;
+    });
+    return () => sub.remove();
+  }, [handleBackPress, visible]);
+
+  const otaBusy = isCheckingOta || isDownloadingOta;
+  const isPro = Boolean(user) && entitlements.plan === 'pro';
+  const normalizedPhone = useMemo(
+    () => normalizePhoneVN(phoneInput),
+    [phoneInput]
+  );
+
+  const screenTitle = useMemo(() => {
+    if (screen === 'profile_edit') return 'Sửa hồ sơ';
+    if (screen === 'pro_upgrade') return 'Gói ShotDropVN Pro';
+    if (screen === 'auth') {
+      if (authView === 'signup') return 'Đăng ký tài khoản';
+      if (authView === 'email_otp') return 'OTP qua Email';
+      if (authView === 'reset') return 'Khôi phục mật khẩu';
+      return 'Đăng nhập';
+    }
+    return 'Tài khoản';
+  }, [authView, screen]);
+
+  const openSignIn = useCallback(() => {
+    onClearFeedback();
+    setAuthView('signin');
+    setScreen('auth');
+  }, [onClearFeedback]);
+
+  const openSignUp = useCallback(() => {
+    onClearFeedback();
+    setAuthView('signup');
+    setScreen('auth');
+  }, [onClearFeedback]);
+
+  const openProfileEdit = useCallback(() => {
+    if (!user) return;
+    onClearFeedback();
+    setEditName(user.displayName || '');
+    setEditUsername(user.username || '');
+    setEditStudio(user.studioName || '');
+    setEditPhoneOrZalo(user.phoneOrZalo || user.phone || '');
+    setScreen('profile_edit');
+  }, [onClearFeedback, user]);
+
+  const openProUpgrade = useCallback(() => {
+    onClearFeedback();
+    setScreen('pro_upgrade');
+  }, [onClearFeedback]);
+
+  const openSessionsFromMenu = useCallback(() => {
+    onClose();
+    onOpenSessions();
+  }, [onClose, onOpenSessions]);
+
+  const selectSignInTab = useCallback(() => {
+    onClearFeedback();
+    setAuthView('signin');
+  }, [onClearFeedback]);
+
+  const selectSignUpTab = useCallback(() => {
+    onClearFeedback();
+    setAuthView('signup');
+  }, [onClearFeedback]);
+
+  const selectEmailOtpTab = useCallback(() => {
+    onClearFeedback();
+    setAuthView('email_otp');
+  }, [onClearFeedback]);
+
+  const selectResetTab = useCallback(() => {
+    onClearFeedback();
+    setAuthView('reset');
+  }, [onClearFeedback]);
+
+  const selectAccountMethod = useCallback(() => {
+    onClearFeedback();
+    setSignInMethod('account');
+  }, [onClearFeedback]);
+
+  const selectPhoneMethod = useCallback(() => {
+    onClearFeedback();
+    setSignInMethod('phone');
+  }, [onClearFeedback]);
+
+  const handleGoogleAuth = useCallback(() => {
+    void onSignInOAuth('google');
+  }, [onSignInOAuth]);
+
+  const handleSignOutPress = useCallback(() => {
+    void onSignOut();
+  }, [onSignOut]);
+
+  const handleSignInSubmit = useCallback(() => {
+    void onSignInIdentifier(identifier, password).then((ok) => {
+      if (ok) {
+        setPassword('');
+        setScreen('menu');
+      }
+    });
+  }, [identifier, onSignInIdentifier, password]);
+
+  const handleSignUpSubmit = useCallback(() => {
+    void onSignUpAccount({
+      email: signUpEmail,
+      password: signUpPassword,
+      displayName: signUpName,
+      username: signUpUsername,
+    }).then((ok) => {
+      if (ok) {
+        setSignUpPassword('');
+        if (signUpEmail.trim()) {
+          setIdentifier(signUpEmail.trim().toLowerCase());
+        }
+        setAuthView('signin');
+      }
+    });
+  }, [onSignUpAccount, signUpEmail, signUpName, signUpPassword, signUpUsername]);
+
+  const handleSendPhoneOtp = useCallback(() => {
+    void onSendPhoneOtp(phoneInput).then((res) => {
+      if (res.ok) {
+        setPhoneOtpSentTo(res.normalized);
+        setPhoneCooldown(60);
+      }
+    });
+  }, [onSendPhoneOtp, phoneInput]);
+
+  const handleVerifyPhoneOtp = useCallback(() => {
+    void onVerifyPhoneOtp(phoneOtpSentTo || phoneInput, phoneOtpCode).then(
+      (ok) => {
+        if (ok) {
+          setPhoneOtpCode('');
+          setPhoneOtpSentTo(null);
+        }
+      }
+    );
+  }, [onVerifyPhoneOtp, phoneInput, phoneOtpCode, phoneOtpSentTo]);
+
+  const handleSendEmailOtp = useCallback(() => {
+    void onSendEmailOtp(otpEmailInput).then((ok) => {
+      if (ok) setEmailOtpSent(true);
+    });
+  }, [onSendEmailOtp, otpEmailInput]);
+
+  const handleVerifyEmailOtp = useCallback(() => {
+    void onVerifyEmailOtp(otpEmailInput, emailOtpCode).then((ok) => {
+      if (ok) {
+        setEmailOtpCode('');
+        setEmailOtpSent(false);
+      }
+    });
+  }, [emailOtpCode, onVerifyEmailOtp, otpEmailInput]);
+
+  const handleResetPasswordSubmit = useCallback(() => {
+    void onResetPassword(identifier).then((ok) => {
+      if (ok) setAuthView('signin');
+    });
+  }, [identifier, onResetPassword]);
+
+  const handleSaveProfile = useCallback(() => {
+    void onUpdateProfile({
+      displayName: editName,
+      username: editUsername,
+      studioName: editStudio,
+      phoneOrZalo: editPhoneOrZalo,
+    }).then((ok) => {
+      if (ok) {
+        setScreen('menu');
+      }
+    });
+  }, [editName, editPhoneOrZalo, editStudio, editUsername, onUpdateProfile]);
+
+  const handleRefreshPlan = useCallback(() => {
+    if (!onRefreshEntitlements || planRefreshing) return;
+    setPlanRefreshing(true);
+    void onRefreshEntitlements().finally(() => {
+      setPlanRefreshing(false);
+    });
+  }, [onRefreshEntitlements, planRefreshing]);
+
+  const handleOpenProPortal = useCallback(() => {
+    void Linking.openURL(WEB_PRO_PORTAL_URL);
+  }, []);
+
+  const handleOtaActionPress = useCallback(() => {
+    if (isOtaUpdateReady) {
+      onApplyOtaUpdate();
+    } else {
+      onCheckOtaUpdate();
+    }
+  }, [isOtaUpdateReady, onApplyOtaUpdate, onCheckOtaUpdate]);
+
+  const handleStoreUpdateActionPress = useCallback(() => {
+    if (storeUpdateStatus === 'downloaded' && onCompleteStoreUpdate) {
+      onCompleteStoreUpdate();
+    } else {
+      onCheckStoreUpdate?.();
+    }
+  }, [onCheckStoreUpdate, onCompleteStoreUpdate, storeUpdateStatus]);
+
+  return {
+    screen,
+    authView,
+    signInMethod,
+    planRefreshing,
+    otaBusy,
+    isPro,
+    normalizedPhone,
+    screenTitle,
+    identifier,
+    setIdentifier,
+    password,
+    setPassword,
+    signUpName,
+    setSignUpName,
+    signUpUsername,
+    setSignUpUsername,
+    signUpEmail,
+    setSignUpEmail,
+    signUpPassword,
+    setSignUpPassword,
+    phoneInput,
+    setPhoneInput,
+    phoneOtpSentTo,
+    phoneOtpCode,
+    setPhoneOtpCode,
+    phoneCooldown,
+    otpEmailInput,
+    setOtpEmailInput,
+    emailOtpSent,
+    emailOtpCode,
+    setEmailOtpCode,
+    editName,
+    setEditName,
+    editUsername,
+    setEditUsername,
+    editStudio,
+    setEditStudio,
+    editPhoneOrZalo,
+    setEditPhoneOrZalo,
+    handleBackPress,
+    openSignIn,
+    openSignUp,
+    openProfileEdit,
+    openProUpgrade,
+    openSessionsFromMenu,
+    selectSignInTab,
+    selectSignUpTab,
+    selectEmailOtpTab,
+    selectResetTab,
+    selectAccountMethod,
+    selectPhoneMethod,
+    handleGoogleAuth,
+    handleSignOutPress,
+    handleSignInSubmit,
+    handleSignUpSubmit,
+    handleSendPhoneOtp,
+    handleVerifyPhoneOtp,
+    handleSendEmailOtp,
+    handleVerifyEmailOtp,
+    handleResetPasswordSubmit,
+    handleSaveProfile,
+    handleRefreshPlan,
+    handleOpenProPortal,
+    handleOtaActionPress,
+    handleStoreUpdateActionPress,
+  };
+}

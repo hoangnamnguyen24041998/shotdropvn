@@ -630,4 +630,28 @@ export function MailIcon({
   );
 }
 
+export function BackArrowIcon({
+  size = iconSizes.lg,
+  color = colors.textPrimary,
+  strokeWidth = 2.1,
+}: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Path
+        d="M19 12H5"
+        stroke={color}
+        strokeWidth={strokeWidth}
+        strokeLinecap="round"
+      />
+      <Path
+        d="m12 19-7-7 7-7"
+        stroke={color}
+        strokeWidth={strokeWidth}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </Svg>
+  );
+}
+
 
