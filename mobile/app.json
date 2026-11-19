@@ -3,8 +3,8 @@
     "name": "ShotDropVN",
     "slug": "shotdropvn",
     "scheme": "vn.shotdrop.mobile",
-    "version": "1.2.29",
-    "runtimeVersion": "1.2.29",
+    "version": "1.2.30",
+    "runtimeVersion": "1.2.30",
     "updates": {
       "enabled": true,
       "checkAutomatically": "ON_LOAD",
@@ -25,7 +25,7 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "vn.shotdrop.mobile",
-      "buildNumber": "32"
+      "buildNumber": "33"
     },
     "android": {
       "package": "vn.shotdrop.mobile",
@@ -43,7 +43,7 @@
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
-      "versionCode": 32
+      "versionCode": 33
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -61,9 +61,11 @@
         }
       ],
       [
-        "expo-image-picker",
+        "react-native-media-picker-kit",
         {
-          "photosPermission": "Cho phép ShotDrop chọn ảnh từ thư viện để tải lên phiên chụp."
+          "cameraPermission": false,
+          "microphonePermission": false,
+          "photoLibraryPermission": "Cho phép ShotDrop chọn ảnh từ thư viện để tải lên phiên chụp."
         }
       ],
       "./plugins/withIosNativeModules"

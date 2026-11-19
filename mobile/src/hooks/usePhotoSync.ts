@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Linking, Platform } from 'react-native';
-import * as ImagePicker from 'expo-image-picker';
+import { Alert, Platform } from 'react-native';
+import { pickMedia, type Asset as MediaPickerAsset } from 'react-native-media-picker-kit';
 import * as MediaLibrary from 'expo-media-library';
 import * as FileSystem from 'expo-file-system/legacy';
 import type { ActiveSession, LocalPhotoItem } from '../types';
@@ -60,43 +60,15 @@ function collectOtgIdentityTokens(item: {
   return tokens;
 }
 
-async function ensurePhoneGalleryPermission(): Promise<boolean> {
-  let permission = await ImagePicker.getMediaLibraryPermissionsAsync(false);
-  if (!permission.granted || permission.status !== 'granted') {
-    if (permission.canAskAgain !== false) {
-      permission = await ImagePicker.requestMediaLibraryPermissionsAsync(false);
-    }
-  }
-
-  if (permission.granted && permission.status === 'granted') {
-    return true;
-  }
-
-  Alert.alert(
-    'Chưa có quyền truy cập Thư viện ảnh',
-    'ShotDropVN cần bạn cấp quyền truy cập Thư viện ảnh để chọn và tải ảnh từ điện thoại.',
-    [
-      { text: 'Đóng', style: 'cancel' },
-      {
-        text: 'Mở Cài đặt',
-        onPress: () => {
-          void Linking.openSettings();
-        },
-      },
-    ]
-  );
-  return false;
-}
-
 function resolvePickedPhotoFilename(
-  asset: ImagePicker.ImagePickerAsset,
+  asset: MediaPickerAsset,
   idx: number
 ): string {
   const fallback = `PHOTO_${Date.now()}_${idx + 1}.jpg`;
   const rawName = (asset.fileName || fallback).trim();
   const uriLower = (asset.uri || '').toLowerCase();
   const isJpegAsset =
-    asset.mimeType === 'image/jpeg' ||
+    asset.type === 'image/jpeg' ||
     uriLower.endsWith('.jpg') ||
     uriLower.endsWith('.jpeg');
 
@@ -790,43 +762,47 @@ export function usePhotoSync({
     [onShowToast, webOriginRef]
   );
 
-  // Pick photos strictly from phone library and upload immediately into active/new QR
+  // Pick photos strictly from phone library using react-native-media-picker-kit (no gallery permission prompt needed)
   const handlePickFromPhoneGallery = useCallback(async () => {
     try {
-      const hasPermission = await ensurePhoneGalleryPermission();
-      if (!hasPermission) {
-        return;
-      }
-
-      const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ['images'],
-        allowsMultipleSelection: true,
-        orderedSelection: true,
+      const result = await pickMedia({
+        mediaType: 'photo',
         selectionLimit: 20,
         quality: 0.88,
-        base64: false,
-        shouldDownloadFromNetwork: true,
-        preferredAssetRepresentationMode:
-          Platform.OS === 'ios'
-            ? ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible
-            : undefined,
+        forceJpg: true,
+        includeBase64: false,
+        includeExtra: true,
       });
 
-      if (result.canceled || !result.assets || result.assets.length === 0) {
+      if (result.errorMessage) {
+        Alert.alert('Lỗi chọn ảnh', result.errorMessage);
         return;
       }
 
-      const pickedItems: LocalPhotoItem[] = result.assets.map((asset, idx) => {
-        const itemId = asset.assetId || `pick-${Date.now()}-${idx}`;
-        return {
+      if (result.didCancel || !result.assets || result.assets.length === 0) {
+        return;
+      }
+
+      const now = Date.now();
+      const pickedItems: LocalPhotoItem[] = [];
+      for (let idx = 0; idx < result.assets.length; idx++) {
+        const asset = result.assets[idx];
+        if (!asset.uri) continue;
+        const itemId = asset.id || asset.originalPath || `pick-${now}-${idx}`;
+        pickedItems.push({
           id: itemId,
           uri: asset.uri,
-          assetId: asset.assetId,
+          assetId: asset.id ?? null,
           filename: resolvePickedPhotoFilename(asset, idx),
-          creationTime: Date.now() + idx,
+          creationTime: now + idx,
+          fileSize: asset.fileSize > 0 ? asset.fileSize : undefined,
           base64: asset.base64,
-        };
-      });
+        });
+      }
+
+      if (pickedItems.length === 0) {
+        return;
+      }
 
       await uploadPhotosBatch(pickedItems);
     } catch (err) {

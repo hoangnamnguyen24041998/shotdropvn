@@ -52,8 +52,8 @@ import { ToastBanner } from './src/components/ToastBanner';
 import { styles } from './src/styles/appStyles';
 import { colors, spacing } from './src/theme/tokens';
 
-export const APP_VERSION = '1.2.29';
-export const APP_BUILD = 32;
+export const APP_VERSION = '1.2.30';
+export const APP_BUILD = 33;
 
 export default function App() {
   const { width: windowWidth } = useWindowDimensions();
