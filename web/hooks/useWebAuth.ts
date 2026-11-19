@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { User } from '@supabase/supabase-js';
 import {
   isLikelyPhoneInput,
@@ -81,6 +81,7 @@ export function useWebAuth() {
   const [authInitialized, setAuthInitialized] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const signingOutRef = useRef(false);
 
   useEffect(() => {
     if (!statusMsg) return;
@@ -192,13 +193,17 @@ export function useWebAuth() {
       setAuthInitialized(true);
     });
 
-    const { data: sub } = supabase.auth.onAuthStateChange((_evt, sess) => {
+    const { data: sub } = supabase.auth.onAuthStateChange((evt, sess) => {
       const u = sess?.user;
       if (u) {
         void hydrateUserProfile(u);
         void refreshEntitlements();
         void loadOwnedSessions(u.id);
       } else {
+        if (evt === 'SIGNED_OUT' && signingOutRef.current) {
+          signingOutRef.current = false;
+          return;
+        }
         setProfile(null);
         setEntitlements(FREE_DEFAULTS);
         setSessions([]);
@@ -627,17 +632,18 @@ export function useWebAuth() {
   }, []);
 
   const signOut = useCallback(async () => {
-    setLoading(true);
-    try {
-      setProfile(null);
-      setEntitlements(FREE_DEFAULTS);
-      setSessions([]);
-      setErrorMsg(null);
-      setStatusMsg(null);
-      await supabase.auth.signOut({ scope: 'local' }).catch(() => undefined);
-    } finally {
-      setLoading(false);
-    }
+    signingOutRef.current = true;
+    setProfile(null);
+    setEntitlements(FREE_DEFAULTS);
+    setSessions([]);
+    setErrorMsg(null);
+    setStatusMsg(null);
+    void supabase.auth
+      .signOut({ scope: 'local' })
+      .catch(() => undefined)
+      .finally(() => {
+        signingOutRef.current = false;
+      });
   }, []);
 
   return {

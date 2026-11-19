@@ -127,19 +127,26 @@ export function useActiveSession(options?: {
     []
   );
 
+  const clearLocalSessions = useCallback(() => {
+    if (sessionsRef.current.length === 0 && !activeSessionRef.current) {
+      return;
+    }
+    sessionsRef.current = [];
+    setSessions([]);
+    activeSessionRef.current = null;
+    setActiveSession(null);
+    void persistSessionsState([], null);
+    onSessionEndedRef.current?.();
+  }, [persistSessionsState]);
+
   useEffect(() => {
     const nextOwnerId = options?.ownerId ?? null;
     const prevOwnerId = prevOwnerIdRef.current;
     prevOwnerIdRef.current = nextOwnerId;
     if (prevOwnerId !== null && nextOwnerId === null) {
-      sessionsRef.current = [];
-      setSessions([]);
-      activeSessionRef.current = null;
-      setActiveSession(null);
-      void persistSessionsState([], null);
-      onSessionEndedRef.current?.();
+      clearLocalSessions();
     }
-  }, [options?.ownerId, persistSessionsState]);
+  }, [clearLocalSessions, options?.ownerId]);
 
   // Load saved anon key and restore any un-ended active sessions verified against Supabase
   useEffect(() => {
@@ -491,5 +498,6 @@ export function useActiveSession(options?: {
     createNewSession,
     handleEndSession,
     endSessionById,
+    clearLocalSessions,
   };
 }

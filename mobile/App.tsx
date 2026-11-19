@@ -87,6 +87,8 @@ export default function App() {
     completeStoreUpdate,
   } = useOtaUpdates({ onShowToast: showToast });
 
+  const clearLocalSessionsRef = useRef<() => void>(() => {});
+
   const {
     user: authUser,
     entitlements,
@@ -104,7 +106,10 @@ export default function App() {
     signInWithOAuth,
     updateProfile,
     signOut,
-  } = useAuthAndPlan({ onShowToast: showAuthToastIfClosed });
+  } = useAuthAndPlan({
+    onShowToast: showAuthToastIfClosed,
+    onSignedOut: () => clearLocalSessionsRef.current(),
+  });
 
   const [isSelectionMenuExpanded, setIsSelectionMenuExpanded] =
     useState<boolean>(false);
@@ -181,6 +186,7 @@ export default function App() {
     createNewSession,
     handleEndSession,
     endSessionById,
+    clearLocalSessions,
   } = useActiveSession({
     ownerId: authUser?.id ?? null,
     entitlements,
@@ -193,6 +199,7 @@ export default function App() {
       void restoreSessionPhotosRef.current(restoredSession);
     },
   });
+  clearLocalSessionsRef.current = clearLocalSessions;
 
   // Photo Sync Hook
   const {

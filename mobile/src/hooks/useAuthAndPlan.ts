@@ -85,7 +85,11 @@ function buildFallbackSummary(authUser: User): AuthUserSummary {
 
 export function useAuthAndPlan(options?: {
   onShowToast?: (type: 'success' | 'error' | 'info', message: string) => void;
+  onSignedOut?: () => void;
 }) {
+  const onSignedOutRef = useRef(options?.onSignedOut);
+  onSignedOutRef.current = options?.onSignedOut;
+  const signingOutRef = useRef(false);
   const [user, setUser] = useState<AuthUserSummary | null>(null);
   const [entitlements, setEntitlements] = useState<UserEntitlements>(
     DEFAULT_FREE_ENTITLEMENTS
@@ -276,8 +280,13 @@ export function useAuthAndPlan(options?: {
     const { data: authSub } = client.auth.onAuthStateChange((event, session) => {
       if (!active) return;
       if (event === 'SIGNED_OUT' || !session?.user) {
+        if (signingOutRef.current) {
+          signingOutRef.current = false;
+          return;
+        }
         setUser(null);
         setEntitlements(DEFAULT_FREE_ENTITLEMENTS);
+        onSignedOutRef.current?.();
         void persistTokens(null);
       } else if (event === 'TOKEN_REFRESHED') {
         void persistTokens({
@@ -814,21 +823,25 @@ export function useAuthAndPlan(options?: {
   );
 
   const signOut = useCallback(async () => {
-    setAuthLoading(true);
-    try {
-      setUser(null);
-      setEntitlements(DEFAULT_FREE_ENTITLEMENTS);
-      await persistTokens(null);
-      if (isSupabaseReady()) {
-        await getSupabaseClient()
-          .auth.signOut({ scope: 'local' })
-          .catch(() => undefined);
-      }
-      notifyAuth('info', 'Đã đăng xuất tài khoản.');
-    } finally {
-      setAuthLoading(false);
+    signingOutRef.current = true;
+    clearAuthFeedback();
+    setUser(null);
+    setEntitlements(DEFAULT_FREE_ENTITLEMENTS);
+    onSignedOutRef.current?.();
+    options?.onShowToast?.('info', 'Đã đăng xuất tài khoản.');
+
+    void persistTokens(null);
+    if (isSupabaseReady()) {
+      void getSupabaseClient()
+        .auth.signOut({ scope: 'local' })
+        .catch(() => undefined)
+        .finally(() => {
+          signingOutRef.current = false;
+        });
+    } else {
+      signingOutRef.current = false;
     }
-  }, [notifyAuth, persistTokens]);
+  }, [clearAuthFeedback, options, persistTokens]);
 
   return {
     user,

@@ -104,6 +104,9 @@ export const AccountModal: React.FC<AccountModalProps> = ({
       setEditUsername(profile.username || '');
       setEditStudio(profile.studioName || '');
       setEditPhone(profile.phoneOrZalo || profile.phone || '');
+    } else if (!profile) {
+      setEditing(false);
+      setAuthView('signin');
     }
   }, [editing, profile]);
 

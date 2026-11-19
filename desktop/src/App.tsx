@@ -113,6 +113,7 @@ export default function App() {
   const [authError, setAuthError] = useState<string | null>(null);
   const [authStatus, setAuthStatus] = useState<string | null>(null);
   const [isAccountOpen, setIsAccountOpen] = useState(false);
+  const signingOutRef = useRef(false);
 
   useEffect(() => {
     if (!authStatus) return;
@@ -268,8 +269,14 @@ export default function App() {
       }
     });
 
-    const { data: sub } = supabase.auth.onAuthStateChange((_evt, sess) => {
+    const { data: sub } = supabase.auth.onAuthStateChange((evt, sess) => {
       const u = sess?.user;
+      if (!u && (evt === 'SIGNED_OUT' || signingOutRef.current)) {
+        if (signingOutRef.current) {
+          signingOutRef.current = false;
+          return;
+        }
+      }
       setUserId(u?.id ?? null);
       if (u) {
         void hydrateUserProfile(u);
@@ -1089,19 +1096,20 @@ export default function App() {
   };
 
   const handleSignOut = async () => {
-    setAuthLoading(true);
-    try {
-      setUserId(null);
-      setUserProfile(null);
-      setEntitlements(FREE_DEFAULTS);
-      setSessions([]);
-      setActiveSession(null);
-      setAuthError(null);
-      setAuthStatus(null);
-      await supabase.auth.signOut({ scope: 'local' }).catch(() => undefined);
-    } finally {
-      setAuthLoading(false);
-    }
+    signingOutRef.current = true;
+    setUserId(null);
+    setUserProfile(null);
+    setEntitlements(FREE_DEFAULTS);
+    setSessions([]);
+    setActiveSession(null);
+    setAuthError(null);
+    setAuthStatus(null);
+    void supabase.auth
+      .signOut({ scope: 'local' })
+      .catch(() => undefined)
+      .finally(() => {
+        signingOutRef.current = false;
+      });
   };
 
   return (
