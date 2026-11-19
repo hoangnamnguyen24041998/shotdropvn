@@ -1,15 +1,9 @@
 # Changelog
 
 ## v1.2.30 (Build 33) — 2026-11-19
-- **Bố cục mới:** Đưa *Ảnh đã upload* ngay dưới *Mã QR Studio*; đẩy *OTG / Wi-Fi* xuống cuối trang.
-- **Chống chạm nhầm:** Tự động khoá các nút khác khi đang upload, xoá hoặc đồng bộ ảnh.
-- **Đăng nhập Google:** Tự đóng trình duyệt ngay sau khi xác thực xong.
-- **Đăng xuất 1 chạm:** Thêm loading giữa màn hình, không giật UI trên Mobile & Desktop.
-- **Hồ sơ & Gói:** Thêm đổi Avatar (crop tròn) trong Sửa hồ sơ; ẩn thẻ Free/Pro khi chưa đăng nhập và xoá phiên khi đăng xuất.
-- **Nâng cấp lõi:** Dùng `react-native-media-picker-kit` chọn ảnh và hỗ trợ Store In-App Update song song OTA.
-
-## v1.2.29 (Build 32)
-- Tích hợp kiểm tra cập nhật Store và chuẩn hoá kênh OTA `expo-updates`.
-
-## v1.2.28 (Build 31)
-- Nâng `runtimeVersion` lên `1.2.28` và chuyển OAuth Desktop sang deep-link `vn.shotdrop.desktop://`.
+- **Gói Subscription Free / Pro:** Quản lý gói Free/Pro, nâng cấp Pro (20 phiên QR, không giới hạn ảnh, sync Desktop), đếm hạn mức phiên đang mở, tự reset & ẩn khi chưa đăng nhập hoặc đăng xuất.
+- **Đăng nhập / Đăng ký & Google OAuth:** Hỗ trợ Email, `@username`, SĐT, Google OAuth; tự đóng trình duyệt xác thực khi quay lại app (Mobile) và hỗ trợ deep-link OAuth (Desktop).
+- **Hồ sơ Studio & Đổi Avatar:** Cho phép sửa thông tin Studio, chọn & cắt ảnh đại diện (Avatar) hiển thị đồng bộ trên Header và Tài khoản.
+- **Đăng xuất mượt 1 chạm:** Hiện loading giữa màn hình, không giật UI trên Mobile & Desktop.
+- **Bố cục mới & Khoá nút khi bận (Mobile):** Đưa *Ảnh đã upload* ngay dưới *Mã QR*, đẩy *OTG / Wi-Fi* xuống cuối; tự khoá các nút khác khi đang upload, xoá hoặc đồng bộ ảnh.
+- **Chọn ảnh & Cập nhật ứng dụng:** Thay bộ chọn ảnh sang `react-native-media-picker-kit` và hỗ trợ Store In-App Update song song OTA (`expo-updates`).
