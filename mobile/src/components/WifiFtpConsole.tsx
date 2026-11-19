@@ -17,6 +17,7 @@ interface WifiFtpConsoleProps {
   isWifiFtpEnabled: boolean;
   isAvailable: boolean;
   uploading: boolean;
+  busy?: boolean;
   failedWifiCount: number;
   onToggleWifiFtp: () => void;
   onRefreshStatus: () => void;
@@ -30,6 +31,7 @@ export const WifiFtpConsole: React.FC<WifiFtpConsoleProps> = ({
   isWifiFtpEnabled,
   isAvailable,
   uploading,
+  busy = false,
   failedWifiCount,
   onToggleWifiFtp,
   onRefreshStatus,
@@ -40,6 +42,7 @@ export const WifiFtpConsole: React.FC<WifiFtpConsoleProps> = ({
     return null;
   }
 
+  const locked = Boolean(busy || uploading);
   const isRunning = isWifiFtpEnabled && wifiFtpStatus.running;
   const hasIp = Boolean(wifiFtpStatus.primaryIp);
 
@@ -53,6 +56,8 @@ export const WifiFtpConsole: React.FC<WifiFtpConsoleProps> = ({
         primaryLabel="Bật Wi-Fi FTP"
         primaryA11yLabel="Bật kết nối Wi-Fi FTP"
         primaryIcon={<WifiSignalIcon size={16} color={colors.textInverse} />}
+        primaryDisabled={locked}
+        guideDisabled={locked}
         onPrimaryPress={onToggleWifiFtp}
         onOpenGuide={onOpenGuide}
         guideA11yLabel="Xem hướng dẫn kết nối Wi-Fi Canon"
@@ -79,11 +84,16 @@ export const WifiFtpConsole: React.FC<WifiFtpConsoleProps> = ({
 
           <Pressable
             onPress={onToggleWifiFtp}
+            disabled={locked}
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
             accessibilityRole="switch"
             accessibilityState={{ checked: true }}
             accessibilityLabel="Tắt chế độ nhận ảnh Wi-Fi FTP"
-            style={[styles.otgToggleBtn, styles.otgToggleBtnOn]}
+            style={[
+              styles.otgToggleBtn,
+              styles.otgToggleBtnOn,
+              locked && styles.otgBtnDisabled,
+            ]}
           >
             <WifiSignalIcon size={13} color={colors.textInverse} />
             <Text style={[styles.otgToggleBtnText, styles.otgToggleBtnTextOn]}>
@@ -95,10 +105,12 @@ export const WifiFtpConsole: React.FC<WifiFtpConsoleProps> = ({
         <View style={styles.otgActionButtonsRow}>
           <Pressable
             onPress={onRefreshStatus}
+            disabled={locked}
             accessibilityRole="button"
             accessibilityLabel="Làm mới địa chỉ IP Wi-Fi"
             style={({ pressed }) => [
               styles.otgPrimaryBtn,
+              locked && styles.otgBtnDisabled,
               pressed && styles.primaryPressed,
             ]}
           >
@@ -108,10 +120,12 @@ export const WifiFtpConsole: React.FC<WifiFtpConsoleProps> = ({
 
           <Pressable
             onPress={onOpenGuide}
+            disabled={locked}
             accessibilityRole="button"
             accessibilityLabel="Xem hướng dẫn kết nối Wi-Fi Canon"
             style={({ pressed }) => [
               styles.otgSecondaryBtn,
+              locked && styles.otgBtnDisabled,
               pressed && styles.subtlePressed,
             ]}
           >
@@ -162,11 +176,16 @@ export const WifiFtpConsole: React.FC<WifiFtpConsoleProps> = ({
 
         <Pressable
           onPress={onToggleWifiFtp}
+          disabled={locked}
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
           accessibilityRole="switch"
           accessibilityState={{ checked: true }}
           accessibilityLabel="Bật hoặc tắt nhận ảnh Canon Wi-Fi FTP"
-          style={[styles.otgToggleBtn, styles.otgToggleBtnOn]}
+          style={[
+            styles.otgToggleBtn,
+            styles.otgToggleBtnOn,
+            locked && styles.otgBtnDisabled,
+          ]}
         >
           <WifiSignalIcon size={13} color={colors.textInverse} />
           <Text style={[styles.otgToggleBtnText, styles.otgToggleBtnTextOn]}>
@@ -213,10 +232,12 @@ export const WifiFtpConsole: React.FC<WifiFtpConsoleProps> = ({
       <View style={styles.otgActionButtonsRow}>
         <Pressable
           onPress={onRefreshStatus}
+          disabled={locked}
           accessibilityRole="button"
           accessibilityLabel="Làm mới địa chỉ IP Wi-Fi"
           style={({ pressed }) => [
             styles.otgSecondaryBtn,
+            locked && styles.otgBtnDisabled,
             pressed && styles.subtlePressed,
           ]}
         >
@@ -226,10 +247,12 @@ export const WifiFtpConsole: React.FC<WifiFtpConsoleProps> = ({
 
         <Pressable
           onPress={onOpenGuide}
+          disabled={locked}
           accessibilityRole="button"
           accessibilityLabel="Xem hướng dẫn cài đặt Canon FTP"
           style={({ pressed }) => [
             styles.otgSecondaryBtn,
+            locked && styles.otgBtnDisabled,
             pressed && styles.subtlePressed,
           ]}
         >
@@ -241,11 +264,11 @@ export const WifiFtpConsole: React.FC<WifiFtpConsoleProps> = ({
       {failedWifiCount > 0 && (
         <Pressable
           onPress={onRetryFailed}
-          disabled={uploading}
+          disabled={locked}
           accessibilityRole="button"
           style={({ pressed }) => [
             styles.otgPrimaryBtn,
-            uploading && styles.otgBtnDisabled,
+            locked && styles.otgBtnDisabled,
             pressed && styles.primaryPressed,
           ]}
         >

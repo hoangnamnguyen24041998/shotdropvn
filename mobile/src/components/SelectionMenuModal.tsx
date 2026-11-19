@@ -26,6 +26,7 @@ interface SelectionMenuModalProps {
   recentPhotos: LocalPhotoItem[];
   activeSession: ActiveSession | null;
   uploading: boolean;
+  busy?: boolean;
   popupPan: Animated.ValueXY;
   popupScaleAnim: Animated.Value;
   panHandlers: object;
@@ -43,6 +44,7 @@ export const SelectionMenuModal: React.FC<SelectionMenuModalProps> = ({
   selectedPhotoIds,
   recentPhotos,
   uploading,
+  busy = false,
   popupPan,
   popupScaleAnim,
   panHandlers,
@@ -55,6 +57,7 @@ export const SelectionMenuModal: React.FC<SelectionMenuModalProps> = ({
 }) => {
   if (!visible) return null;
 
+  const locked = Boolean(busy || uploading);
   const selectedPhotos = recentPhotos.filter((item) =>
     selectedPhotoIds.includes(item.id)
   );
@@ -109,10 +112,12 @@ export const SelectionMenuModal: React.FC<SelectionMenuModalProps> = ({
 
               <Pressable
                 onPress={onClose}
+                disabled={locked}
                 hitSlop={8}
                 accessibilityLabel="Đóng hộp thoại"
                 style={({ pressed }) => [
                   styles.quickClearCircleBtn,
+                  locked && styles.btnDisabled,
                   pressed && styles.subtlePressed,
                 ]}
               >
@@ -137,6 +142,7 @@ export const SelectionMenuModal: React.FC<SelectionMenuModalProps> = ({
                 renderItem={({ item }) => (
                   <Pressable
                     onPress={() => onToggleSelectPhoto(item.id)}
+                    disabled={locked}
                     style={[
                       styles.centerStripThumbWrap,
                       styles.centerStripThumbSelected,
@@ -165,8 +171,10 @@ export const SelectionMenuModal: React.FC<SelectionMenuModalProps> = ({
                 <>
                   <Pressable
                     onPress={onSelectAll}
+                    disabled={locked}
                     style={({ pressed }) => [
                       styles.expandedChipBtn,
+                      locked && styles.btnDisabled,
                       pressed && styles.subtlePressed,
                     ]}
                   >
@@ -178,8 +186,10 @@ export const SelectionMenuModal: React.FC<SelectionMenuModalProps> = ({
 
                   <Pressable
                     onPress={onClose}
+                    disabled={locked}
                     style={({ pressed }) => [
                       styles.expandedChipBtn,
+                      locked && styles.btnDisabled,
                       pressed && styles.subtlePressed,
                     ]}
                   >
@@ -192,7 +202,12 @@ export const SelectionMenuModal: React.FC<SelectionMenuModalProps> = ({
 
               <Pressable
                 onPress={onClearSelection}
-                style={[styles.expandedChipBtn, styles.expandedChipClear]}
+                disabled={locked}
+                style={[
+                  styles.expandedChipBtn,
+                  styles.expandedChipClear,
+                  locked && styles.btnDisabled,
+                ]}
               >
                 <CloseIcon size={12} color={colors.error} />
                 <Text style={styles.expandedChipClearText}>Bỏ chọn hết</Text>
@@ -203,9 +218,10 @@ export const SelectionMenuModal: React.FC<SelectionMenuModalProps> = ({
             <View style={styles.centerModalActionsStack}>
               <Pressable
                 onPress={() => onUploadSelected(true)}
-                disabled={uploading}
+                disabled={locked}
                 style={({ pressed }) => [
                   styles.expandedMenuOptionBtn,
+                  locked && styles.btnDisabled,
                   pressed && styles.subtlePressed,
                 ]}
               >
@@ -224,10 +240,10 @@ export const SelectionMenuModal: React.FC<SelectionMenuModalProps> = ({
 
               <Pressable
                 onPress={onDeleteSelected}
-                disabled={uploading}
+                disabled={locked}
                 style={({ pressed }) => [
                   styles.centerDeleteBtn,
-                  uploading && styles.btnDisabled,
+                  locked && styles.btnDisabled,
                   pressed && styles.primaryPressed,
                 ]}
               >

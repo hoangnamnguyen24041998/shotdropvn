@@ -421,6 +421,9 @@ export default function App() {
     void executeDeletePhotos(selectedPhotoIds);
   };
 
+  const isActionBusy =
+    uploading || isDeletingPhotos || isSyncingCamera || endingSession || signingOut;
+
   return (
     <View style={styles.safeArea}>
       <ExpoStatusBar style="dark" />
@@ -435,6 +438,7 @@ export default function App() {
         hasOtaUpdateReady={isOtaUpdateReady}
         authUser={authUser}
         plan={entitlements.plan}
+        busy={isActionBusy}
         onOpenUserMenu={() => setIsUserMenuVisible(true)}
       />
 
@@ -463,6 +467,7 @@ export default function App() {
               pulseAnim={pulseAnim}
               uploading={uploading}
               endingSession={endingSession}
+              busy={isActionBusy}
               isOtgConnected={isOtgConnected}
               statusMessage={statusMessage}
               onPickPhotos={handlePickUploadPhotos}
@@ -470,119 +475,12 @@ export default function App() {
               onEndSession={handleEndSession}
             />
 
-            {/* 2. Mode Switcher (USB OTG <-> Wi-Fi Canon) + Guide Trigger */}
-            <View style={styles.modeToolbar}>
-              <View style={styles.modeSegmentTrack} accessibilityRole="tablist">
-                <Pressable
-                  onPress={() => setConnectionMode("otg")}
-                  accessibilityRole="tab"
-                  accessibilityState={{ selected: connectionMode === "otg" }}
-                  accessibilityLabel="Chế độ cắm cáp USB OTG"
-                  style={[
-                    styles.modeSegmentBtn,
-                    connectionMode === "otg" && styles.modeSegmentBtnActive,
-                  ]}
-                >
-                  <UsbCableIcon
-                    size={15}
-                    color={
-                      connectionMode === "otg"
-                        ? colors.textPrimary
-                        : colors.textSecondary
-                    }
-                  />
-                  <Text
-                    style={[
-                      styles.modeSegmentText,
-                      connectionMode === "otg" && styles.modeSegmentTextActive,
-                    ]}
-                  >
-                    OTG
-                  </Text>
-                  {isOtgConnected && <View style={styles.modeLiveDot} />}
-                </Pressable>
-
-                <Pressable
-                  onPress={() => setConnectionMode("wifi")}
-                  accessibilityRole="tab"
-                  accessibilityState={{ selected: connectionMode === "wifi" }}
-                  accessibilityLabel="Chế độ Wi-Fi Canon FTP"
-                  style={[
-                    styles.modeSegmentBtn,
-                    connectionMode === "wifi" && styles.modeSegmentBtnActive,
-                  ]}
-                >
-                  <WifiSignalIcon
-                    size={15}
-                    color={
-                      connectionMode === "wifi"
-                        ? colors.textPrimary
-                        : colors.textSecondary
-                    }
-                  />
-                  <Text
-                    style={[
-                      styles.modeSegmentText,
-                      connectionMode === "wifi" && styles.modeSegmentTextActive,
-                    ]}
-                  >
-                    Wi-Fi
-                  </Text>
-                  {/* {isWifiFtpEnabled && wifiFtpStatus.running && (
-                    <View style={styles.modeLiveDot} />
-                  )} */}
-                </Pressable>
-              </View>
-
-              <Pressable
-                onPress={() => setIsGuideVisible(true)}
-                accessibilityRole="button"
-                accessibilityLabel="Xem hướng dẫn kết nối"
-                style={({ pressed }) => [
-                  styles.guidePillBtn,
-                  pressed && styles.subtlePressed,
-                ]}
-              >
-                <BookGuideIcon size={16} color={colors.textPrimary} />
-                <Text style={styles.guidePillText}>Hướng dẫn</Text>
-              </Pressable>
-            </View>
-
-            {/* 3. USB OTG Console (Clean empty state until OTG plugged in) */}
-            <OtgTetherConsole
-              visible={connectionMode === "otg"}
-              usbCameraStatus={usbCameraStatus}
-              isOtgLiveEnabled={isOtgLiveEnabled}
-              otgDirectoryUri={otgDirectoryUri}
-              uploading={uploading}
-              statusMessage={statusMessage}
-              isSyncingCamera={isSyncingCamera}
-              onToggleOtgLive={() => setIsOtgLiveEnabled((prev) => !prev)}
-              onConnectOtg={handleConnectUsbOtgCamera}
-              onSelectOtgFolder={handleSelectOtgFolder}
-              onSyncCameraPhotos={() => void handleSyncCameraPhotos()}
-              onOpenGuide={() => setIsGuideVisible(true)}
-            />
-
-            {/* 4. Canon Wi-Fi FTP Receiver Console (Clean empty state until Wi-Fi turned ON) */}
-            <WifiFtpConsole
-              visible={connectionMode === "wifi"}
-              wifiFtpStatus={wifiFtpStatus}
-              isWifiFtpEnabled={isWifiFtpEnabled}
-              isAvailable={isNativeWifiFtpAvailable}
-              uploading={uploading}
-              failedWifiCount={failedWifiCount}
-              onToggleWifiFtp={toggleWifiFtpEnabled}
-              onRefreshStatus={() => void refreshWifiFtpStatus()}
-              onRetryFailed={() => void handleRetryFailedWifiPhotos()}
-              onOpenGuide={() => setIsGuideVisible(true)}
-            />
-
-            {/* 5. Uploaded Photos Section Header (clearly separates grid from connection console) */}
+            {/* 2. Uploaded Photos Section Header (placed right under QR section) */}
             <PhotoGridHeader
               totalCount={recentPhotos.length}
               uploadedCount={uploadedPhotoIds.length}
               selectedCount={selectedPhotoIds.length}
+              disabled={isActionBusy}
               onSelectAllUploaded={handleSelectAllUploaded}
               onSelectAll={handleSelectAll}
               onClearSelection={clearSelection}
@@ -598,6 +496,7 @@ export default function App() {
             isLongPressed={longPressedPhotoId === item.id}
             uploading={uploading}
             isDeletingPhotos={isDeletingPhotos}
+            busy={isActionBusy}
             onPress={() => {
               if (longPressedPhotoId === item.id) {
                 setLongPressedPhotoId(null);
@@ -627,10 +526,123 @@ export default function App() {
           />
         }
         ListFooterComponent={
-          <View style={styles.versionFooterWrap}>
-            <Text style={styles.versionFooterText}>
-              ShotDropVN Studio • Version {APP_VERSION} (Build {APP_BUILD})
-            </Text>
+          <View style={styles.connectionFooterSection}>
+            {/* 3. OTG / Wi-Fi Mode Switcher + Guide + Consoles (moved to bottom) */}
+            <View style={styles.modeToolbar}>
+              <View style={styles.modeSegmentTrack} accessibilityRole="tablist">
+                <Pressable
+                  onPress={() => setConnectionMode("otg")}
+                  disabled={isActionBusy}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: connectionMode === "otg" }}
+                  accessibilityLabel="Chế độ cắm cáp USB OTG"
+                  style={[
+                    styles.modeSegmentBtn,
+                    connectionMode === "otg" && styles.modeSegmentBtnActive,
+                    isActionBusy && styles.btnDisabled,
+                  ]}
+                >
+                  <UsbCableIcon
+                    size={15}
+                    color={
+                      connectionMode === "otg"
+                        ? colors.textPrimary
+                        : colors.textSecondary
+                    }
+                  />
+                  <Text
+                    style={[
+                      styles.modeSegmentText,
+                      connectionMode === "otg" && styles.modeSegmentTextActive,
+                    ]}
+                  >
+                    OTG
+                  </Text>
+                  {isOtgConnected && <View style={styles.modeLiveDot} />}
+                </Pressable>
+
+                <Pressable
+                  onPress={() => setConnectionMode("wifi")}
+                  disabled={isActionBusy}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: connectionMode === "wifi" }}
+                  accessibilityLabel="Chế độ Wi-Fi Canon FTP"
+                  style={[
+                    styles.modeSegmentBtn,
+                    connectionMode === "wifi" && styles.modeSegmentBtnActive,
+                    isActionBusy && styles.btnDisabled,
+                  ]}
+                >
+                  <WifiSignalIcon
+                    size={15}
+                    color={
+                      connectionMode === "wifi"
+                        ? colors.textPrimary
+                        : colors.textSecondary
+                    }
+                  />
+                  <Text
+                    style={[
+                      styles.modeSegmentText,
+                      connectionMode === "wifi" && styles.modeSegmentTextActive,
+                    ]}
+                  >
+                    Wi-Fi
+                  </Text>
+                </Pressable>
+              </View>
+
+              <Pressable
+                onPress={() => setIsGuideVisible(true)}
+                disabled={isActionBusy}
+                accessibilityRole="button"
+                accessibilityLabel="Xem hướng dẫn kết nối"
+                style={({ pressed }) => [
+                  styles.guidePillBtn,
+                  isActionBusy && styles.btnDisabled,
+                  pressed && styles.subtlePressed,
+                ]}
+              >
+                <BookGuideIcon size={16} color={colors.textPrimary} />
+                <Text style={styles.guidePillText}>Hướng dẫn</Text>
+              </Pressable>
+            </View>
+
+            <OtgTetherConsole
+              visible={connectionMode === "otg"}
+              usbCameraStatus={usbCameraStatus}
+              isOtgLiveEnabled={isOtgLiveEnabled}
+              otgDirectoryUri={otgDirectoryUri}
+              uploading={uploading}
+              statusMessage={statusMessage}
+              isSyncingCamera={isSyncingCamera}
+              busy={isActionBusy}
+              onToggleOtgLive={() => setIsOtgLiveEnabled((prev) => !prev)}
+              onConnectOtg={handleConnectUsbOtgCamera}
+              onSelectOtgFolder={handleSelectOtgFolder}
+              onSyncCameraPhotos={() => void handleSyncCameraPhotos()}
+              onOpenGuide={() => setIsGuideVisible(true)}
+            />
+
+            <WifiFtpConsole
+              visible={connectionMode === "wifi"}
+              wifiFtpStatus={wifiFtpStatus}
+              isWifiFtpEnabled={isWifiFtpEnabled}
+              isAvailable={isNativeWifiFtpAvailable}
+              uploading={uploading}
+              busy={isActionBusy}
+              failedWifiCount={failedWifiCount}
+              onToggleWifiFtp={toggleWifiFtpEnabled}
+              onRefreshStatus={() => void refreshWifiFtpStatus()}
+              onRetryFailed={() => void handleRetryFailedWifiPhotos()}
+              onOpenGuide={() => setIsGuideVisible(true)}
+            />
+
+            <View style={styles.versionFooterWrap}>
+              <Text style={styles.versionFooterText}>
+                ShotDropVN Studio • Version {APP_VERSION} (Build {APP_BUILD})
+              </Text>
+            </View>
           </View>
         }
       />
@@ -640,6 +652,7 @@ export default function App() {
         visible={selectedPhotoIds.length > 0 && !isSelectionMenuExpanded}
         selectedCount={selectedPhotoIds.length}
         totalCount={recentPhotos.length}
+        disabled={isActionBusy}
         onSelectAll={handleSelectAll}
         onClearSelection={clearSelection}
         onExpand={() => {
@@ -656,6 +669,7 @@ export default function App() {
         recentPhotos={recentPhotos}
         activeSession={activeSession}
         uploading={uploading}
+        busy={isActionBusy}
         popupPan={popupPan}
         popupScaleAnim={popupScaleAnim}
         panHandlers={popupPanResponder.panHandlers}
@@ -702,6 +716,7 @@ export default function App() {
         activeSessionId={activeSession?.id ?? null}
         entitlements={entitlements}
         isAuthenticated={Boolean(authUser)}
+        busy={isActionBusy}
         androidBottomInset={androidBottomInset}
         onSelectSession={(id) => void switchSession(id)}
         onCreateSession={async (name) => {

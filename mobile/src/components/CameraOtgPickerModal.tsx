@@ -159,9 +159,10 @@ export const CameraOtgPickerModal: React.FC<CameraOtgPickerModalProps> = ({
             </View>
             <Pressable
               onPress={onClose}
+              disabled={syncing}
               hitSlop={10}
               accessibilityLabel="Đóng chọn ảnh máy ảnh"
-              style={modalStyles.closeBtn}
+              style={[modalStyles.closeBtn, syncing && { opacity: 0.45 }]}
             >
               <CloseIcon size={16} color={colors.textSecondary} />
             </Pressable>
@@ -201,6 +202,7 @@ export const CameraOtgPickerModal: React.FC<CameraOtgPickerModalProps> = ({
               disabled={syncing}
               style={({ pressed }) => [
                 modalStyles.phoneGalleryBtn,
+                syncing && { opacity: 0.45 },
                 pressed && modalStyles.pressed,
               ]}
             >
@@ -242,6 +244,7 @@ export const CameraOtgPickerModal: React.FC<CameraOtgPickerModalProps> = ({
                 return (
                   <Pressable
                     onPress={() => toggleHandle(item.handle)}
+                    disabled={syncing}
                     style={[
                       modalStyles.tile,
                       isSelected && modalStyles.tileSelected,

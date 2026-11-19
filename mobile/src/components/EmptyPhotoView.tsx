@@ -40,7 +40,7 @@ export const EmptyPhotoView: React.FC<EmptyPhotoViewProps> = ({
       subtitle = 'Chụp trên Canon để tự đẩy lên QR.';
     } else {
       title = 'Chưa có ảnh • Wi-Fi FTP';
-      subtitle = 'Bật Wi-Fi ở trên hoặc chọn ảnh từ máy.';
+      subtitle = 'Bật Wi-Fi ở dưới hoặc chọn ảnh từ máy.';
     }
   }
 

@@ -19,6 +19,7 @@ interface OtgTetherConsoleProps {
   uploading: boolean;
   statusMessage: string;
   isSyncingCamera: boolean;
+  busy?: boolean;
   onToggleOtgLive: () => void;
   onConnectOtg: () => void;
   onSelectOtgFolder: () => void;
@@ -34,6 +35,7 @@ export const OtgTetherConsole: React.FC<OtgTetherConsoleProps> = ({
   uploading,
   statusMessage,
   isSyncingCamera,
+  busy = false,
   onToggleOtgLive,
   onConnectOtg,
   onSelectOtgFolder,
@@ -43,6 +45,8 @@ export const OtgTetherConsole: React.FC<OtgTetherConsoleProps> = ({
   if (!visible) {
     return null;
   }
+
+  const locked = Boolean(busy || uploading || isSyncingCamera);
 
   const hasUsbActivity =
     usbCameraStatus.connected ||
@@ -61,7 +65,8 @@ export const OtgTetherConsole: React.FC<OtgTetherConsoleProps> = ({
         primaryLabel="Quét kết nối OTG"
         primaryA11yLabel="Quét kết nối USB OTG"
         primaryIcon={<RefreshIcon size={16} color={colors.textInverse} />}
-        primaryDisabled={uploading}
+        primaryDisabled={locked}
+        guideDisabled={locked}
         onPrimaryPress={onConnectOtg}
         onOpenGuide={onOpenGuide}
         guideA11yLabel="Xem hướng dẫn cắm USB OTG"
@@ -118,11 +123,12 @@ export const OtgTetherConsole: React.FC<OtgTetherConsoleProps> = ({
         <View style={styles.otgActionButtonsRow}>
           <Pressable
             onPress={onConnectOtg}
-            disabled={uploading}
+            disabled={locked}
             accessibilityRole="button"
             style={({ pressed }) => [
               styles.otgPrimaryBtn,
               { backgroundColor: colors.accent },
+              locked && styles.otgBtnDisabled,
               pressed && styles.primaryPressed,
             ]}
           >
@@ -137,10 +143,11 @@ export const OtgTetherConsole: React.FC<OtgTetherConsoleProps> = ({
 
           <Pressable
             onPress={otgDirectoryUri ? onSyncCameraPhotos : onSelectOtgFolder}
-            disabled={uploading || isSyncingCamera}
+            disabled={locked}
             accessibilityRole="button"
             style={({ pressed }) => [
               styles.otgSecondaryBtn,
+              locked && styles.otgBtnDisabled,
               pressed && styles.subtlePressed,
             ]}
           >
@@ -172,6 +179,7 @@ export const OtgTetherConsole: React.FC<OtgTetherConsoleProps> = ({
 
         <Pressable
           onPress={onToggleOtgLive}
+          disabled={locked}
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
           accessibilityRole="switch"
           accessibilityState={{ checked: isOtgLiveEnabled }}
@@ -181,6 +189,7 @@ export const OtgTetherConsole: React.FC<OtgTetherConsoleProps> = ({
             isOtgLiveEnabled
               ? styles.otgToggleBtnOn
               : styles.otgToggleBtnOff,
+            locked && styles.otgBtnDisabled,
           ]}
         >
           <BoltIcon
@@ -204,13 +213,13 @@ export const OtgTetherConsole: React.FC<OtgTetherConsoleProps> = ({
       <View style={styles.otgActionButtonsRow}>
         <Pressable
           onPress={onSyncCameraPhotos}
-          disabled={isSyncingCamera || uploading}
+          disabled={locked}
           accessibilityRole="button"
           accessibilityLabel="Sync ảnh mới nhất từ máy ảnh"
           style={({ pressed }) => [
             styles.otgPrimaryBtn,
             pressed && styles.primaryPressed,
-            (isSyncingCamera || uploading) && styles.otgBtnDisabled,
+            locked && styles.otgBtnDisabled,
           ]}
         >
           <DownloadTrayIcon size={16} color={colors.textInverse} />

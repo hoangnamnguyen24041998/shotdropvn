@@ -30,6 +30,7 @@ interface QrStudioDeckProps {
   pulseAnim: Animated.Value;
   uploading: boolean;
   endingSession?: boolean;
+  busy?: boolean;
   isOtgConnected: boolean;
   statusMessage: string;
   onPickPhotos: () => void;
@@ -46,12 +47,14 @@ export const QrStudioDeck: React.FC<QrStudioDeckProps> = ({
   pulseAnim,
   uploading,
   endingSession = false,
+  busy = false,
   isOtgConnected,
   statusMessage,
   onPickPhotos,
   onOpenSessionSwitcher,
   onEndSession,
 }) => {
+  const locked = Boolean(busy || uploading || endingSession);
   const guestUrl = activeSession
     ? buildGuestUrl(activeSession.qr_code_hash, webOrigin)
     : '';
@@ -85,10 +88,12 @@ export const QrStudioDeck: React.FC<QrStudioDeckProps> = ({
             {isAuthenticated && onOpenSessionSwitcher && (
               <Pressable
                 onPress={onOpenSessionSwitcher}
+                disabled={locked}
                 accessibilityRole="button"
                 accessibilityLabel="Chuyển hoặc tạo thêm phiên chụp"
                 style={({ pressed }) => [
                   styles.sessionSwitchPill,
+                  locked && styles.btnDisabled,
                   pressed && styles.subtlePressed,
                 ]}
               >
@@ -106,10 +111,12 @@ export const QrStudioDeck: React.FC<QrStudioDeckProps> = ({
                   message: `Mã ghép ShotDrop Desktop: ${activeSession.pairing_code} (Phiên #${activeSession.qr_code_hash})`,
                 }).catch(() => undefined)
               }
+              disabled={locked}
               accessibilityRole="button"
               accessibilityLabel="Chia sẻ mã ghép Desktop"
               style={({ pressed }) => [
                 styles.pairingChip,
+                locked && styles.btnDisabled,
                 pressed && styles.subtlePressed,
               ]}
             >
@@ -148,13 +155,13 @@ export const QrStudioDeck: React.FC<QrStudioDeckProps> = ({
 
           <Pressable
             onPress={onPickPhotos}
-            disabled={uploading}
+            disabled={locked}
             accessibilityRole="button"
             accessibilityLabel="Upload thêm ảnh vào phiên QR hiện tại"
             style={({ pressed }) => [
               styles.canonConnectHeroBtn,
               { width: '100%', marginBottom: 10 },
-              uploading && styles.btnDisabled,
+              locked && styles.btnDisabled,
               pressed && styles.primaryPressed,
             ]}
           >
@@ -183,10 +190,12 @@ export const QrStudioDeck: React.FC<QrStudioDeckProps> = ({
           <View style={styles.sessionActionRow}>
             <Pressable
               onPress={handleShareQrLink}
+              disabled={locked}
               accessibilityRole="button"
               accessibilityLabel="Chia sẻ đường dẫn nhận ảnh"
               style={({ pressed }) => [
                 styles.shareLinkBtn,
+                locked && styles.btnDisabled,
                 pressed && styles.subtlePressed,
               ]}
             >
@@ -196,12 +205,12 @@ export const QrStudioDeck: React.FC<QrStudioDeckProps> = ({
 
             <Pressable
               onPress={onEndSession}
-              disabled={endingSession || uploading}
+              disabled={locked}
               accessibilityRole="button"
               accessibilityLabel="Kết thúc phiên chụp hiện tại"
               style={({ pressed }) => [
                 styles.endSessionBtn,
-                (endingSession || uploading) && styles.btnDisabled,
+                locked && styles.btnDisabled,
                 pressed && styles.primaryPressed,
               ]}
             >
@@ -231,11 +240,11 @@ export const QrStudioDeck: React.FC<QrStudioDeckProps> = ({
           {/* Direct Pick Button so user can immediately launch session without OTG */}
           <Pressable
             onPress={onPickPhotos}
-            disabled={uploading}
+            disabled={locked}
             style={({ pressed }) => [
               styles.canonConnectHeroBtn,
               { width: '100%', marginTop: 12 },
-              uploading && styles.btnDisabled,
+              locked && styles.btnDisabled,
               pressed && styles.primaryPressed,
             ]}
           >

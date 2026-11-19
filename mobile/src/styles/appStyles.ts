@@ -180,6 +180,13 @@ export const styles = StyleSheet.create({
     gap: spacing.md,
     marginBottom: spacing.md,
   },
+  connectionFooterSection: {
+    gap: spacing.md,
+    marginTop: spacing.lg,
+    paddingTop: spacing.md,
+    borderTopWidth: 1,
+    borderTopColor: colors.borderStrong,
+  },
   sessionCard: {
     backgroundColor: colors.surface,
     borderRadius: radii.xl,

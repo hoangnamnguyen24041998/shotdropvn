@@ -19,6 +19,7 @@ interface SessionSwitcherModalProps {
   activeSessionId: string | null;
   entitlements: UserEntitlements;
   isAuthenticated?: boolean;
+  busy?: boolean;
   androidBottomInset?: number;
   onSelectSession: (sessionId: string) => void;
   onCreateSession: (eventName?: string) => Promise<void>;
@@ -32,6 +33,7 @@ export const SessionSwitcherModal: React.FC<SessionSwitcherModalProps> = ({
   activeSessionId,
   entitlements,
   isAuthenticated = false,
+  busy = false,
   androidBottomInset = 0,
   onSelectSession,
   onCreateSession,
@@ -127,11 +129,12 @@ export const SessionSwitcherModal: React.FC<SessionSwitcherModalProps> = ({
             />
             <Pressable
               onPress={() => void handleCreate()}
-              disabled={creating}
+              disabled={busy || creating}
               accessibilityRole="button"
               accessibilityLabel="Tạo phiên chụp mới"
               style={({ pressed }) => [
                 sheetStyles.createBtn,
+                (busy || creating) && sheetStyles.disabled,
                 pressed && sheetStyles.pressed,
               ]}
             >
@@ -156,6 +159,7 @@ export const SessionSwitcherModal: React.FC<SessionSwitcherModalProps> = ({
                 return (
                   <Pressable
                     key={item.id}
+                    disabled={busy}
                     onPress={() => {
                       onSelectSession(item.id);
                       onClose();
@@ -165,6 +169,7 @@ export const SessionSwitcherModal: React.FC<SessionSwitcherModalProps> = ({
                     style={({ pressed }) => [
                       sheetStyles.sessionItem,
                       isSelected && sheetStyles.sessionItemActive,
+                      busy && sheetStyles.disabled,
                       pressed && sheetStyles.pressed,
                     ]}
                   >
@@ -201,14 +206,14 @@ export const SessionSwitcherModal: React.FC<SessionSwitcherModalProps> = ({
                           e.stopPropagation();
                           void handleEndItem(item.id);
                         }}
-                        disabled={endingId === item.id}
+                        disabled={busy || endingId === item.id}
                         hitSlop={6}
                         accessibilityRole="button"
                         accessibilityLabel={`Kết thúc ${item.event_name}`}
                         style={({ pressed }) => [
                           sheetStyles.endItemBtn,
                           isSelected && sheetStyles.endItemBtnOnDark,
-                          endingId === item.id && sheetStyles.disabled,
+                          (busy || endingId === item.id) && sheetStyles.disabled,
                           pressed && sheetStyles.pressed,
                         ]}
                       >

@@ -12,6 +12,7 @@ interface ConnectionEmptyCardProps {
   primaryA11yLabel: string;
   primaryIcon: React.ReactNode;
   primaryDisabled?: boolean;
+  guideDisabled?: boolean;
   onPrimaryPress: () => void;
   onOpenGuide: () => void;
   guideA11yLabel: string;
@@ -28,6 +29,7 @@ export const ConnectionEmptyCard: React.FC<ConnectionEmptyCardProps> = ({
   primaryA11yLabel,
   primaryIcon,
   primaryDisabled = false,
+  guideDisabled = false,
   onPrimaryPress,
   onOpenGuide,
   guideA11yLabel,
@@ -59,11 +61,13 @@ export const ConnectionEmptyCard: React.FC<ConnectionEmptyCardProps> = ({
 
         <Pressable
           onPress={onOpenGuide}
+          disabled={guideDisabled}
           accessibilityRole="button"
           accessibilityLabel={guideA11yLabel}
           style={({ pressed }) => [
             styles.otgSecondaryBtn,
             { flex: 0.85 },
+            guideDisabled && styles.otgBtnDisabled,
             pressed && styles.subtlePressed,
           ]}
         >

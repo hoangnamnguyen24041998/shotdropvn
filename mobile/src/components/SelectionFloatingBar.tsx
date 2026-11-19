@@ -8,6 +8,7 @@ interface SelectionFloatingBarProps {
   visible: boolean;
   selectedCount: number;
   totalCount: number;
+  disabled?: boolean;
   onSelectAll: () => void;
   onClearSelection: () => void;
   onExpand: () => void;
@@ -17,6 +18,7 @@ export const SelectionFloatingBar: React.FC<SelectionFloatingBarProps> = ({
   visible,
   selectedCount,
   totalCount,
+  disabled = false,
   onSelectAll,
   onClearSelection,
   onExpand,
@@ -41,11 +43,13 @@ export const SelectionFloatingBar: React.FC<SelectionFloatingBarProps> = ({
 
           <Pressable
             onPress={onClearSelection}
+            disabled={disabled}
             hitSlop={6}
             accessibilityRole="button"
             accessibilityLabel={`Bỏ chọn ${selectedCount} ảnh`}
             style={({ pressed }) => [
               styles.minimizedClearBtn,
+              disabled && styles.btnDisabled,
               pressed && styles.primaryPressed,
             ]}
           >
@@ -60,7 +64,7 @@ export const SelectionFloatingBar: React.FC<SelectionFloatingBarProps> = ({
         <View style={styles.minimizedActionsRow}>
           <Pressable
             onPress={isAllSelected ? undefined : onSelectAll}
-            disabled={isAllSelected}
+            disabled={disabled || isAllSelected}
             hitSlop={4}
             accessibilityRole="button"
             accessibilityLabel={
@@ -71,6 +75,7 @@ export const SelectionFloatingBar: React.FC<SelectionFloatingBarProps> = ({
             style={({ pressed }) => [
               styles.minimizedSelectAllBtn,
               isAllSelected && styles.minimizedSelectAllActiveBtn,
+              disabled && styles.btnDisabled,
               pressed && !isAllSelected && styles.primaryPressed,
             ]}
           >
@@ -93,11 +98,13 @@ export const SelectionFloatingBar: React.FC<SelectionFloatingBarProps> = ({
 
           <Pressable
             onPress={onExpand}
+            disabled={disabled}
             hitSlop={4}
             accessibilityRole="button"
             accessibilityLabel={`Mở danh sách ${selectedCount} ảnh đã chọn`}
             style={({ pressed }) => [
               styles.minimizedOpenActionTag,
+              disabled && styles.btnDisabled,
               pressed && styles.primaryPressed,
             ]}
           >

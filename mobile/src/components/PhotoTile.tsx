@@ -13,6 +13,7 @@ interface PhotoTileProps {
   isLongPressed: boolean;
   uploading: boolean;
   isDeletingPhotos: boolean;
+  busy?: boolean;
   onPress: () => void;
   onLongPress: () => void;
   onCloseOverlay: () => void;
@@ -28,11 +29,13 @@ export const PhotoTile: React.FC<PhotoTileProps> = ({
   isLongPressed,
   uploading,
   isDeletingPhotos,
+  busy = false,
   onPress,
   onLongPress,
   onCloseOverlay,
   onDeleteSingle,
 }) => {
+  const locked = Boolean(busy || uploading || isDeletingPhotos);
   const [imageError, setImageError] = useState(false);
 
   useEffect(() => {
@@ -43,6 +46,7 @@ export const PhotoTile: React.FC<PhotoTileProps> = ({
     <Pressable
       onPress={onPress}
       onLongPress={onLongPress}
+      disabled={locked}
       delayLongPress={240}
       accessibilityRole="imagebutton"
       accessibilityState={{ selected: isSelected }}
@@ -99,11 +103,12 @@ export const PhotoTile: React.FC<PhotoTileProps> = ({
             <View style={styles.longPressButtonsRow}>
               <Pressable
                 onPress={() => onDeleteSingle(item.id)}
-                disabled={uploading || isDeletingPhotos}
+                disabled={locked}
                 accessibilityLabel="Xoá ảnh này"
                 style={({ pressed }) => [
                   styles.iconCircleBtn,
                   styles.iconCircleDelete,
+                  locked && styles.btnDisabled,
                   pressed && styles.primaryPressed,
                 ]}
               >

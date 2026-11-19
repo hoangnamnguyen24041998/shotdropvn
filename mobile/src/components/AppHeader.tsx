@@ -19,6 +19,7 @@ interface AppHeaderProps {
   hasOtaUpdateReady?: boolean;
   authUser?: AuthUserSummary | null;
   plan?: PlanTier;
+  busy?: boolean;
   onOpenUserMenu?: () => void;
 }
 
@@ -27,6 +28,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   hasOtaUpdateReady = false,
   authUser = null,
   plan = 'free',
+  busy = false,
   onOpenUserMenu,
 }) => {
   const isPro = plan === 'pro';
@@ -53,6 +55,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
         <View style={styles.headerActionsRow}>
           <Pressable
             onPress={onOpenUserMenu}
+            disabled={busy}
             hitSlop={8}
             accessibilityRole="button"
             accessibilityLabel="Mở tài khoản và cài đặt"
@@ -60,6 +63,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
               styles.headerSettingsBtn,
               Boolean(authUser) && styles.headerSettingsBtnSignedIn,
               Boolean(authUser) && isPro && styles.headerSettingsBtnPro,
+              busy && styles.btnDisabled,
               pressed && styles.subtlePressed,
             ]}
           >

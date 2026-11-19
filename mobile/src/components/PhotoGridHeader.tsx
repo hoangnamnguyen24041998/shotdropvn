@@ -8,6 +8,7 @@ interface PhotoGridHeaderProps {
   totalCount: number;
   uploadedCount: number;
   selectedCount: number;
+  disabled?: boolean;
   onSelectAllUploaded: () => void;
   onSelectAll: () => void;
   onClearSelection: () => void;
@@ -17,6 +18,7 @@ export const PhotoGridHeader: React.FC<PhotoGridHeaderProps> = ({
   totalCount,
   uploadedCount,
   selectedCount,
+  disabled = false,
   onSelectAllUploaded,
   onSelectAll,
   onClearSelection,
@@ -66,10 +68,12 @@ export const PhotoGridHeader: React.FC<PhotoGridHeaderProps> = ({
               {uploadedCount > 0 && (
                 <Pressable
                   onPress={onSelectAllUploaded}
+                  disabled={disabled}
                   hitSlop={6}
                   accessibilityRole="button"
                   style={({ pressed }) => [
                     styles.filterChip,
+                    disabled && styles.btnDisabled,
                     pressed && styles.subtlePressed,
                   ]}
                 >
@@ -83,10 +87,12 @@ export const PhotoGridHeader: React.FC<PhotoGridHeaderProps> = ({
               {totalCount > 0 && selectedCount < totalCount && (
                 <Pressable
                   onPress={onSelectAll}
+                  disabled={disabled}
                   hitSlop={6}
                   accessibilityRole="button"
                   style={({ pressed }) => [
                     styles.filterChip,
+                    disabled && styles.btnDisabled,
                     pressed && styles.subtlePressed,
                   ]}
                 >
@@ -97,10 +103,12 @@ export const PhotoGridHeader: React.FC<PhotoGridHeaderProps> = ({
               {selectedCount > 0 && (
                 <Pressable
                   onPress={onClearSelection}
+                  disabled={disabled}
                   hitSlop={8}
                   accessibilityRole="button"
                   style={({ pressed }) => [
                     styles.clearSelectionBtn,
+                    disabled && styles.btnDisabled,
                     pressed && styles.subtlePressed,
                   ]}
                 >
