@@ -1,6 +1,7 @@
 import React from 'react';
 import {
   ActivityIndicator,
+  Image,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -276,12 +277,18 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
             <View style={pageStyles.sectionStack}>
               <View style={pageStyles.profileCard}>
                 <View
+                  key={user ? 'avatar-signed-in' : 'avatar-guest'}
                   style={[
                     pageStyles.avatarCircle,
                     Boolean(user) && pageStyles.avatarCircleActive,
                   ]}
                 >
-                  {user ? (
+                  {user?.avatarUrl ? (
+                    <Image
+                      source={{ uri: user.avatarUrl }}
+                      style={pageStyles.avatarImage}
+                    />
+                  ) : user ? (
                     <Text style={pageStyles.avatarInitial}>
                       {user.displayName.charAt(0).toUpperCase()}
                     </Text>
@@ -329,34 +336,30 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
               </View>
 
               {!user ? (
-                <View style={pageStyles.guestAuthCard}>
-                  <View style={pageStyles.actionRowSplit}>
-                    <Pressable
-                      onPress={ctrl.openSignIn}
-                      accessibilityRole="button"
-                      style={({ pressed }) => [
-                        pageStyles.primaryBtn,
-                        pressed && pageStyles.pressed,
-                      ]}
-                    >
-                      <Text style={pageStyles.primaryBtnText}>Đăng nhập</Text>
-                    </Pressable>
-                    <Pressable
-                      onPress={ctrl.openSignUp}
-                      accessibilityRole="button"
-                      style={({ pressed }) => [
-                        pageStyles.outlineBtn,
-                        pressed && pageStyles.pressed,
-                      ]}
-                    >
-                      <Text style={pageStyles.outlineBtnText}>Đăng ký</Text>
-                    </Pressable>
-                  </View>
-
-                  {renderGoogleButton('Tiếp tục với Google')}
+                <View key="guest-actions" style={pageStyles.actionRowSplit}>
+                  <Pressable
+                    onPress={ctrl.openSignIn}
+                    accessibilityRole="button"
+                    style={({ pressed }) => [
+                      pageStyles.primaryBtn,
+                      pressed && pageStyles.pressed,
+                    ]}
+                  >
+                    <Text style={pageStyles.primaryBtnText}>Đăng nhập</Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={ctrl.openSignUp}
+                    accessibilityRole="button"
+                    style={({ pressed }) => [
+                      pageStyles.outlineBtn,
+                      pressed && pageStyles.pressed,
+                    ]}
+                  >
+                    <Text style={pageStyles.outlineBtnText}>Đăng ký</Text>
+                  </Pressable>
                 </View>
               ) : (
-                <View style={pageStyles.actionRowSplit}>
+                <View key="user-actions" style={pageStyles.actionRowSplit}>
                   <Pressable
                     onPress={ctrl.openProfileEdit}
                     accessibilityRole="button"
@@ -378,7 +381,7 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
                     ]}
                   >
                     <Text style={pageStyles.splitBtnDangerText}>
-                      {authLoading ? 'Đang xử lý...' : 'Đăng xuất'}
+                      Đăng xuất
                     </Text>
                   </Pressable>
                 </View>
@@ -1071,6 +1074,50 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
           {/* ==================== VIEW 3: PROFILE EDITOR ==================== */}
           {screen === 'profile_edit' && (
             <View style={pageStyles.formCard}>
+              <View style={pageStyles.avatarEditRow}>
+                <Pressable
+                  onPress={ctrl.handlePickAvatar}
+                  accessibilityRole="button"
+                  accessibilityLabel="Chọn ảnh đại diện mới"
+                  style={({ pressed }) => [
+                    pageStyles.avatarEditCircle,
+                    pressed && pageStyles.pressed,
+                  ]}
+                >
+                  {ctrl.editAvatarUri || user?.avatarUrl ? (
+                    <Image
+                      source={{
+                        uri: (ctrl.editAvatarUri || user?.avatarUrl) as string,
+                      }}
+                      style={pageStyles.avatarEditImage}
+                    />
+                  ) : (
+                    <Text style={pageStyles.avatarEditInitial}>
+                      {(user?.displayName || 'N').charAt(0).toUpperCase()}
+                    </Text>
+                  )}
+                </Pressable>
+                <View style={pageStyles.avatarEditCol}>
+                  <Text style={pageStyles.avatarEditTitle}>Ảnh đại diện</Text>
+                  <Pressable
+                    onPress={ctrl.handlePickAvatar}
+                    disabled={authLoading}
+                    accessibilityRole="button"
+                    style={({ pressed }) => [
+                      pageStyles.avatarPickBtn,
+                      authLoading && pageStyles.disabled,
+                      pressed && pageStyles.pressed,
+                    ]}
+                  >
+                    <Text style={pageStyles.avatarPickBtnText}>
+                      {ctrl.editAvatarUri
+                        ? 'Chọn ảnh khác'
+                        : 'Đổi ảnh đại diện'}
+                    </Text>
+                  </Pressable>
+                </View>
+              </View>
+
               <View style={pageStyles.fieldGroup}>
                 <Text style={pageStyles.fieldLabel}>Tên hiển thị</Text>
                 <TextInput
@@ -1357,6 +1404,12 @@ const pageStyles = StyleSheet.create({
     backgroundColor: colors.subtle,
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  avatarImage: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
   },
   avatarCircleActive: {
     backgroundColor: colors.accent,
@@ -1365,6 +1418,54 @@ const pageStyles = StyleSheet.create({
     fontSize: 18,
     fontWeight: '800',
     color: colors.textInverse,
+  },
+  avatarEditRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    paddingBottom: 6,
+  },
+  avatarEditCircle: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: colors.accent,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  avatarEditImage: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+  },
+  avatarEditInitial: {
+    fontSize: 22,
+    fontWeight: '800',
+    color: colors.textInverse,
+  },
+  avatarEditCol: {
+    flex: 1,
+    gap: 6,
+    alignItems: 'flex-start',
+  },
+  avatarEditTitle: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: colors.textPrimary,
+  },
+  avatarPickBtn: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: radii.pill,
+    backgroundColor: colors.subtle,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+  },
+  avatarPickBtnText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: colors.textPrimary,
   },
   profileTextCol: {
     flex: 1,

@@ -1104,12 +1104,14 @@ export default function App() {
     setActiveSession(null);
     setAuthError(null);
     setAuthStatus(null);
-    void supabase.auth
-      .signOut({ scope: 'local' })
-      .catch(() => undefined)
-      .finally(() => {
-        signingOutRef.current = false;
-      });
+    window.setTimeout(() => {
+      void supabase.auth
+        .signOut({ scope: 'local' })
+        .catch(() => undefined)
+        .finally(() => {
+          signingOutRef.current = false;
+        });
+    }, 120);
   };
 
   return (

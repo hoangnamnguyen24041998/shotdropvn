@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Linking } from 'react-native';
+import { decode } from 'base64-arraybuffer';
 import * as FileSystem from 'expo-file-system/legacy';
 import type { Session, User } from '@supabase/supabase-js';
 import {
@@ -51,6 +52,7 @@ export interface ProfileUpdatePayload {
   username?: string;
   studioName?: string;
   phoneOrZalo?: string;
+  avatarLocalUri?: string | null;
 }
 
 function buildFallbackSummary(authUser: User): AuthUserSummary {
@@ -778,6 +780,30 @@ export function useAuthAndPlan(options?: {
       setAuthLoading(true);
       try {
         const client = getSupabaseClient();
+        let uploadedAvatarUrl: string | null = null;
+
+        if (payload.avatarLocalUri) {
+          const base64 = await FileSystem.readAsStringAsync(
+            payload.avatarLocalUri,
+            { encoding: FileSystem.EncodingType.Base64 }
+          );
+          const avatarPath = `avatars/${user.id}/avatar_${Date.now()}.jpg`;
+          const { error: uploadError } = await client.storage
+            .from('shotdrop_photos')
+            .upload(avatarPath, decode(base64), {
+              contentType: 'image/jpeg',
+              upsert: true,
+            });
+          if (uploadError) {
+            notifyAuth('error', `Không tải được ảnh đại diện: ${uploadError.message}`);
+            return false;
+          }
+          const { data: pubData } = client.storage
+            .from('shotdrop_photos')
+            .getPublicUrl(avatarPath);
+          uploadedAvatarUrl = pubData.publicUrl;
+        }
+
         const { data, error } = await client.rpc('update_my_profile', {
           p_display_name: payload.displayName?.trim() || null,
           p_username: payload.username
@@ -790,22 +816,48 @@ export function useAuthAndPlan(options?: {
           notifyAuth('error', mapAuthErrorMessage(error));
           return false;
         }
+
+        if (uploadedAvatarUrl) {
+          const { error: avatarRowErr } = await client
+            .from('profiles')
+            .update({ avatar_url: uploadedAvatarUrl })
+            .eq('id', user.id);
+          if (avatarRowErr) {
+            notifyAuth('error', mapAuthErrorMessage(avatarRowErr));
+            return false;
+          }
+          await client.auth
+            .updateUser({ data: { avatar_url: uploadedAvatarUrl } })
+            .catch(() => undefined);
+        }
+
         const row = (Array.isArray(data) ? data[0] : data) as Record<
           string,
           unknown
         > | null;
-        if (row) {
+        if (row || uploadedAvatarUrl) {
           setUser((prev) =>
             prev
               ? {
                   ...prev,
-                  displayName: String(row.display_name || prev.displayName),
-                  username: (row.username as string | null) ?? prev.username,
-                  studioName:
-                    (row.studio_name as string | null) ?? prev.studioName,
-                  phoneOrZalo:
-                    (row.phone_or_zalo as string | null) ?? prev.phoneOrZalo,
-                  phone: (row.phone as string | null) ?? prev.phone,
+                  displayName: row
+                    ? String(row.display_name || prev.displayName)
+                    : prev.displayName,
+                  username: row
+                    ? (row.username as string | null) ?? prev.username
+                    : prev.username,
+                  studioName: row
+                    ? (row.studio_name as string | null) ?? prev.studioName
+                    : prev.studioName,
+                  phoneOrZalo: row
+                    ? (row.phone_or_zalo as string | null) ?? prev.phoneOrZalo
+                    : prev.phoneOrZalo,
+                  phone: row
+                    ? (row.phone as string | null) ?? prev.phone
+                    : prev.phone,
+                  avatarUrl:
+                    uploadedAvatarUrl ??
+                    ((row?.avatar_url as string | null) ?? prev.avatarUrl),
                 }
               : prev
           );
@@ -830,17 +882,19 @@ export function useAuthAndPlan(options?: {
     onSignedOutRef.current?.();
     options?.onShowToast?.('info', 'Đã đăng xuất tài khoản.');
 
-    void persistTokens(null);
-    if (isSupabaseReady()) {
-      void getSupabaseClient()
-        .auth.signOut({ scope: 'local' })
-        .catch(() => undefined)
-        .finally(() => {
-          signingOutRef.current = false;
-        });
-    } else {
-      signingOutRef.current = false;
-    }
+    setTimeout(() => {
+      void persistTokens(null);
+      if (isSupabaseReady()) {
+        void getSupabaseClient()
+          .auth.signOut({ scope: 'local' })
+          .catch(() => undefined)
+          .finally(() => {
+            signingOutRef.current = false;
+          });
+      } else {
+        signingOutRef.current = false;
+      }
+    }, 120);
   }, [clearAuthFeedback, options, persistTokens]);
 
   return {

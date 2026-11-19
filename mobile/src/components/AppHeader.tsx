@@ -63,7 +63,12 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
               pressed && styles.subtlePressed,
             ]}
           >
-            {authUser && initial ? (
+            {authUser?.avatarUrl ? (
+              <Image
+                source={{ uri: authUser.avatarUrl }}
+                style={styles.headerAccountAvatarImg}
+              />
+            ) : authUser && initial ? (
               <Text style={styles.headerAccountAvatarText}>{initial}</Text>
             ) : (
               <UserProfileIcon size={18} color={colors.textPrimary} />

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BackHandler, Linking, Platform } from 'react-native';
+import { Alert, BackHandler, Linking, Platform } from 'react-native';
+import { pickMedia } from 'react-native-media-picker-kit';
 import type { UpdateStatus } from '@nameisjayant/react-native-in-app-update';
 import { normalizePhoneVN } from '../lib/authHelpers';
 import type {
@@ -106,6 +107,7 @@ export function useUserMenuController(params: UseUserMenuControllerParams) {
   const [editUsername, setEditUsername] = useState('');
   const [editStudio, setEditStudio] = useState('');
   const [editPhoneOrZalo, setEditPhoneOrZalo] = useState('');
+  const [editAvatarUri, setEditAvatarUri] = useState<string | null>(null);
 
   const prevUserIdRef = useRef<string | null>(null);
   const screenRef = useRef<SheetScreen>(screen);
@@ -115,6 +117,7 @@ export function useUserMenuController(params: UseUserMenuControllerParams) {
     if (!visible) {
       setScreen('menu');
       setAuthView('signin');
+      setEditAvatarUri(null);
       onClearFeedback();
     }
   }, [onClearFeedback, visible]);
@@ -211,8 +214,35 @@ export function useUserMenuController(params: UseUserMenuControllerParams) {
     setEditUsername(user.username || '');
     setEditStudio(user.studioName || '');
     setEditPhoneOrZalo(user.phoneOrZalo || user.phone || '');
+    setEditAvatarUri(null);
     setScreen('profile_edit');
   }, [onClearFeedback, user]);
+
+  const handlePickAvatar = useCallback(() => {
+    void pickMedia({
+      mediaType: 'photo',
+      selectionLimit: 1,
+      cropping: true,
+      cropWidth: 512,
+      cropHeight: 512,
+      freeStyleCropEnabled: false,
+      cropperCircleOverlay: true,
+      cropperToolbarTitle: 'Chọn ảnh đại diện',
+      cropperChooseText: 'Chọn',
+      cropperCancelText: 'Huỷ',
+      quality: 0.85,
+      forceJpg: true,
+    }).then((result) => {
+      if (result.errorMessage) {
+        Alert.alert('Lỗi chọn ảnh đại diện', result.errorMessage);
+        return;
+      }
+      const picked = result.assets[0];
+      if (!result.didCancel && picked?.uri) {
+        setEditAvatarUri(picked.uri);
+      }
+    });
+  }, []);
 
   const openProUpgrade = useCallback(() => {
     onClearFeedback();
@@ -335,12 +365,21 @@ export function useUserMenuController(params: UseUserMenuControllerParams) {
       username: editUsername,
       studioName: editStudio,
       phoneOrZalo: editPhoneOrZalo,
+      avatarLocalUri: editAvatarUri,
     }).then((ok) => {
       if (ok) {
+        setEditAvatarUri(null);
         setScreen('menu');
       }
     });
-  }, [editName, editPhoneOrZalo, editStudio, editUsername, onUpdateProfile]);
+  }, [
+    editAvatarUri,
+    editName,
+    editPhoneOrZalo,
+    editStudio,
+    editUsername,
+    onUpdateProfile,
+  ]);
 
   const handleRefreshPlan = useCallback(() => {
     if (!onRefreshEntitlements || planRefreshing) return;
@@ -410,6 +449,8 @@ export function useUserMenuController(params: UseUserMenuControllerParams) {
     setEditStudio,
     editPhoneOrZalo,
     setEditPhoneOrZalo,
+    editAvatarUri,
+    handlePickAvatar,
     handleBackPress,
     openSignIn,
     openSignUp,

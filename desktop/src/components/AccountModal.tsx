@@ -308,7 +308,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                 </button>
               </div>
             ) : (
-              <div className="space-y-4">
+              <div key="desktop-profile-view" className="space-y-4">
                 <div className="rounded-2xl bg-white border border-[#E4E4E0] p-5 flex items-center justify-between gap-4">
                   <div className="flex items-center gap-3.5 min-w-0">
                     <div className="w-12 h-12 rounded-full bg-[#111110] text-white flex items-center justify-center font-extrabold text-[17px] shrink-0">
@@ -401,7 +401,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
               </div>
             )
           ) : (
-            <div className="space-y-4">
+            <div key="desktop-auth-view" className="space-y-4">
               {(authView === 'signin' || authView === 'signup') && (
                 <>
                   {/* Top-Level Mode Switcher: Đăng nhập | Đăng ký */}

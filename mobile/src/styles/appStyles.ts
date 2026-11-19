@@ -72,6 +72,12 @@ export const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative',
+    overflow: 'hidden',
+  },
+  headerAccountAvatarImg: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
   },
   headerSettingsBtnSignedIn: {
     backgroundColor: colors.accent,
