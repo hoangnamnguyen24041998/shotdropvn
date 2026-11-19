@@ -2,8 +2,10 @@ import './src/lib/suppressWarnings';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
+  ActivityIndicator,
   Animated,
   FlatList,
+  Modal,
   PanResponder,
   Platform,
   Pressable,
@@ -93,6 +95,7 @@ export default function App() {
     user: authUser,
     entitlements,
     authLoading,
+    signingOut,
     authFeedback,
     clearAuthFeedback,
     refreshEntitlements,
@@ -717,6 +720,7 @@ export default function App() {
         entitlements={entitlements}
         sessionsCount={sessions.length}
         authLoading={authLoading}
+        signingOut={signingOut}
         authFeedback={authFeedback}
         appVersion={APP_VERSION}
         appBuild={APP_BUILD}
@@ -752,6 +756,24 @@ export default function App() {
 
       {/* Deleting Spinner Modal */}
       <DeletingSpinnerModal visible={isDeletingPhotos} count={deletingCount} />
+
+      {/* Centered Signing-Out Loading Overlay */}
+      <Modal
+        visible={signingOut}
+        transparent
+        animationType="fade"
+        statusBarTranslucent
+      >
+        <View style={styles.deletingModalOverlay}>
+          <View style={styles.deletingModalCard}>
+            <ActivityIndicator size="large" color={colors.live} />
+            <Text style={styles.deletingModalTitle}>Đang đăng xuất...</Text>
+            <Text style={styles.deletingModalSubtitle}>
+              Đang cập nhật lại tài khoản
+            </Text>
+          </View>
+        </View>
+      </Modal>
 
       {/* Floating Toast Banner */}
       <ToastBanner toast={toast} />

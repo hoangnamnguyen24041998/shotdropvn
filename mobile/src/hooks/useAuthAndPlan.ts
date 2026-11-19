@@ -89,6 +89,8 @@ export function useAuthAndPlan(options?: {
   onShowToast?: (type: 'success' | 'error' | 'info', message: string) => void;
   onSignedOut?: () => void;
 }) {
+  const onShowToastRef = useRef(options?.onShowToast);
+  onShowToastRef.current = options?.onShowToast;
   const onSignedOutRef = useRef(options?.onSignedOut);
   onSignedOutRef.current = options?.onSignedOut;
   const signingOutRef = useRef(false);
@@ -97,6 +99,7 @@ export function useAuthAndPlan(options?: {
     DEFAULT_FREE_ENTITLEMENTS
   );
   const [authLoading, setAuthLoading] = useState<boolean>(false);
+  const [signingOut, setSigningOut] = useState<boolean>(false);
   const [authFeedback, setAuthFeedback] = useState<AuthFeedback | null>(null);
   const feedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -122,9 +125,9 @@ export function useAuthAndPlan(options?: {
           current?.message === message && current?.type === type ? null : current
         );
       }, durationMs);
-      options?.onShowToast?.(type, message);
+      onShowToastRef.current?.(type, message);
     },
-    [options]
+    []
   );
 
   useEffect(() => {
@@ -249,25 +252,34 @@ export function useAuthAndPlan(options?: {
     [hydrateUserProfile, notifyAuth, persistTokens, refreshEntitlements]
   );
 
-  // Restore saved tokens on startup
+  const applyAuthenticatedSessionRef = useRef(applyAuthenticatedSession);
+  applyAuthenticatedSessionRef.current = applyAuthenticatedSession;
+  const persistTokensRef = useRef(persistTokens);
+  persistTokensRef.current = persistTokens;
+
+  // Restore saved tokens once on startup
   useEffect(() => {
     let active = true;
     async function restoreAuth() {
-      if (!authFilePath || !isSupabaseReady()) return;
+      if (!authFilePath || !isSupabaseReady() || signingOutRef.current) return;
       try {
         const info = await FileSystem.getInfoAsync(authFilePath);
-        if (!info.exists) return;
+        if (!info.exists || !active || signingOutRef.current) return;
         const raw = await FileSystem.readAsStringAsync(authFilePath);
         const tokens = JSON.parse(raw) as Partial<PersistedAuthTokens>;
-        if (!tokens.access_token || !tokens.refresh_token) return;
+        if (!tokens.access_token || !tokens.refresh_token || signingOutRef.current) {
+          return;
+        }
 
         const client = getSupabaseClient();
         const { data, error } = await client.auth.setSession({
           access_token: tokens.access_token,
           refresh_token: tokens.refresh_token,
         });
-        if (!active || error || !data.user || !data.session) return;
-        await applyAuthenticatedSession(data.session, data.user);
+        if (!active || signingOutRef.current || error || !data.user || !data.session) {
+          return;
+        }
+        await applyAuthenticatedSessionRef.current(data.session, data.user);
       } catch {
         // Keep guest mode cleanly
       }
@@ -283,15 +295,14 @@ export function useAuthAndPlan(options?: {
       if (!active) return;
       if (event === 'SIGNED_OUT' || !session?.user) {
         if (signingOutRef.current) {
-          signingOutRef.current = false;
           return;
         }
         setUser(null);
         setEntitlements(DEFAULT_FREE_ENTITLEMENTS);
         onSignedOutRef.current?.();
-        void persistTokens(null);
-      } else if (event === 'TOKEN_REFRESHED') {
-        void persistTokens({
+        void persistTokensRef.current(null);
+      } else if (event === 'TOKEN_REFRESHED' && !signingOutRef.current) {
+        void persistTokensRef.current({
           access_token: session.access_token,
           refresh_token: session.refresh_token,
         });
@@ -301,7 +312,7 @@ export function useAuthAndPlan(options?: {
       active = false;
       authSub.subscription.unsubscribe();
     };
-  }, [applyAuthenticatedSession, authFilePath, persistTokens]);
+  }, [authFilePath]);
 
   // Listen for OAuth deep-link redirects (vn.shotdrop.mobile://auth-callback)
   const handleOAuthDeepLink = useCallback(
@@ -875,32 +886,41 @@ export function useAuthAndPlan(options?: {
   );
 
   const signOut = useCallback(async () => {
+    if (signingOutRef.current) return;
     signingOutRef.current = true;
-    clearAuthFeedback();
-    setUser(null);
-    setEntitlements(DEFAULT_FREE_ENTITLEMENTS);
-    onSignedOutRef.current?.();
-    options?.onShowToast?.('info', 'Đã đăng xuất tài khoản.');
-
-    setTimeout(() => {
-      void persistTokens(null);
+    setSigningOut(true);
+    try {
+      // Wait briefly so the centered loading modal paints smoothly before clearing storage & UI
+      const minOverlayDelay = new Promise<void>((resolve) =>
+        setTimeout(resolve, 260)
+      );
+      await persistTokensRef.current(null);
       if (isSupabaseReady()) {
-        void getSupabaseClient()
+        await getSupabaseClient()
           .auth.signOut({ scope: 'local' })
-          .catch(() => undefined)
-          .finally(() => {
-            signingOutRef.current = false;
-          });
-      } else {
-        signingOutRef.current = false;
+          .catch(() => undefined);
       }
-    }, 120);
-  }, [clearAuthFeedback, options, persistTokens]);
+      await minOverlayDelay;
+
+      clearAuthFeedback();
+      setUser(null);
+      setEntitlements(DEFAULT_FREE_ENTITLEMENTS);
+      onSignedOutRef.current?.();
+
+      // Let the settled guest layout commit behind the dimmed overlay before dismissing
+      await new Promise<void>((resolve) => setTimeout(resolve, 60));
+      onShowToastRef.current?.('info', 'Đã đăng xuất tài khoản.');
+    } finally {
+      setSigningOut(false);
+      signingOutRef.current = false;
+    }
+  }, [clearAuthFeedback]);
 
   return {
     user,
     entitlements,
     authLoading,
+    signingOut,
     authFeedback,
     clearAuthFeedback,
     refreshEntitlements,

@@ -47,6 +47,7 @@ interface UserMenuModalProps {
   entitlements: UserEntitlements;
   sessionsCount?: number;
   authLoading: boolean;
+  signingOut?: boolean;
   authFeedback: AuthFeedback | null;
   appVersion: string;
   appBuild: number;
@@ -88,6 +89,7 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
   entitlements,
   sessionsCount = 0,
   authLoading,
+  signingOut = false,
   authFeedback,
   appVersion,
   appBuild,
@@ -372,11 +374,11 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
                   </Pressable>
                   <Pressable
                     onPress={ctrl.handleSignOutPress}
-                    disabled={authLoading}
+                    disabled={authLoading || signingOut}
                     accessibilityRole="button"
                     style={({ pressed }) => [
                       pageStyles.splitBtnDanger,
-                      authLoading && pageStyles.disabled,
+                      (authLoading || signingOut) && pageStyles.disabled,
                       pressed && pageStyles.pressed,
                     ]}
                   >

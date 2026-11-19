@@ -16,6 +16,7 @@ interface AccountModalProps {
   profile: AuthUserProfile | null;
   entitlements: UserEntitlements;
   loading: boolean;
+  signingOut?: boolean;
   errorMsg: string | null;
   statusMsg: string | null;
   onClearMessages: () => void;
@@ -49,6 +50,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
   profile,
   entitlements,
   loading,
+  signingOut = false,
   errorMsg,
   statusMsg,
   onClearMessages,
@@ -392,7 +394,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                   <button
                     type="button"
                     onClick={() => void onSignOut()}
-                    disabled={loading}
+                    disabled={loading || signingOut}
                     className="px-5 h-11 rounded-xl bg-[#FEE2E2] border border-[#FECACA] hover:bg-[#FECACA] text-[#DC2626] text-[13.5px] font-bold cursor-pointer disabled:opacity-50"
                   >
                     Đăng xuất

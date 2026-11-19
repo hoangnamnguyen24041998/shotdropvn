@@ -110,6 +110,7 @@ export default function App() {
   const [entitlements, setEntitlements] =
     useState<UserEntitlements>(FREE_DEFAULTS);
   const [authLoading, setAuthLoading] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [authStatus, setAuthStatus] = useState<string | null>(null);
   const [isAccountOpen, setIsAccountOpen] = useState(false);
@@ -269,13 +270,10 @@ export default function App() {
       }
     });
 
-    const { data: sub } = supabase.auth.onAuthStateChange((evt, sess) => {
+    const { data: sub } = supabase.auth.onAuthStateChange((_evt, sess) => {
       const u = sess?.user;
-      if (!u && (evt === 'SIGNED_OUT' || signingOutRef.current)) {
-        if (signingOutRef.current) {
-          signingOutRef.current = false;
-          return;
-        }
+      if (signingOutRef.current) {
+        return;
       }
       setUserId(u?.id ?? null);
       if (u) {
@@ -1096,22 +1094,31 @@ export default function App() {
   };
 
   const handleSignOut = async () => {
+    if (signingOutRef.current) return;
     signingOutRef.current = true;
-    setUserId(null);
-    setUserProfile(null);
-    setEntitlements(FREE_DEFAULTS);
-    setSessions([]);
-    setActiveSession(null);
-    setAuthError(null);
-    setAuthStatus(null);
-    window.setTimeout(() => {
-      void supabase.auth
-        .signOut({ scope: 'local' })
-        .catch(() => undefined)
-        .finally(() => {
-          signingOutRef.current = false;
-        });
-    }, 120);
+    setSigningOut(true);
+    try {
+      const minDelay = new Promise<void>((resolve) =>
+        window.setTimeout(resolve, 260)
+      );
+      await supabase.auth.signOut({ scope: 'local' }).catch(() => undefined);
+      await minDelay;
+
+      setUserId(null);
+      setUserProfile(null);
+      setEntitlements(FREE_DEFAULTS);
+      setSessions([]);
+      setActiveSession(null);
+      setAuthError(null);
+      setAuthStatus(null);
+
+      await new Promise<void>((resolve) =>
+        window.requestAnimationFrame(() => resolve())
+      );
+    } finally {
+      setSigningOut(false);
+      signingOutRef.current = false;
+    }
   };
 
   return (
@@ -1152,6 +1159,7 @@ export default function App() {
           profile={userProfile}
           entitlements={entitlements}
           loading={authLoading}
+          signingOut={signingOut}
           errorMsg={authError}
           statusMsg={authStatus}
           onClearMessages={() => {
@@ -1249,6 +1257,24 @@ export default function App() {
           );
         }}
         />
+      )}
+
+      {signingOut && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed inset-0 z-50 bg-black/40 backdrop-blur-[1px] flex items-center justify-center p-6"
+        >
+          <div className="bg-white rounded-2xl border border-[#E4E4E0] shadow-xl px-8 py-6 flex flex-col items-center gap-2.5 min-w-[220px]">
+            <div className="w-8 h-8 rounded-full border-3 border-[#E4E4E0] border-t-[#111110] animate-spin" />
+            <div className="text-[15px] font-bold text-[#111110]">
+              Đang đăng xuất...
+            </div>
+            <div className="text-[12px] text-[#7A7872]">
+              Đang cập nhật lại tài khoản
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );
