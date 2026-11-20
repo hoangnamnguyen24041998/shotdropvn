@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Linking } from 'react-native';
 import { decode } from 'base64-arraybuffer';
 import * as FileSystem from 'expo-file-system/legacy';
-import * as WebBrowser from 'expo-web-browser';
+import { requireOptionalNativeModule } from 'expo';
+import type * as WebBrowserTypes from 'expo-web-browser';
 import type { Session, User } from '@supabase/supabase-js';
 import {
   isLikelyPhoneInput,
@@ -24,7 +25,28 @@ import type {
 const AUTH_SESSION_FILE = 'shotdrop_auth_session.json';
 const MOBILE_OAUTH_REDIRECT_URI = 'vn.shotdrop.mobile://auth-callback';
 
-WebBrowser.maybeCompleteAuthSession();
+/**
+ * Lazily load expo-web-browser only when the native ExpoWebBrowser module exists
+ * in the installed binary. Prevents white-screen boot crashes when an older
+ * v1.2.30 APK receives an OTA update before native rebuild.
+ */
+function getOptionalWebBrowser(): typeof WebBrowserTypes | null {
+  try {
+    if (!requireOptionalNativeModule('ExpoWebBrowser')) {
+      return null;
+    }
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    return require('expo-web-browser') as typeof WebBrowserTypes;
+  } catch {
+    return null;
+  }
+}
+
+try {
+  getOptionalWebBrowser()?.maybeCompleteAuthSession?.();
+} catch {
+  // Ignore when native ExpoWebBrowser is unavailable
+}
 
 export const DEFAULT_FREE_ENTITLEMENTS: UserEntitlements = {
   plan: 'free',
@@ -781,22 +803,30 @@ export function useAuthAndPlan(options?: {
         }
 
         lastOAuthUrlRef.current = null;
-        // Use in-app ASWebAuthenticationSession (iOS) / same-task Custom Tab (Android)
-        // so the auth browser dismisses automatically on vn.shotdrop.mobile://auth-callback
-        const result = await WebBrowser.openAuthSessionAsync(
-          data.url,
-          MOBILE_OAUTH_REDIRECT_URI,
-          {
-            createTask: false,
-            showInRecents: false,
-            preferEphemeralSession: false,
+        const webBrowser = getOptionalWebBrowser();
+        if (webBrowser?.openAuthSessionAsync) {
+          // Use in-app ASWebAuthenticationSession (iOS) / same-task Custom Tab (Android)
+          // so the auth browser dismisses automatically on vn.shotdrop.mobile://auth-callback
+          const result = await webBrowser.openAuthSessionAsync(
+            data.url,
+            MOBILE_OAUTH_REDIRECT_URI,
+            {
+              createTask: false,
+              showInRecents: false,
+              preferEphemeralSession: false,
+            }
+          );
+          if (result.type === 'success' && result.url) {
+            await handleOAuthDeepLink(result.url);
+            return true;
           }
-        );
-        if (result.type === 'success' && result.url) {
-          await handleOAuthDeepLink(result.url);
-          return true;
+          return false;
         }
-        return false;
+
+        // Fallback for older v1.2.30 binaries without native ExpoWebBrowser
+        await Linking.openURL(data.url);
+        notifyAuth('info', 'Đang mở trình duyệt để xác thực Google...');
+        return true;
       } catch (err) {
         notifyAuth('error', mapAuthErrorMessage(err));
         return false;
