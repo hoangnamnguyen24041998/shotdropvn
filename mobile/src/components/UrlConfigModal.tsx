@@ -1,5 +1,6 @@
 import React from 'react';
-import { Modal, Pressable, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { AppDragSheet } from './AppDragSheet';
 import { CloseIcon } from './Icons';
 import { styles } from '../styles/appStyles';
 import { colors } from '../theme/tokens';
@@ -30,17 +31,17 @@ export const UrlConfigModal: React.FC<UrlConfigModalProps> = ({
   onClose,
 }) => {
   return (
-    <Modal
+    <AppDragSheet
       visible={visible}
-      transparent
-      animationType="fade"
-      onRequestClose={onClose}
+      onClose={onClose}
+      snapPoints={[0.72]}
+      contentContainerStyle={{ paddingHorizontal: 18, paddingBottom: 24 }}
     >
-      <Pressable onPress={onClose} style={styles.urlModalOverlay}>
-        <Pressable
-          onPress={(e) => e.stopPropagation()}
-          style={styles.urlModalCard}
-        >
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{ gap: 12, paddingBottom: 16 }}
+      >
           <View style={styles.urlModalHeader}>
             <Text style={styles.urlModalTitle}>Cấu hình URL Web Public</Text>
             <Pressable
@@ -131,8 +132,7 @@ export const UrlConfigModal: React.FC<UrlConfigModalProps> = ({
               <Text style={styles.otgPrimaryBtnText}>Lưu URL Web</Text>
             </Pressable>
           </View>
-        </Pressable>
-      </Pressable>
-    </Modal>
+      </ScrollView>
+    </AppDragSheet>
   );
 };

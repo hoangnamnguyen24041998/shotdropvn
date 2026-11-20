@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import {
-  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -9,6 +8,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { AppDragSheet } from './AppDragSheet';
 import { CloseIcon } from './Icons';
 import { colors, radii, spacing } from '../theme/tokens';
 import { formatAutoEndDateTime } from '../lib/sessionSchedule';
@@ -69,34 +69,21 @@ export const SessionSwitcherModal: React.FC<SessionSwitcherModalProps> = ({
   };
 
   return (
-    <Modal
+    <AppDragSheet
       visible={visible}
-      transparent
-      animationType="slide"
-      statusBarTranslucent
-      navigationBarTranslucent
-      onRequestClose={onClose}
+      onClose={onClose}
+      snapPoints={[0.72, 0.88]}
+      initialSnapIndex={1}
+      contentContainerStyle={[
+        sheetStyles.sheet,
+        {
+          paddingBottom:
+            Platform.OS === 'android'
+              ? Math.max(24, androidBottomInset + 12)
+              : spacing.xl,
+        },
+      ]}
     >
-      <View style={sheetStyles.backdrop}>
-        <Pressable
-          style={StyleSheet.absoluteFill}
-          accessibilityLabel="Đóng danh sách phiên"
-          onPress={onClose}
-        />
-
-        <View
-          style={[
-            sheetStyles.sheet,
-            {
-              paddingBottom:
-                Platform.OS === 'android'
-                  ? Math.max(24, androidBottomInset + 12)
-                  : spacing.xl,
-            },
-          ]}
-        >
-          <View style={sheetStyles.handle} />
-
           <View style={sheetStyles.headerRow}>
             <View style={sheetStyles.headerTitleCol}>
               <Text style={sheetStyles.title}>Phiên chụp</Text>
@@ -236,9 +223,7 @@ export const SessionSwitcherModal: React.FC<SessionSwitcherModalProps> = ({
               })
             )}
           </ScrollView>
-        </View>
-      </View>
-    </Modal>
+    </AppDragSheet>
   );
 };
 
@@ -249,12 +234,9 @@ const sheetStyles = StyleSheet.create({
     backgroundColor: 'rgba(15, 23, 42, 0.45)',
   },
   sheet: {
-    maxHeight: '78%',
-    backgroundColor: colors.canvas,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
+    flex: 1,
     paddingHorizontal: spacing.lg,
-    paddingTop: 10,
+    paddingTop: 4,
     gap: 12,
   },
   handle: {

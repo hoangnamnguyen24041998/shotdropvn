@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
   Dimensions,
-  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -10,6 +9,7 @@ import {
   View,
 } from 'react-native';
 import * as FileSystem from 'expo-file-system/legacy';
+import { AppDragSheet } from './AppDragSheet';
 import { CloseIcon, UsbCableIcon, WifiSignalIcon } from './Icons';
 import { getAndroidSystemBottomInset } from '../lib/usbOtg';
 import { colors, radii, spacing } from '../theme/tokens';
@@ -313,34 +313,21 @@ export const ConnectionGuideModal: React.FC<ConnectionGuideModalProps> = ({
   };
 
   return (
-    <Modal
+    <AppDragSheet
       visible={visible}
-      transparent
-      animationType="slide"
-      statusBarTranslucent
-      navigationBarTranslucent
-      onRequestClose={onClose}
+      onClose={onClose}
+      snapPoints={[0.84, 0.92]}
+      initialSnapIndex={1}
+      contentContainerStyle={[
+        guideStyles.sheet,
+        {
+          paddingBottom:
+            Platform.OS === 'android'
+              ? Math.max(24, androidBottomInset + 12)
+              : spacing.xl,
+        },
+      ]}
     >
-      <View style={guideStyles.backdrop}>
-        <Pressable
-          style={StyleSheet.absoluteFill}
-          accessibilityLabel="Đóng hướng dẫn kết nối"
-          onPress={onClose}
-        />
-
-        <View
-          style={[
-            guideStyles.sheet,
-            {
-              paddingBottom:
-                Platform.OS === 'android'
-                  ? Math.max(24, androidBottomInset + 12)
-                  : spacing.xl,
-            },
-          ]}
-        >
-          <View style={guideStyles.handle} />
-
           <View style={guideStyles.headerRow}>
             <View style={guideStyles.headerTitleCol}>
               <Text style={guideStyles.title}>Hướng dẫn kết nối máy ảnh</Text>
@@ -536,9 +523,7 @@ export const ConnectionGuideModal: React.FC<ConnectionGuideModalProps> = ({
           >
             <Text style={guideStyles.doneBtnText}>Đã hiểu</Text>
           </Pressable>
-        </View>
-      </View>
-    </Modal>
+    </AppDragSheet>
   );
 };
 
@@ -549,12 +534,9 @@ const guideStyles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   sheet: {
-    backgroundColor: colors.surface,
-    borderTopLeftRadius: radii.xl,
-    borderTopRightRadius: radii.xl,
+    flex: 1,
     paddingHorizontal: spacing.lg,
-    paddingTop: 10,
-    maxHeight: '90%',
+    paddingTop: 4,
     gap: spacing.sm + 2,
   },
   handle: {

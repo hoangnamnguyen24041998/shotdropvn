@@ -3,12 +3,12 @@ import {
   Animated,
   FlatList,
   Image,
-  Modal,
-  PanResponderGestureState,
   Pressable,
+  ScrollView,
   Text,
   View,
 } from 'react-native';
+import { AppDragSheet } from './AppDragSheet';
 import {
   CheckIcon,
   CloseIcon,
@@ -55,44 +55,26 @@ export const SelectionMenuModal: React.FC<SelectionMenuModalProps> = ({
   onUploadSelected,
   onDeleteSelected,
 }) => {
-  if (!visible) return null;
-
   const locked = Boolean(busy || uploading);
   const selectedPhotos = recentPhotos.filter((item) =>
     selectedPhotoIds.includes(item.id)
   );
 
   return (
-    <Modal
+    <AppDragSheet
       visible={visible}
-      transparent
-      animationType="fade"
-      onRequestClose={onClose}
+      onClose={onClose}
+      preventDismiss={locked}
+      snapPoints={[0.64, 0.84]}
+      initialSnapIndex={1}
+      contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 24 }}
     >
-      <Pressable onPress={onClose} style={styles.centerSelectionBackdrop}>
-        <Animated.View
-          style={[
-            styles.centerSelectionCard,
-            {
-              transform: [
-                { translateX: popupPan.x },
-                { translateY: popupPan.y },
-                { scale: popupScaleAnim },
-              ],
-            },
-          ]}
-        >
-          <Pressable
-            onPress={(e) => e.stopPropagation()}
-            style={styles.centerSelectionCardInner}
-          >
-            {/* Draggable Top Handle */}
-            <View {...panHandlers} style={styles.sheetGrabberZone}>
-              <View style={styles.sheetGrabber} />
-            </View>
-
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.centerSelectionCardInner}
+      >
             {/* Modal Header */}
-            <View {...panHandlers} style={styles.centerModalHeader}>
+            <View style={styles.centerModalHeader}>
               <View style={styles.selectionSummaryRow}>
                 <View style={styles.centerModalCountCircle}>
                   <Text style={styles.centerModalCountText}>
@@ -253,9 +235,7 @@ export const SelectionMenuModal: React.FC<SelectionMenuModalProps> = ({
                 </Text>
               </Pressable>
             </View>
-          </Pressable>
-        </Animated.View>
-      </Pressable>
-    </Modal>
+      </ScrollView>
+    </AppDragSheet>
   );
 };

@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -10,6 +9,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { AppDragSheet } from './AppDragSheet';
 import { CloseIcon, SparklesIcon } from './Icons';
 import { colors, radii, spacing } from '../theme/tokens';
 import {
@@ -151,38 +151,23 @@ export const SessionScheduleModal: React.FC<SessionScheduleModalProps> = ({
     }
   };
 
-  if (!visible || !session) return null;
-
   return (
-    <Modal
-      visible={visible}
-      transparent
-      animationType="slide"
-      statusBarTranslucent
-      navigationBarTranslucent
-      onRequestClose={onClose}
+    <AppDragSheet
+      visible={Boolean(visible && session)}
+      onClose={onClose}
+      preventDismiss={saving}
+      snapPoints={[0.8, 0.9]}
+      initialSnapIndex={1}
+      contentContainerStyle={[
+        modalStyles.sheet,
+        {
+          paddingBottom:
+            Platform.OS === 'android'
+              ? Math.max(24, androidBottomInset + 14)
+              : spacing.xl,
+        },
+      ]}
     >
-      <View style={modalStyles.backdrop}>
-        <Pressable
-          style={StyleSheet.absoluteFill}
-          disabled={saving}
-          onPress={onClose}
-          accessibilityLabel="Đóng hẹn giờ kết thúc phiên"
-        />
-
-        <View
-          style={[
-            modalStyles.sheet,
-            {
-              paddingBottom:
-                Platform.OS === 'android'
-                  ? Math.max(24, androidBottomInset + 14)
-                  : spacing.xl,
-            },
-          ]}
-        >
-          <View style={modalStyles.handle} />
-
           <View style={modalStyles.headerRow}>
             <View style={modalStyles.headerTitleCol}>
               <View style={modalStyles.titleBadgeRow}>
@@ -193,7 +178,7 @@ export const SessionScheduleModal: React.FC<SessionScheduleModalProps> = ({
                 </View>
               </View>
               <Text style={modalStyles.subtitle} numberOfLines={1}>
-                #{session.qr_code_hash} • {session.event_name}
+                #{session?.qr_code_hash ?? ''} • {session?.event_name ?? ''}
               </Text>
             </View>
             <Pressable
@@ -422,9 +407,7 @@ export const SessionScheduleModal: React.FC<SessionScheduleModalProps> = ({
               </Text>
             )}
           </Pressable>
-        </View>
-      </View>
-    </Modal>
+    </AppDragSheet>
   );
 };
 
@@ -436,12 +419,9 @@ function createModalStyles() {
     justifyContent: 'flex-end',
   },
   sheet: {
-    backgroundColor: colors.surface,
-    borderTopLeftRadius: radii.xl,
-    borderTopRightRadius: radii.xl,
+    flex: 1,
     paddingHorizontal: spacing.lg,
-    paddingTop: spacing.sm,
-    maxHeight: '86%',
+    paddingTop: 4,
     gap: 12,
   },
   handle: {

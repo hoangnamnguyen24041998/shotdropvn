@@ -4,13 +4,13 @@ import {
   Dimensions,
   FlatList,
   Image,
-  Modal,
   Platform,
   Pressable,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
+import { AppDragSheet } from './AppDragSheet';
 import {
   CameraApertureIcon,
   CheckIcon,
@@ -132,21 +132,17 @@ export const CameraOtgPickerModal: React.FC<CameraOtgPickerModalProps> = ({
     );
   };
 
-  if (!visible) return null;
-
   const quickSyncCount = unsyncedCount > 15 ? 15 : unsyncedCount;
 
   return (
-    <Modal
+    <AppDragSheet
       visible={visible}
-      transparent
-      statusBarTranslucent
-      navigationBarTranslucent
-      animationType="slide"
-      onRequestClose={onClose}
+      onClose={onClose}
+      preventDismiss={syncing}
+      snapPoints={[0.86, 0.94]}
+      initialSnapIndex={1}
+      contentContainerStyle={modalStyles.sheet}
     >
-      <View style={modalStyles.backdrop}>
-        <View style={modalStyles.sheet}>
           {/* Header */}
           <View style={modalStyles.header}>
             <View style={modalStyles.titleCol}>
@@ -336,9 +332,7 @@ export const CameraOtgPickerModal: React.FC<CameraOtgPickerModalProps> = ({
               </Text>
             </Pressable>
           </View>
-        </View>
-      </View>
-    </Modal>
+    </AppDragSheet>
   );
 };
 
@@ -349,11 +343,7 @@ const modalStyles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   sheet: {
-    height: '86%',
-    maxHeight: '90%',
-    backgroundColor: colors.surface,
-    borderTopLeftRadius: radii.xl,
-    borderTopRightRadius: radii.xl,
+    flex: 1,
     overflow: 'hidden',
   },
   header: {
