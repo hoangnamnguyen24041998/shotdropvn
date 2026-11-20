@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Dimensions,
   Platform,
@@ -217,10 +217,13 @@ function getGuideContent(
   };
 }
 
+const GUIDE_SNAP_POINTS = [0.84, 0.92];
+
 interface ConnectionGuideModalProps {
   visible: boolean;
   initialTab: ConnectionMode;
   wifiFtpStatus: WifiFtpStatus;
+  themeVersion?: number;
   onSwitchConnectionMode?: (mode: ConnectionMode) => void;
   onClose: () => void;
 }
@@ -229,9 +232,11 @@ export const ConnectionGuideModal: React.FC<ConnectionGuideModalProps> = ({
   visible,
   initialTab,
   wifiFtpStatus,
+  themeVersion = 0,
   onSwitchConnectionMode,
   onClose,
 }) => {
+  const guideStyles = useMemo(() => createGuideStyles(), [themeVersion]);
   const [activeTab, setActiveTab] = useState<ConnectionMode>(initialTab);
   const [selectedModel, setSelectedModel] =
     useState<CanonModelOption>('dslr_no_ftp');
@@ -316,7 +321,7 @@ export const ConnectionGuideModal: React.FC<ConnectionGuideModalProps> = ({
     <AppDragSheet
       visible={visible}
       onClose={onClose}
-      snapPoints={[0.84, 0.92]}
+      snapPoints={GUIDE_SNAP_POINTS}
       initialSnapIndex={1}
       contentContainerStyle={[
         guideStyles.sheet,
@@ -483,7 +488,7 @@ export const ConnectionGuideModal: React.FC<ConnectionGuideModalProps> = ({
               </Text>
               <Text style={guideStyles.compatDesc}>{banner.desc}</Text>
 
-              {banner.switchToOtgLabel && (
+              {banner.switchToOtgLabel ? (
                 <Pressable
                   onPress={handleQuickSwitchToOtg}
                   accessibilityRole="button"
@@ -497,7 +502,7 @@ export const ConnectionGuideModal: React.FC<ConnectionGuideModalProps> = ({
                     {banner.switchToOtgLabel}
                   </Text>
                 </Pressable>
-              )}
+              ) : null}
             </View>
 
             {steps.map((step, index) => (
@@ -527,7 +532,8 @@ export const ConnectionGuideModal: React.FC<ConnectionGuideModalProps> = ({
   );
 };
 
-const guideStyles = StyleSheet.create({
+function createGuideStyles() {
+  return StyleSheet.create({
   backdrop: {
     flex: 1,
     backgroundColor: 'rgba(17, 17, 16, 0.56)',
@@ -776,4 +782,5 @@ const guideStyles = StyleSheet.create({
   btnPressed: {
     opacity: 0.84,
   },
-});
+  });
+}

@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  memo,
   Suspense,
   useCallback,
   useEffect,
@@ -9,6 +10,7 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
+import dynamic from 'next/dynamic';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
@@ -44,14 +46,182 @@ import {
 } from '@/components/WebIcons';
 import { GalleryStatusCard } from '@/components/GalleryStatusCard';
 import { ShareLinkButton } from '@/components/ShareLinkButton';
-import { PhotoLightboxModal } from '@/components/PhotoLightboxModal';
-import {
-  IosSaveSheetModal,
-  IosSaveSheetState,
-} from '@/components/IosSaveSheetModal';
+import type { IosSaveSheetState } from '@/components/IosSaveSheetModal';
+
+const PhotoLightboxModal = dynamic(
+  () =>
+    import('@/components/PhotoLightboxModal').then(
+      (m) => m.PhotoLightboxModal
+    ),
+  { ssr: false }
+);
+
+const IosSaveSheetModal = dynamic(
+  () =>
+    import('@/components/IosSaveSheetModal').then((m) => m.IosSaveSheetModal),
+  { ssr: false }
+);
+
+async function runWithConcurrency<T, R>(
+  items: T[],
+  limit: number,
+  worker: (item: T, index: number) => Promise<R>
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let nextIndex = 0;
+
+  async function runWorker() {
+    while (nextIndex < items.length) {
+      const current = nextIndex++;
+      results[current] = await worker(items[current], current);
+    }
+  }
+
+  const workerCount = Math.min(limit, items.length);
+  await Promise.all(Array.from({ length: workerCount }, runWorker));
+  return results;
+}
 
 export type Session = SessionRecord;
 export type Photo = PhotoRecord;
+
+interface PhotoGridCardProps {
+  photo: Photo;
+  index: number;
+  displayNumber: number;
+  isNew: boolean;
+  isDownloading: boolean;
+  isImageLoaded: boolean;
+  isSelected: boolean;
+  selectionMode: boolean;
+  isAppleMobile: boolean;
+  onImageLoaded: (photoId: string) => void;
+  onCardPress: (photoId: string) => void;
+  onDownload: (imageUrl: string, filename: string) => void;
+}
+
+const PhotoGridCard = memo(function PhotoGridCard({
+  photo,
+  index,
+  displayNumber,
+  isNew,
+  isDownloading,
+  isImageLoaded,
+  isSelected,
+  selectionMode,
+  isAppleMobile,
+  onImageLoaded,
+  onCardPress,
+  onDownload,
+}: PhotoGridCardProps) {
+  const isAboveFold = index < 4;
+  const handleDecoded = useCallback(() => {
+    onImageLoaded(photo.id);
+  }, [onImageLoaded, photo.id]);
+
+  return (
+    <article
+      className={`group relative break-inside-avoid rounded-2xl overflow-hidden bg-stone-200/80 border transition-[border-color,box-shadow] duration-300 animate-slide-up-fade ${
+        selectionMode && isSelected
+          ? 'border-emerald-600 ring-3 ring-emerald-500/35 shadow-md'
+          : isNew
+            ? 'border-emerald-500 ring-3 ring-emerald-500/25 shadow-lg'
+            : 'border-stone-200/90 hover:border-stone-300 shadow-2xs'
+      }`}
+      style={{
+        animationDelay: `${Math.min(index * 30, 260)}ms`,
+        contentVisibility: 'auto',
+        containIntrinsicSize: '260px 320px',
+      }}
+    >
+      <button
+        type="button"
+        aria-label={
+          selectionMode
+            ? `${isSelected ? 'Bỏ chọn' : 'Chọn'} ảnh số ${displayNumber}`
+            : `Xem phóng to ảnh số ${displayNumber}`
+        }
+        aria-pressed={selectionMode ? isSelected : undefined}
+        onClick={() => onCardPress(photo.id)}
+        className="w-full block text-left cursor-pointer relative min-h-[180px] overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-inset"
+      >
+        {!isImageLoaded && (
+          <div className="absolute inset-0 z-10 bg-stone-200/85 flex items-center justify-center overflow-hidden">
+            <div className="absolute inset-0 bg-linear-to-r from-transparent via-white/50 to-transparent animate-shimmer" />
+            <ShotDropLogoSpinner size="sm" label="Loading" />
+          </div>
+        )}
+
+        {isNew && (
+          <span className="absolute top-2.5 left-2.5 z-20 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-emerald-600 text-white shadow-sm">
+            MỚI VỪA CHỤP
+          </span>
+        )}
+
+        {selectionMode && (
+          <span
+            className={`absolute top-2.5 right-2.5 z-20 w-7 h-7 rounded-full border-2 flex items-center justify-center shadow-sm transition-colors ${
+              isSelected
+                ? 'bg-emerald-600 border-emerald-600 text-white'
+                : 'bg-black/45 border-white/85 text-transparent'
+            }`}
+          >
+            <CheckIcon className="w-4 h-4" />
+          </span>
+        )}
+
+        <DecodedPhotoImg
+          src={photo.image_url}
+          alt={`Ảnh sự kiện ${displayNumber}`}
+          filenameHint={`shotdrop_${photo.id}.jpg`}
+          loading={isAboveFold ? 'eager' : 'lazy'}
+          onDecoded={handleDecoded}
+          className={`w-full h-auto object-cover block transition-[opacity,transform] duration-300 group-hover:scale-[1.015] ${
+            isImageLoaded ? 'opacity-100' : 'opacity-0'
+          }`}
+        />
+
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-linear-to-t from-black/60 via-black/20 to-transparent"
+        />
+      </button>
+
+      <span className="pointer-events-none absolute bottom-3 left-3 z-20 text-[11px] font-bold text-white/90 tabular-nums drop-shadow-xs">
+        #{String(displayNumber).padStart(2, '0')}
+      </span>
+
+      {!selectionMode && (
+        <button
+          type="button"
+          aria-label={
+            isAppleMobile
+              ? `Lưu ảnh số ${displayNumber} vào Album`
+              : `Tải ảnh số ${displayNumber} về máy`
+          }
+          onClick={(e) => {
+            e.stopPropagation();
+            onDownload(photo.image_url, `shotdrop_${photo.id}.jpg`);
+          }}
+          disabled={isDownloading}
+          className="absolute bottom-2.5 right-2.5 z-20 min-h-[40px] bg-stone-950/85 hover:bg-black text-white text-xs font-bold px-3.5 py-2 rounded-full backdrop-blur-xs flex items-center gap-1.5 shadow-sm transition-[background-color,transform,opacity] active:scale-95 disabled:opacity-50 cursor-pointer"
+        >
+          {isDownloading ? (
+            <>
+              <span className="w-3.5 h-3.5 rounded-full border-2 border-white/35 border-t-white animate-spin" />
+              <span>Đang tải</span>
+            </>
+          ) : (
+            <>
+              <DownloadIcon className="w-3.5 h-3.5" />
+              <span>{isAppleMobile ? 'Lưu ảnh' : 'Tải ảnh'}</span>
+            </>
+          )}
+        </button>
+      )}
+    </article>
+  );
+});
 
 /**
  * Branded ShotDropVN Logo Spinner ("Loading...")
@@ -260,6 +430,9 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
     message: string;
   } | null>(null);
   const saveToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const copyLinkTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const newlyAddedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const knownPhotoIdsRef = useRef<Set<string>>(new Set());
   const fileCacheRef = useRef<Map<string, File>>(new Map());
 
   const dismissSaveToast = useCallback(() => {
@@ -291,25 +464,53 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
     []
   );
 
+  const flashNewlyAddedPhoto = useCallback((photoId: string) => {
+    if (newlyAddedTimerRef.current) {
+      clearTimeout(newlyAddedTimerRef.current);
+    }
+    setNewlyAddedId(photoId);
+    newlyAddedTimerRef.current = setTimeout(() => {
+      setNewlyAddedId((curr) => (curr === photoId ? null : curr));
+      newlyAddedTimerRef.current = null;
+    }, 3500);
+  }, []);
+
   useEffect(() => {
     return () => {
       if (saveToastTimerRef.current) {
         clearTimeout(saveToastTimerRef.current);
       }
+      if (copyLinkTimerRef.current) {
+        clearTimeout(copyLinkTimerRef.current);
+      }
+      if (newlyAddedTimerRef.current) {
+        clearTimeout(newlyAddedTimerRef.current);
+      }
     };
   }, []);
 
-  const handleCopyLink = useCallback(() => {
+  const handleCopyLink = useCallback(async () => {
     if (typeof window === 'undefined') return;
-    void navigator.clipboard.writeText(window.location.href);
-    setCopiedLink(true);
-    setTimeout(() => setCopiedLink(false), 2400);
-  }, []);
-
-  const formattedEndTime = useMemo(() => {
-    if (!session?.ended_at) return null;
     try {
-      const d = new Date(session.ended_at);
+      await navigator.clipboard.writeText(window.location.href);
+      setCopiedLink(true);
+      if (copyLinkTimerRef.current) {
+        clearTimeout(copyLinkTimerRef.current);
+      }
+      copyLinkTimerRef.current = setTimeout(() => {
+        setCopiedLink(false);
+        copyLinkTimerRef.current = null;
+      }, 2400);
+    } catch {
+      showSaveToast('error', 'Không sao chép được link album.', 2400);
+    }
+  }, [showSaveToast]);
+
+  const sessionEndedAtValue = session?.ended_at ?? null;
+  const formattedEndTime = useMemo(() => {
+    if (!sessionEndedAtValue) return null;
+    try {
+      const d = new Date(sessionEndedAtValue);
       return d.toLocaleTimeString('vi-VN', {
         hour: '2-digit',
         minute: '2-digit',
@@ -319,7 +520,7 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
     } catch {
       return null;
     }
-  }, [session]);
+  }, [sessionEndedAtValue]);
 
   const markImageLoaded = useCallback((photoId: string) => {
     setLoadedMap((prev) =>
@@ -363,19 +564,35 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
     []
   );
 
-  // Pre-warm currently opened Lightbox image on iPhone/iPad so tapping Save fires navigator.share() synchronously within user gesture
+  const activePhotoUrl = activePhoto?.image_url ?? null;
+  const isLightboxOpen = Boolean(activePhoto);
+
+  // Pre-warm currently opened Lightbox image on iPhone/iPad (debounced on filter slider changes)
+  // so tapping Save fires navigator.share() synchronously within user gesture
   useEffect(() => {
-    if (!isAppleMobile || !activePhoto) return;
-    const cacheKey = `${activePhoto.image_url}::${activeFilter}::${filterIntensity}`;
+    if (!isAppleMobile || !activePhotoId || !activePhotoUrl) return;
+    const cacheKey = `${activePhotoUrl}::${activeFilter}::${filterIntensity}`;
     if (fileCacheRef.current.has(cacheKey)) return;
 
-    void getCachedOrFetchFile(
-      activePhoto.image_url,
-      `shotdrop_${activePhoto.id}.jpg`,
-      activeFilter,
-      filterIntensity
-    ).catch(() => undefined);
-  }, [activeFilter, activePhoto, filterIntensity, getCachedOrFetchFile, isAppleMobile]);
+    const delayMs = activeFilter === 'original' ? 0 : 280;
+    const timer = window.setTimeout(() => {
+      void getCachedOrFetchFile(
+        activePhotoUrl,
+        `shotdrop_${activePhotoId}.jpg`,
+        activeFilter,
+        filterIntensity
+      ).catch(() => undefined);
+    }, delayMs);
+
+    return () => window.clearTimeout(timer);
+  }, [
+    activeFilter,
+    activePhotoId,
+    activePhotoUrl,
+    filterIntensity,
+    getCachedOrFetchFile,
+    isAppleMobile,
+  ]);
 
   const closeIosSaveSheet = useCallback(() => {
     setIosSaveSheet((prev) => {
@@ -418,13 +635,13 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
 
   // Lock background page scroll while Lightbox is open so mobile gestures scroll the modal smoothly
   useEffect(() => {
-    if (!activePhoto) return;
+    if (!isLightboxOpen) return;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     return () => {
       document.body.style.overflow = prevOverflow;
     };
-  }, [activePhoto]);
+  }, [isLightboxOpen]);
 
   // 1. Initial Fetch through configured Storage/DB Repository
   useEffect(() => {
@@ -435,6 +652,7 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
         setLoading(true);
         const snapshot = await loadInitialSessionSnapshot(hash);
         if (!isMounted) return;
+        knownPhotoIdsRef.current = new Set(snapshot.photos.map((p) => p.id));
         setSession(snapshot.session);
         setPhotos(snapshot.photos);
       } finally {
@@ -476,25 +694,27 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
     };
 
     const applyFreshPhotos = (freshPhotos: Photo[]) => {
-      setPhotos((prev) => {
-        const remoteIds = new Set(freshPhotos.map((p) => p.id));
-        const existingIds = new Set(prev.map((p) => p.id));
-        const incoming = freshPhotos.filter((p) => !existingIds.has(p.id));
-        const wasRemoved = prev.some((p) => !remoteIds.has(p.id));
-        if (incoming.length === 0 && !wasRemoved) return prev;
-
-        if (incoming.length > 0) {
-          const newestId = incoming[0].id;
-          setNewlyAddedId(newestId);
-          setTimeout(() => {
-            setNewlyAddedId((curr) => (curr === newestId ? null : curr));
-          }, 3500);
+      const prevIds = knownPhotoIdsRef.current;
+      const remoteIds = new Set(freshPhotos.map((p) => p.id));
+      const incoming = freshPhotos.filter((p) => !prevIds.has(p.id));
+      let wasRemoved = false;
+      for (const id of prevIds) {
+        if (!remoteIds.has(id)) {
+          wasRemoved = true;
+          break;
         }
-        return freshPhotos;
-      });
+      }
+      if (incoming.length === 0 && !wasRemoved) return;
+
+      knownPhotoIdsRef.current = remoteIds;
+      setPhotos(freshPhotos);
+      if (incoming.length > 0) {
+        flashNewlyAddedPhoto(incoming[0].id);
+      }
     };
 
     const resetSessionView = () => {
+      knownPhotoIdsRef.current = new Set();
       setSession(null);
       setPhotos([]);
       setActivePhotoId(null);
@@ -531,16 +751,16 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
           },
           {
             onPhotoInsert: (newPhoto) => {
+              if (knownPhotoIdsRef.current.has(newPhoto.id)) return;
+              knownPhotoIdsRef.current.add(newPhoto.id);
               setPhotos((prev) => {
                 if (prev.some((p) => p.id === newPhoto.id)) return prev;
                 return [newPhoto, ...prev];
               });
-              setNewlyAddedId(newPhoto.id);
-              setTimeout(() => {
-                setNewlyAddedId((curr) => (curr === newPhoto.id ? null : curr));
-              }, 3500);
+              flashNewlyAddedPhoto(newPhoto.id);
             },
             onPhotoDelete: (photoId) => {
+              knownPhotoIdsRef.current.delete(photoId);
               setPhotos((prev) => prev.filter((p) => p.id !== photoId));
             },
             onSessionEnded: resetSessionView,
@@ -557,7 +777,7 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
       clearInterval(pollInterval);
       unsubscribeRealtime();
     };
-  }, [hash, sessionEndedAt, sessionId, sessionIsActive]);
+  }, [flashNewlyAddedPhoto, hash, sessionEndedAt, sessionId, sessionIsActive]);
 
   // 3. Smart Download:
   //    - iPhone / iPad: opens native Share Sheet ("Lưu ảnh / Save Image" directly into Photos Album)
@@ -695,7 +915,7 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
         showSaveToast('saved', 'Đã lưu ảnh!', 2600);
       } catch {
         showSaveToast('error', 'Không tải trực tiếp được, đang mở ảnh gốc...', 3000);
-        window.open(imageUrl, '_blank');
+        window.open(imageUrl, '_blank', 'noopener,noreferrer');
       } finally {
         setDownloadingId(null);
       }
@@ -710,6 +930,11 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
     ]
   );
 
+  const selectedPhotoIdSet = useMemo(
+    () => new Set(selectedPhotoIds),
+    [selectedPhotoIds]
+  );
+
   const toggleSelectPhoto = useCallback((photoId: string) => {
     setSelectedPhotoIds((prev) =>
       prev.includes(photoId)
@@ -717,6 +942,34 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
         : [...prev, photoId]
     );
   }, []);
+
+  const handleCardPress = useCallback(
+    (photoId: string) => {
+      if (selectionMode) {
+        toggleSelectPhoto(photoId);
+      } else {
+        selectLightboxPhoto(photoId);
+      }
+    },
+    [selectLightboxPhoto, selectionMode, toggleSelectPhoto]
+  );
+
+  const handleCardDownload = useCallback(
+    (imageUrl: string, filename: string) => {
+      void handleForceDownload(imageUrl, filename);
+    },
+    [handleForceDownload]
+  );
+
+  const handleCloseLightbox = useCallback(() => {
+    selectLightboxPhoto(null);
+  }, [selectLightboxPhoto]);
+
+  const handleIosShareSuccess = useCallback(() => {
+    setSelectionMode(false);
+    setSelectedPhotoIds([]);
+    showSaveToast('saved', 'Đã lưu ảnh vào Album!', 2600);
+  }, [showSaveToast]);
 
   const handleToggleSelectionMode = useCallback(() => {
     setSelectionMode((prev) => {
@@ -730,7 +983,7 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
   }, [photos]);
 
   const handleBatchSaveSelected = useCallback(async () => {
-    const selected = photos.filter((p) => selectedPhotoIds.includes(p.id));
+    const selected = photos.filter((p) => selectedPhotoIdSet.has(p.id));
     if (selected.length === 0 || batchSaving) return;
 
     if (isAppleMobile) {
@@ -777,18 +1030,18 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
     showSaveToast('saving', `Đang lưu ${selected.length} ảnh...`);
     try {
       if (isAppleMobile) {
-        const fetchedFiles: File[] = [];
-        for (const p of selected.slice(0, 15)) {
+        const batchTargets = selected.slice(0, 15);
+        const maybeFiles = await runWithConcurrency(batchTargets, 4, async (p) => {
           try {
-            const f = await getCachedOrFetchFile(
+            return await getCachedOrFetchFile(
               p.image_url,
               `shotdrop_${p.id}.jpg`
             );
-            fetchedFiles.push(f);
           } catch {
-            // Skip failed item and keep remaining
+            return null;
           }
-        }
+        });
+        const fetchedFiles = maybeFiles.filter((f): f is File => Boolean(f));
 
         if (fetchedFiles.length === 0) {
           dismissSaveToast();
@@ -835,19 +1088,19 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
         return;
       }
 
-      let savedCount = 0;
-      for (const p of selected) {
+      const outcomes = await runWithConcurrency(selected, 4, async (p) => {
         try {
           const decodedAsset = await resolveDecodedMedia(
             p.image_url,
             `shotdrop_${p.id}.jpg`
           );
           triggerBlobDownload(decodedAsset.blob, decodedAsset.file.name);
-          savedCount += 1;
+          return true;
         } catch {
-          // Skip unavailable photo in batch
+          return false;
         }
-      }
+      });
+      const savedCount = outcomes.filter(Boolean).length;
       setSelectionMode(false);
       setSelectedPhotoIds([]);
       if (savedCount > 0) {
@@ -865,7 +1118,7 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
     isAppleMobile,
     openIosFallbackModal,
     photos,
-    selectedPhotoIds,
+    selectedPhotoIdSet,
     showSaveToast,
   ]);
 
@@ -1130,139 +1383,23 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
                 : 'columns-2 sm:columns-3 md:columns-4 gap-3 sm:gap-4 space-y-3 sm:space-y-4'
             }
           >
-            {photos.map((photo, index) => {
-              const isNew = photo.id === newlyAddedId;
-              const isDownloading = downloadingId === photo.image_url;
-              const isImageLoaded = Boolean(loadedMap[photo.id]);
-              const isSelected = selectedPhotoIds.includes(photo.id);
-              // Above-the-fold images (first 4) use loading="eager" to satisfy Next.js LCP optimization
-              const isAboveFold = index < 4;
-
-              return (
-                <article
-                  key={photo.id}
-                  className={`group relative break-inside-avoid rounded-2xl overflow-hidden bg-stone-200/80 border transition-all duration-300 animate-slide-up-fade ${
-                    selectionMode && isSelected
-                      ? 'border-emerald-600 ring-3 ring-emerald-500/35 shadow-md'
-                      : isNew
-                        ? 'border-emerald-500 ring-3 ring-emerald-500/25 shadow-lg'
-                        : 'border-stone-200/90 hover:border-stone-300 shadow-2xs'
-                  }`}
-                  style={{ animationDelay: `${Math.min(index * 30, 260)}ms` }}
-                >
-                  <div
-                    role="button"
-                    tabIndex={0}
-                    aria-label={
-                      selectionMode
-                        ? `${isSelected ? 'Bỏ chọn' : 'Chọn'} ảnh số ${photos.length - index}`
-                        : `Xem phóng to ảnh số ${photos.length - index}`
-                    }
-                    onClick={() => {
-                      if (selectionMode) {
-                        toggleSelectPhoto(photo.id);
-                      } else {
-                        selectLightboxPhoto(photo.id);
-                      }
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        if (selectionMode) {
-                          toggleSelectPhoto(photo.id);
-                        } else {
-                          selectLightboxPhoto(photo.id);
-                        }
-                      }
-                    }}
-                    className="cursor-pointer relative min-h-[180px] overflow-hidden"
-                  >
-                    {/* Per-image Logo Loading Spinner Skeleton until high-res image finishes decoding */}
-                    {!isImageLoaded && (
-                      <div className="absolute inset-0 z-10 bg-stone-200/85 flex items-center justify-center overflow-hidden">
-                        <div className="absolute inset-0 bg-linear-to-r from-transparent via-white/50 to-transparent animate-shimmer" />
-                        <ShotDropLogoSpinner size="sm" label="Loading" />
-                      </div>
-                    )}
-
-                    {/* Newly arrived Realtime badge */}
-                    {isNew && (
-                      <span className="absolute top-2.5 left-2.5 z-20 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-emerald-600 text-white shadow-sm">
-                        MỚI VỪA CHỤP
-                      </span>
-                    )}
-
-                    {/* Multi-select checkbox indicator */}
-                    {selectionMode && (
-                      <span
-                        className={`absolute top-2.5 right-2.5 z-20 w-7 h-7 rounded-full border-2 flex items-center justify-center shadow-sm transition ${
-                          isSelected
-                            ? 'bg-emerald-600 border-emerald-600 text-white'
-                            : 'bg-black/45 border-white/85 text-transparent'
-                        }`}
-                      >
-                        <CheckIcon className="w-4 h-4" />
-                      </span>
-                    )}
-
-                    <DecodedPhotoImg
-                      src={photo.image_url}
-                      alt={`Ảnh sự kiện ${photos.length - index}`}
-                      filenameHint={`shotdrop_${photo.id}.jpg`}
-                      loading={isAboveFold ? 'eager' : 'lazy'}
-                      onDecoded={() => markImageLoaded(photo.id)}
-                      className={`w-full h-auto object-cover block transition-all duration-300 group-hover:scale-[1.015] ${
-                        isImageLoaded ? 'opacity-100' : 'opacity-0'
-                      }`}
-                    />
-
-                    {/* Subtle bottom gradient scrim to guarantee >4.5:1 contrast for overlaid controls */}
-                    <div
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-linear-to-t from-black/60 via-black/20 to-transparent"
-                    />
-                  </div>
-
-                  {/* Photo Index Label on Bottom-Left */}
-                  <span className="pointer-events-none absolute bottom-3 left-3 z-20 text-[11px] font-bold text-white/90 tabular-nums drop-shadow-xs">
-                    #{String(photos.length - index).padStart(2, '0')}
-                  </span>
-
-                  {/* Floating Tactile Download Button on Bottom-Right */}
-                  {!selectionMode && (
-                    <button
-                      type="button"
-                      aria-label={
-                        isAppleMobile
-                          ? `Lưu ảnh số ${photos.length - index} vào Album`
-                          : `Tải ảnh số ${photos.length - index} về máy`
-                      }
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        void handleForceDownload(
-                          photo.image_url,
-                          `shotdrop_${photo.id}.jpg`
-                        );
-                      }}
-                      disabled={isDownloading}
-                      className="absolute bottom-2.5 right-2.5 z-20 min-h-[40px] bg-stone-950/85 hover:bg-black text-white text-xs font-bold px-3.5 py-2 rounded-full backdrop-blur-xs flex items-center gap-1.5 shadow-sm transition active:scale-95 disabled:opacity-50 cursor-pointer"
-                    >
-                      {isDownloading ? (
-                        <>
-                          <span className="w-3.5 h-3.5 rounded-full border-2 border-white/35 border-t-white animate-spin" />
-                          <span>Đang tải</span>
-                        </>
-                      ) : (
-                        <>
-                          <DownloadIcon className="w-3.5 h-3.5" />
-                          <span>{isAppleMobile ? 'Lưu ảnh' : 'Tải ảnh'}</span>
-                        </>
-                      )}
-                    </button>
-                  )}
-                </article>
-              );
-            })}
+            {photos.map((photo, index) => (
+              <PhotoGridCard
+                key={photo.id}
+                photo={photo}
+                index={index}
+                displayNumber={photos.length - index}
+                isNew={photo.id === newlyAddedId}
+                isDownloading={downloadingId === photo.image_url}
+                isImageLoaded={Boolean(loadedMap[photo.id])}
+                isSelected={selectedPhotoIdSet.has(photo.id)}
+                selectionMode={selectionMode}
+                isAppleMobile={isAppleMobile}
+                onImageLoaded={markImageLoaded}
+                onCardPress={handleCardPress}
+                onDownload={handleCardDownload}
+              />
+            ))}
           </div>
         )}
       </main>
@@ -1280,7 +1417,7 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
           filterIntensity={filterIntensity}
           onSelectFilter={setActiveFilter}
           onChangeFilterIntensity={setFilterIntensity}
-          onClose={() => selectLightboxPhoto(null)}
+          onClose={handleCloseLightbox}
           onPrev={handlePrevPhoto}
           onNext={handleNextPhoto}
           onDownload={(imageUrl, filename, filterId, intensity) =>
@@ -1341,11 +1478,7 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
         <IosSaveSheetModal
           sheet={iosSaveSheet}
           onClose={closeIosSaveSheet}
-          onShareSuccess={() => {
-            setSelectionMode(false);
-            setSelectedPhotoIds([]);
-            showSaveToast('saved', 'Đã lưu ảnh vào Album!', 2600);
-          }}
+          onShareSuccess={handleIosShareSuccess}
         />
       )}
 
@@ -1357,7 +1490,7 @@ export function LivePhotoStream({ hash }: { hash?: string }) {
           className="fixed top-[max(0.85rem,env(safe-area-inset-top))] inset-x-3 z-[60] flex justify-center pointer-events-none"
         >
           <div
-            className={`px-4 py-2.5 rounded-full shadow-xl border text-xs font-extrabold inline-flex items-center gap-2 backdrop-blur-md transition-all ${
+            className={`px-4 py-2.5 rounded-full shadow-xl border text-xs font-extrabold inline-flex items-center gap-2 backdrop-blur-md transition-colors ${
               saveToast.status === 'saved'
                 ? 'bg-emerald-600 border-emerald-500 text-white'
                 : saveToast.status === 'error'

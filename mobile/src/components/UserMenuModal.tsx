@@ -48,6 +48,8 @@ import type {
 } from '../types';
 import type { UpdateStatus } from '@nameisjayant/react-native-in-app-update';
 
+const VI_DATE_FORMATTER = new Intl.DateTimeFormat('vi-VN');
+
 const PRO_BENEFITS = [
   'Mở tới 20 phiên QR song song cho nhiều studio / sự kiện',
   'Không giới hạn số lượng ảnh tải lên mỗi phiên chụp',
@@ -866,7 +868,7 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
                         )}
                       </View>
 
-                      {ctrl.phoneOtpSentTo && (
+                      {ctrl.phoneOtpSentTo ? (
                         <View style={pageStyles.fieldGroup}>
                           <Text style={pageStyles.fieldLabel}>Mã OTP 6 số</Text>
                           <TextInput
@@ -880,7 +882,7 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
                             style={[pageStyles.input, pageStyles.otpInput]}
                           />
                         </View>
-                      )}
+                      ) : null}
 
                       <View style={pageStyles.authBtnRow}>
                         <Pressable
@@ -910,7 +912,7 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
                           </Text>
                         </Pressable>
 
-                        {ctrl.phoneOtpSentTo && (
+                        {ctrl.phoneOtpSentTo ? (
                           <Pressable
                             onPress={ctrl.handleVerifyPhoneOtp}
                             disabled={authLoading}
@@ -924,7 +926,7 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
                               Xác thực
                             </Text>
                           </Pressable>
-                        )}
+                        ) : null}
                       </View>
                     </View>
                   )}
@@ -1259,9 +1261,9 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
                   {user?.email || user?.phone
                     ? `Tài khoản: ${user.email || user.phone}${
                         isPro && entitlements.expiresAt
-                          ? ` • Hiệu lực đến ${new Date(
-                              entitlements.expiresAt
-                            ).toLocaleDateString('vi-VN')}`
+                          ? ` • Hiệu lực đến ${VI_DATE_FORMATTER.format(
+                              new Date(entitlements.expiresAt)
+                            )}`
                           : ' • Giá 100.000đ / tháng'
                       }`
                     : 'Bạn đang dùng chế độ khách. Đăng nhập tài khoản để đồng bộ và kích hoạt gói Pro (100.000đ/tháng).'}

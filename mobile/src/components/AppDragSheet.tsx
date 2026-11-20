@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BackHandler,
   Platform,
@@ -9,6 +9,8 @@ import {
 } from 'react-native';
 import DragSheet, { type DragSheetRef } from 'react-native-drag-sheet';
 import { colors, radii } from '../theme/tokens';
+
+const DEFAULT_SNAP_POINTS = [0.78];
 
 interface AppDragSheetProps {
   visible: boolean;
@@ -29,7 +31,7 @@ interface AppDragSheetProps {
 export const AppDragSheet: React.FC<AppDragSheetProps> = ({
   visible,
   onClose,
-  snapPoints = [0.78],
+  snapPoints = DEFAULT_SNAP_POINTS,
   initialSnapIndex = 0,
   preventDismiss = false,
   zIndex = 5000,
@@ -44,10 +46,17 @@ export const AppDragSheet: React.FC<AppDragSheetProps> = ({
 
   const { height: windowHeight } = useWindowDimensions();
 
+  const snapPointsKey = snapPoints.join(',');
   const sortedPoints = useMemo(() => {
-    const src = snapPoints.length ? snapPoints : [0.78];
+    const parsed = snapPointsKey
+      ? snapPointsKey
+          .split(',')
+          .map(Number)
+          .filter((n) => Number.isFinite(n) && n > 0)
+      : DEFAULT_SNAP_POINTS;
+    const src = parsed.length ? parsed : DEFAULT_SNAP_POINTS;
     return [...src].sort((a, b) => b - a);
-  }, [snapPoints]);
+  }, [snapPointsKey]);
 
   const safeInitialIndex = Math.max(
     0,
@@ -75,10 +84,31 @@ export const AppDragSheet: React.FC<AppDragSheetProps> = ({
     return () => sub.remove();
   }, [preventDismiss, visible]);
 
+  const containerStyle = useMemo(
+    () => ({ zIndex, elevation: 24 }),
+    [zIndex]
+  );
+
+  const handleSnapIndexChange = useCallback((idx: number) => {
+    if (idx >= 0) {
+      setSnapIndex(idx);
+    }
+  }, []);
+
+  const handleOpenChange = useCallback((isOpen: boolean) => {
+    if (!isOpen && visibleRef.current) {
+      onCloseRef.current();
+    }
+  }, []);
+
   const activeFraction =
     sortedPoints[snapIndex] ?? sortedPoints[safeInitialIndex] ?? 0.78;
   // DragSheet handle area is 28px tall; size body cleanly to visible snap height
   const bodyHeight = Math.max(240, Math.floor(windowHeight * activeFraction) - 28);
+  const bodyStyle = useMemo(
+    () => [{ height: bodyHeight }, contentContainerStyle],
+    [bodyHeight, contentContainerStyle]
+  );
 
   return (
     <DragSheet
@@ -94,19 +124,11 @@ export const AppDragSheet: React.FC<AppDragSheetProps> = ({
       handleColor={colors.borderStrong}
       backdropColor="rgba(17, 17, 16, 0.52)"
       speed="fast"
-      containerStyle={{ zIndex, elevation: 24 }}
-      onSnapIndexChange={(idx) => {
-        if (idx >= 0) {
-          setSnapIndex(idx);
-        }
-      }}
-      onOpenChange={(isOpen) => {
-        if (!isOpen && visibleRef.current) {
-          onCloseRef.current();
-        }
-      }}
+      containerStyle={containerStyle}
+      onSnapIndexChange={handleSnapIndexChange}
+      onOpenChange={handleOpenChange}
     >
-      <View style={[{ height: bodyHeight }, contentContainerStyle]}>
+      <View style={bodyStyle}>
         {children}
       </View>
     </DragSheet>

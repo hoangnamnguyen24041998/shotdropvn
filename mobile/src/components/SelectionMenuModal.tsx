@@ -1,6 +1,5 @@
-import React from 'react';
+import React, { memo, useCallback, useMemo } from 'react';
 import {
-  Animated,
   FlatList,
   Image,
   Pressable,
@@ -19,6 +18,40 @@ import { styles } from '../styles/appStyles';
 import { colors } from '../theme/tokens';
 import type { ActiveSession, LocalPhotoItem } from '../types';
 
+const SELECTION_SNAP_POINTS = [0.64, 0.84];
+const SHEET_CONTENT_STYLE = { paddingHorizontal: 16, paddingBottom: 24 } as const;
+const modalPhotoKeyExtractor = (item: LocalPhotoItem) => `modal-${item.id}`;
+
+interface SelectedThumbItemProps {
+  item: LocalPhotoItem;
+  locked: boolean;
+  onToggleSelectPhoto: (id: string) => void;
+}
+
+const SelectedThumbItem = memo(function SelectedThumbItem({
+  item,
+  locked,
+  onToggleSelectPhoto,
+}: SelectedThumbItemProps) {
+  return (
+    <Pressable
+      onPress={() => onToggleSelectPhoto(item.id)}
+      disabled={locked}
+      style={[styles.centerStripThumbWrap, styles.centerStripThumbSelected]}
+    >
+      <Image source={{ uri: item.uri }} style={styles.centerStripThumbImg} />
+      <View
+        style={[
+          styles.centerStripCheckBadge,
+          styles.centerStripCheckBadgeActive,
+        ]}
+      >
+        <CheckIcon size={10} color={colors.textInverse} />
+      </View>
+    </Pressable>
+  );
+});
+
 interface SelectionMenuModalProps {
   visible: boolean;
   selectedPhotoIds: string[];
@@ -27,9 +60,6 @@ interface SelectionMenuModalProps {
   activeSession: ActiveSession | null;
   uploading: boolean;
   busy?: boolean;
-  popupPan: Animated.ValueXY;
-  popupScaleAnim: Animated.Value;
-  panHandlers: object;
   onClose: () => void;
   onToggleSelectPhoto: (id: string) => void;
   onSelectAll: () => void;
@@ -45,9 +75,6 @@ export const SelectionMenuModal: React.FC<SelectionMenuModalProps> = ({
   recentPhotos,
   uploading,
   busy = false,
-  popupPan,
-  popupScaleAnim,
-  panHandlers,
   onClose,
   onToggleSelectPhoto,
   onSelectAll,
@@ -56,8 +83,20 @@ export const SelectionMenuModal: React.FC<SelectionMenuModalProps> = ({
   onDeleteSelected,
 }) => {
   const locked = Boolean(busy || uploading);
-  const selectedPhotos = recentPhotos.filter((item) =>
-    selectedPhotoIds.includes(item.id)
+  const selectedPhotos = useMemo(() => {
+    const selectedSet = new Set(selectedPhotoIds);
+    return recentPhotos.filter((item) => selectedSet.has(item.id));
+  }, [recentPhotos, selectedPhotoIds]);
+
+  const renderSelectedThumb = useCallback(
+    ({ item }: { item: LocalPhotoItem }) => (
+      <SelectedThumbItem
+        item={item}
+        locked={locked}
+        onToggleSelectPhoto={onToggleSelectPhoto}
+      />
+    ),
+    [locked, onToggleSelectPhoto]
   );
 
   return (
@@ -65,9 +104,9 @@ export const SelectionMenuModal: React.FC<SelectionMenuModalProps> = ({
       visible={visible}
       onClose={onClose}
       preventDismiss={locked}
-      snapPoints={[0.64, 0.84]}
+      snapPoints={SELECTION_SNAP_POINTS}
       initialSnapIndex={1}
-      contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 24 }}
+      contentContainerStyle={SHEET_CONTENT_STYLE}
     >
       <ScrollView
         showsVerticalScrollIndicator={false}
@@ -117,33 +156,11 @@ export const SelectionMenuModal: React.FC<SelectionMenuModalProps> = ({
 
               <FlatList
                 data={selectedPhotos}
-                keyExtractor={(item) => `modal-${item.id}`}
+                keyExtractor={modalPhotoKeyExtractor}
                 horizontal
                 showsHorizontalScrollIndicator={false}
                 contentContainerStyle={styles.centerStripList}
-                renderItem={({ item }) => (
-                  <Pressable
-                    onPress={() => onToggleSelectPhoto(item.id)}
-                    disabled={locked}
-                    style={[
-                      styles.centerStripThumbWrap,
-                      styles.centerStripThumbSelected,
-                    ]}
-                  >
-                    <Image
-                      source={{ uri: item.uri }}
-                      style={styles.centerStripThumbImg}
-                    />
-                    <View
-                      style={[
-                        styles.centerStripCheckBadge,
-                        styles.centerStripCheckBadgeActive,
-                      ]}
-                    >
-                      <CheckIcon size={10} color={colors.textInverse} />
-                    </View>
-                  </Pressable>
-                )}
+                renderItem={renderSelectedThumb}
               />
             </View>
 

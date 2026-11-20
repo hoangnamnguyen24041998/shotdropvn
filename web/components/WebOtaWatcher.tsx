@@ -89,7 +89,7 @@ export function WebOtaWatcher() {
         type="button"
         onClick={() => setDismissed(true)}
         aria-label="Đóng thông báo cập nhật"
-        className="text-neutral-400 hover:text-white px-1 cursor-pointer"
+        className="min-w-8 min-h-8 inline-flex items-center justify-center rounded-full text-neutral-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
       >
         ✕
       </button>

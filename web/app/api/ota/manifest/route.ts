@@ -36,6 +36,34 @@ const PROTOCOL_HEADERS = {
   'cache-control': 'private, max-age=0',
 };
 
+const RELEASES_PATH = path.join(
+  process.cwd(),
+  'public',
+  'ota',
+  'releases.json'
+);
+const IS_PRODUCTION = process.env.NODE_ENV === 'production';
+let cachedReleasesFile: OtaReleasesFile | null | undefined;
+
+async function loadOtaReleases(): Promise<OtaReleasesFile | null> {
+  if (IS_PRODUCTION && cachedReleasesFile !== undefined) {
+    return cachedReleasesFile;
+  }
+  try {
+    const raw = await fs.readFile(RELEASES_PATH, 'utf8');
+    const parsed = JSON.parse(raw) as OtaReleasesFile;
+    if (IS_PRODUCTION) {
+      cachedReleasesFile = parsed;
+    }
+    return parsed;
+  } catch {
+    if (IS_PRODUCTION) {
+      cachedReleasesFile = null;
+    }
+    return null;
+  }
+}
+
 function resolvePublicOrigin(request: NextRequest): string {
   const forwardedHost = request.headers.get('x-forwarded-host');
   const forwardedProto = request.headers.get('x-forwarded-proto') || 'https';
@@ -87,20 +115,9 @@ export async function GET(request: NextRequest) {
     });
   }
 
-  let release: OtaPlatformRelease | undefined;
-  try {
-    const releasesPath = path.join(
-      process.cwd(),
-      'public',
-      'ota',
-      'releases.json'
-    );
-    const raw = await fs.readFile(releasesPath, 'utf8');
-    const parsed = JSON.parse(raw) as OtaReleasesFile;
-    release = parsed.releases?.[channel]?.[runtimeVersion]?.[platform];
-  } catch {
-    release = undefined;
-  }
+  const parsedReleases = await loadOtaReleases();
+  const release: OtaPlatformRelease | undefined =
+    parsedReleases?.releases?.[channel]?.[runtimeVersion]?.[platform];
 
   if (!release || !release.id || !release.launchAsset?.path) {
     return new NextResponse(null, {

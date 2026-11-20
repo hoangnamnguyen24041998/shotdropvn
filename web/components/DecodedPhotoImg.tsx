@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   getCachedDecodedMedia,
   resolveDecodedMedia,
@@ -34,11 +34,20 @@ export function DecodedPhotoImg({
     source: string;
     url: string;
   } | null>(null);
+  const onDecodedRef = useRef(onDecoded);
+
+  useEffect(() => {
+    onDecodedRef.current = onDecoded;
+  }, [onDecoded]);
+
+  const handleImgLoad = useCallback(() => {
+    onDecodedRef.current?.();
+  }, []);
 
   useEffect(() => {
     let active = true;
     if (getCachedDecodedMedia(src)) {
-      onDecoded?.();
+      onDecodedRef.current?.();
       return () => {
         active = false;
       };
@@ -48,7 +57,7 @@ export function DecodedPhotoImg({
       .then((asset) => {
         if (!active) return;
         setFetched({ source: src, url: asset.objectUrl });
-        onDecoded?.();
+        onDecodedRef.current?.();
       })
       .catch(() => {
         if (!active) return;
@@ -58,7 +67,7 @@ export function DecodedPhotoImg({
     return () => {
       active = false;
     };
-  }, [filenameHint, onDecoded, src]);
+  }, [filenameHint, src]);
 
   const resolvedSrc =
     cachedAsset?.objectUrl ?? (fetched?.source === src ? fetched.url : '');
@@ -74,7 +83,7 @@ export function DecodedPhotoImg({
       alt={alt}
       loading={loading}
       style={style}
-      onLoad={onDecoded}
+      onLoad={handleImgLoad}
       className={className}
     />
   );

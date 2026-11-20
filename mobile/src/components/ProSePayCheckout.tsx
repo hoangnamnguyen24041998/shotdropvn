@@ -10,7 +10,7 @@ import {
   View,
 } from 'react-native';
 import * as FileSystem from 'expo-file-system/legacy';
-import * as MediaLibrary from 'expo-media-library';
+import * as MediaLibrary from 'expo-media-library/legacy';
 import { CheckIcon } from './Icons';
 import { getSupabaseClient, isSupabaseReady } from '../lib/supabase';
 import { colors, radii, spacing } from '../theme/tokens';
@@ -29,6 +29,7 @@ export interface ProPaymentOrder {
   expires_at: string;
 }
 
+const FLEX_ONE_STYLE = { flex: 1 } as const;
 const PRO_MONTHLY_PRICE_VND = 100000;
 const DURATION_OPTIONS = [
   { months: 1, label: '1 tháng' },
@@ -97,32 +98,40 @@ export const ProSePayCheckout: React.FC<ProSePayCheckoutProps> = ({
       }
       setOrder(row);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Lỗi tạo đơn thanh toán.');
+      const msg = err instanceof Error ? err.message.trim() : '';
+      setErrorMsg(msg || 'Lỗi tạo đơn thanh toán.');
     } finally {
       setCreating(false);
     }
   }, []);
 
+  const orderId = order?.id ?? null;
+  const orderStatus = order?.status ?? null;
+
   // Listen in real time + poll every 5s until SePay webhook confirms payment
   useEffect(() => {
-    if (!order || order.status === 'paid' || !isSupabaseReady()) return;
+    if (!orderId || orderStatus === 'paid' || !isSupabaseReady()) return;
 
+    let active = true;
+    let handled = false;
     const client = getSupabaseClient();
     const markPaid = () => {
+      if (!active || handled) return;
+      handled = true;
       setOrder((prev) => (prev ? { ...prev, status: 'paid' } : prev));
       setJustPaid(true);
       void onUpgradedRef.current?.();
     };
 
     const channel = client
-      .channel(`mobile_pro_order_${order.id}`)
+      .channel(`mobile_pro_order_${orderId}`)
       .on(
         'postgres_changes',
         {
           event: 'UPDATE',
           schema: 'public',
           table: 'pro_payment_orders',
-          filter: `id=eq.${order.id}`,
+          filter: `id=eq.${orderId}`,
         },
         (payload) => {
           const updated = payload.new as Partial<ProPaymentOrder> | null;
@@ -137,7 +146,7 @@ export const ProSePayCheckout: React.FC<ProSePayCheckoutProps> = ({
       void client
         .from('pro_payment_orders')
         .select('status')
-        .eq('id', order.id)
+        .eq('id', orderId)
         .maybeSingle()
         .then(({ data }) => {
           if (data?.status === 'paid') {
@@ -147,10 +156,11 @@ export const ProSePayCheckout: React.FC<ProSePayCheckoutProps> = ({
     }, 5000);
 
     return () => {
+      active = false;
       clearInterval(poll);
       void client.removeChannel(channel);
     };
-  }, [order, userId]);
+  }, [orderId, orderStatus]);
 
   const handleSaveQrToGallery = useCallback(async () => {
     if (!order || savingQr) return;
@@ -200,7 +210,7 @@ export const ProSePayCheckout: React.FC<ProSePayCheckoutProps> = ({
   return (
     <View style={styles.card}>
       <View style={styles.headerRow}>
-        <View style={{ flex: 1 }}>
+        <View style={FLEX_ONE_STYLE}>
           <Text style={styles.title}>
             {isPro ? 'Gia hạn gói Pro' : 'Thanh toán VietQR (SePay)'}
           </Text>
@@ -242,11 +252,11 @@ export const ProSePayCheckout: React.FC<ProSePayCheckoutProps> = ({
         })}
       </View>
 
-      {errorMsg && (
+      {errorMsg ? (
         <View style={styles.errorBox}>
           <Text style={styles.errorText}>{errorMsg}</Text>
         </View>
-      )}
+      ) : null}
 
       {justPaid || order?.status === 'paid' ? (
         <View style={styles.successBox}>
@@ -308,14 +318,14 @@ export const ProSePayCheckout: React.FC<ProSePayCheckoutProps> = ({
                 {order.account_number}
               </Text>
             </View>
-            {Boolean(order.account_holder) && (
+            {order.account_holder ? (
               <View style={styles.infoRow}>
                 <Text style={styles.infoLabel}>Chủ tài khoản</Text>
                 <Text style={styles.infoValue} selectable>
                   {order.account_holder}
                 </Text>
               </View>
-            )}
+            ) : null}
             <View style={styles.infoRow}>
               <Text style={styles.infoLabel}>Số tiền</Text>
               <Text style={styles.infoValue} selectable>

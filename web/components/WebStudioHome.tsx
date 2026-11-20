@@ -1,13 +1,18 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useWebAuth } from '@/hooks/useWebAuth';
-import { WebAuthModal } from './WebAuthModal';
 import { GoogleBrandIcon, UserOutlineIcon } from './WebBrandIcons';
 import { CheckIcon, CopyLinkIcon } from './WebIcons';
+
+const WebAuthModal = dynamic(
+  () => import('./WebAuthModal').then((m) => m.WebAuthModal),
+  { ssr: false }
+);
 
 export const WebStudioHome: React.FC = () => {
   const router = useRouter();
@@ -39,6 +44,36 @@ export const WebStudioHome: React.FC = () => {
   const [joinHash, setJoinHash] = useState('');
   const [newSessionTitle, setNewSessionTitle] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [confirmEndId, setConfirmEndId] = useState<string | null>(null);
+  const confirmTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (confirmTimerRef.current) {
+        clearTimeout(confirmTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleRequestEndSession = (sessionId: string) => {
+    if (confirmEndId === sessionId) {
+      if (confirmTimerRef.current) {
+        clearTimeout(confirmTimerRef.current);
+        confirmTimerRef.current = null;
+      }
+      setConfirmEndId(null);
+      void endSession(sessionId);
+      return;
+    }
+    setConfirmEndId(sessionId);
+    if (confirmTimerRef.current) {
+      clearTimeout(confirmTimerRef.current);
+    }
+    confirmTimerRef.current = setTimeout(() => {
+      setConfirmEndId((curr) => (curr === sessionId ? null : curr));
+      confirmTimerRef.current = null;
+    }, 4000);
+  };
 
   const isPro = entitlements.plan === 'pro';
 
@@ -160,10 +195,11 @@ export const WebStudioHome: React.FC = () => {
             >
               <input
                 type="text"
+                aria-label="Mã phiên QR"
                 value={joinHash}
                 onChange={(e) => setJoinHash(e.target.value)}
                 placeholder="Mã phiên QR (vd: ab12cd)"
-                className="flex-1 h-11 px-4 rounded-xl bg-stone-50 border border-stone-300 text-sm font-semibold text-stone-900 placeholder:text-stone-500 placeholder:font-normal focus:outline-none focus:border-stone-900"
+                className="flex-1 h-11 px-4 rounded-xl bg-stone-50 border border-stone-300 text-sm font-semibold text-stone-900 placeholder:text-stone-500 placeholder:font-normal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:border-emerald-600"
               />
               <button
                 type="submit"
@@ -300,10 +336,11 @@ export const WebStudioHome: React.FC = () => {
               >
                 <input
                   type="text"
+                  aria-label="Tên sự kiện mới"
                   value={newSessionTitle}
                   onChange={(e) => setNewSessionTitle(e.target.value)}
                   placeholder="Tên sự kiện mới..."
-                  className="h-9 px-3 rounded-xl bg-stone-50 border border-stone-300 text-xs text-stone-900"
+                  className="h-9 px-3 rounded-xl bg-stone-50 border border-stone-300 text-xs text-stone-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:border-emerald-600"
                 />
                 <button
                   type="submit"
@@ -316,7 +353,10 @@ export const WebStudioHome: React.FC = () => {
             </div>
 
             {errorMsg && (
-              <div className="rounded-xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs font-medium text-red-700">
+              <div
+                role="alert"
+                className="rounded-xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs font-medium text-red-700"
+              >
                 {errorMsg}
               </div>
             )}
@@ -377,10 +417,14 @@ export const WebStudioHome: React.FC = () => {
                       </button>
                       <button
                         type="button"
-                        onClick={() => void endSession(sess.id)}
-                        className="h-9 px-3 rounded-lg bg-red-50 border border-red-200 hover:bg-red-100 text-xs font-semibold text-red-700 cursor-pointer"
+                        onClick={() => handleRequestEndSession(sess.id)}
+                        className={`h-9 px-3 rounded-lg border text-xs font-semibold cursor-pointer transition-colors ${
+                          confirmEndId === sess.id
+                            ? 'bg-red-600 border-red-700 hover:bg-red-700 text-white'
+                            : 'bg-red-50 border-red-200 hover:bg-red-100 text-red-700'
+                        }`}
                       >
-                        Đóng
+                        {confirmEndId === sess.id ? 'Xác nhận đóng?' : 'Đóng'}
                       </button>
                     </div>
                   </div>
@@ -444,27 +488,29 @@ export const WebStudioHome: React.FC = () => {
         )}
       </main>
 
-      <WebAuthModal
-        visible={isAuthOpen}
-        profile={profile}
-        entitlements={entitlements}
-        loading={loading}
-        errorMsg={errorMsg}
-        statusMsg={statusMsg}
-        onClearMessages={clearMessages}
-        onSignInIdentifier={signInWithIdentifier}
-        onSignUpAccount={signUpAccount}
-        onSendPhoneOtp={sendPhoneOtp}
-        onVerifyPhoneOtp={verifyPhoneOtp}
-        onSendEmailOtp={sendEmailOtp}
-        onVerifyEmailOtp={verifyEmailOtp}
-        onResetPassword={resetPassword}
-        onSignInOAuth={signInOAuth}
-        onUpdateProfile={updateProfile}
-        onRefreshEntitlements={refreshEntitlements}
-        onSignOut={signOut}
-        onClose={() => setIsAuthOpen(false)}
-      />
+      {isAuthOpen && (
+        <WebAuthModal
+          visible={isAuthOpen}
+          profile={profile}
+          entitlements={entitlements}
+          loading={loading}
+          errorMsg={errorMsg}
+          statusMsg={statusMsg}
+          onClearMessages={clearMessages}
+          onSignInIdentifier={signInWithIdentifier}
+          onSignUpAccount={signUpAccount}
+          onSendPhoneOtp={sendPhoneOtp}
+          onVerifyPhoneOtp={verifyPhoneOtp}
+          onSendEmailOtp={sendEmailOtp}
+          onVerifyEmailOtp={verifyEmailOtp}
+          onResetPassword={resetPassword}
+          onSignInOAuth={signInOAuth}
+          onUpdateProfile={updateProfile}
+          onRefreshEntitlements={refreshEntitlements}
+          onSignOut={signOut}
+          onClose={() => setIsAuthOpen(false)}
+        />
+      )}
     </div>
   );
 };

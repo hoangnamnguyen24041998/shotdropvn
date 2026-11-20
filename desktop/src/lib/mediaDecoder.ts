@@ -106,27 +106,103 @@ export function encodeSdxBytes(rawBytes: Uint8Array, mimeType: string): Uint8Arr
   return out;
 }
 
+const MAX_DECODED_CACHE_ENTRIES = 200;
 const decodedUrlCache = new Map<string, string>();
+const inFlightDecodes = new Map<string, Promise<string>>();
+
+function revokeIfBlobUrl(url: string | undefined): void {
+  if (url && url.startsWith('blob:')) {
+    try {
+      URL.revokeObjectURL(url);
+    } catch {
+      // Ignore revoke failure
+    }
+  }
+}
+
+function setCacheEntry(imageUrl: string, resolvedUrl: string): void {
+  const existing = decodedUrlCache.get(imageUrl);
+  if (existing && existing !== resolvedUrl) {
+    revokeIfBlobUrl(existing);
+  }
+  decodedUrlCache.delete(imageUrl);
+  decodedUrlCache.set(imageUrl, resolvedUrl);
+
+  while (decodedUrlCache.size > MAX_DECODED_CACHE_ENTRIES) {
+    const oldestKey = decodedUrlCache.keys().next().value;
+    if (!oldestKey) break;
+    const evicted = decodedUrlCache.get(oldestKey);
+    decodedUrlCache.delete(oldestKey);
+    revokeIfBlobUrl(evicted);
+  }
+}
+
+export function getCachedPhotoUrl(imageUrl: string): string | null {
+  const cached = decodedUrlCache.get(imageUrl);
+  if (!cached) return null;
+  // Refresh LRU recency
+  decodedUrlCache.delete(imageUrl);
+  decodedUrlCache.set(imageUrl, cached);
+  return cached;
+}
+
+export function revokePhotoObjectUrl(imageUrl: string): void {
+  const cached = decodedUrlCache.get(imageUrl);
+  decodedUrlCache.delete(imageUrl);
+  revokeIfBlobUrl(cached);
+}
+
+export function clearPhotoObjectUrlCache(): void {
+  for (const url of decodedUrlCache.values()) {
+    revokeIfBlobUrl(url);
+  }
+  decodedUrlCache.clear();
+}
 
 export async function resolvePhotoObjectUrl(imageUrl: string): Promise<string> {
-  const cached = decodedUrlCache.get(imageUrl);
+  const cached = getCachedPhotoUrl(imageUrl);
   if (cached) return cached;
 
-  const res = await fetch(imageUrl);
-  if (!res.ok) return imageUrl;
-  const buf = new Uint8Array(await res.arrayBuffer());
-  if (!isSdxEncoded(buf)) {
-    decodedUrlCache.set(imageUrl, imageUrl);
-    return imageUrl;
-  }
+  const existingPromise = inFlightDecodes.get(imageUrl);
+  if (existingPromise) return existingPromise;
 
-  const mime = CODE_TO_MIME[buf[5]] ?? 'image/jpeg';
-  const expectedLen =
-    (buf[10] | (buf[11] << 8) | (buf[12] << 16) | (buf[13] << 24)) >>> 0;
-  const payloadLen = Math.min(expectedLen, buf.length - HEADER_SIZE);
-  const out = new Uint8Array(payloadLen);
-  xorKeystream(buf, out, HEADER_SIZE, 0, payloadLen, DEFAULT_SECRET, buf[6], buf[7], buf[8], buf[9]);
-  const blobUrl = URL.createObjectURL(new Blob([out], { type: mime }));
-  decodedUrlCache.set(imageUrl, blobUrl);
-  return blobUrl;
+  const task = (async () => {
+    try {
+      const res = await fetch(imageUrl);
+      if (!res.ok) return imageUrl;
+      const buf = new Uint8Array(await res.arrayBuffer());
+      if (!isSdxEncoded(buf)) {
+        setCacheEntry(imageUrl, imageUrl);
+        return imageUrl;
+      }
+
+      const mime = CODE_TO_MIME[buf[5]] ?? 'image/jpeg';
+      const expectedLen =
+        (buf[10] | (buf[11] << 8) | (buf[12] << 16) | (buf[13] << 24)) >>> 0;
+      const payloadLen = Math.min(expectedLen, buf.length - HEADER_SIZE);
+      const out = new Uint8Array(payloadLen);
+      xorKeystream(
+        buf,
+        out,
+        HEADER_SIZE,
+        0,
+        payloadLen,
+        DEFAULT_SECRET,
+        buf[6],
+        buf[7],
+        buf[8],
+        buf[9]
+      );
+      const blobUrl = URL.createObjectURL(new Blob([out], { type: mime }));
+      setCacheEntry(imageUrl, blobUrl);
+      return blobUrl;
+    } catch {
+      return imageUrl;
+    } finally {
+      inFlightDecodes.delete(imageUrl);
+    }
+  })();
+
+  inFlightDecodes.set(imageUrl, task);
+  return task;
 }

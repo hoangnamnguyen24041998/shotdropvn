@@ -16,6 +16,20 @@ import {
   type UsbCameraStatus,
 } from '../lib/usbOtg';
 
+export function isSameUsbCameraStatus(
+  a: UsbCameraStatus,
+  b: UsbCameraStatus
+): boolean {
+  if (a === b) return true;
+  const keysA = Object.keys(a) as Array<keyof UsbCameraStatus>;
+  const keysB = Object.keys(b) as Array<keyof UsbCameraStatus>;
+  if (keysA.length !== keysB.length) return false;
+  for (const key of keysA) {
+    if (a[key] !== b[key]) return false;
+  }
+  return true;
+}
+
 export function useUsbCamera(options?: {
   onStatusMessage?: (msg: string) => void;
 }) {
@@ -35,7 +49,9 @@ export function useUsbCamera(options?: {
   const refreshUsbStatus = useCallback(async (manualRequest = false) => {
     if (!isNativeUsbOtgAvailable) return null;
     const status = await scanAndConnectUsbCamera(manualRequest);
-    setUsbCameraStatus(status);
+    setUsbCameraStatus((prev) =>
+      isSameUsbCameraStatus(prev, status) ? prev : status
+    );
     return status;
   }, []);
 
@@ -71,7 +87,9 @@ export function useUsbCamera(options?: {
 
   const handleConnectUsbOtgCamera = useCallback(async () => {
     const status = await scanAndConnectUsbCamera(true);
-    setUsbCameraStatus(status);
+    setUsbCameraStatus((prev) =>
+      isSameUsbCameraStatus(prev, status) ? prev : status
+    );
 
     if (status.connected) {
       onStatusMessageRef.current?.(

@@ -1,29 +1,32 @@
-import React, { useEffect, useState } from 'react';
+import React, { memo, useEffect, useState } from 'react';
 import { Image, Pressable, Text, View } from 'react-native';
 import { CameraApertureIcon, CheckIcon, CloseIcon, TrashIcon } from './Icons';
 import { styles } from '../styles/appStyles';
 import { colors } from '../theme/tokens';
 import type { LocalPhotoItem } from '../types';
 
+const FLEX_ONE_STYLE = { flex: 1 } as const;
+
 interface PhotoTileProps {
   item: LocalPhotoItem;
   tileWidth?: number;
+  themeVersion?: number;
   isSelected: boolean;
   isUploaded: boolean;
   isLongPressed: boolean;
   uploading: boolean;
   isDeletingPhotos: boolean;
   busy?: boolean;
-  onPress: () => void;
-  onLongPress: () => void;
+  onPress: (id: string) => void;
+  onLongPress: (id: string) => void;
   onCloseOverlay: () => void;
-  onUploadSingle: (item: LocalPhotoItem) => void;
   onDeleteSingle: (id: string) => void;
 }
 
-export const PhotoTile: React.FC<PhotoTileProps> = ({
+export const PhotoTile: React.FC<PhotoTileProps> = memo(function PhotoTile({
   item,
   tileWidth,
+  themeVersion: _themeVersion = 0,
   isSelected,
   isUploaded,
   isLongPressed,
@@ -34,7 +37,7 @@ export const PhotoTile: React.FC<PhotoTileProps> = ({
   onLongPress,
   onCloseOverlay,
   onDeleteSingle,
-}) => {
+}) {
   const locked = Boolean(busy || uploading || isDeletingPhotos);
   const [imageError, setImageError] = useState(false);
 
@@ -44,15 +47,15 @@ export const PhotoTile: React.FC<PhotoTileProps> = ({
 
   return (
     <Pressable
-      onPress={onPress}
-      onLongPress={onLongPress}
+      onPress={() => onPress(item.id)}
+      onLongPress={() => onLongPress(item.id)}
       disabled={locked}
       delayLongPress={240}
       accessibilityRole="imagebutton"
       accessibilityState={{ selected: isSelected }}
       style={[
         styles.photoTile,
-        tileWidth ? { width: tileWidth } : { flex: 1 },
+        tileWidth ? { width: tileWidth } : FLEX_ONE_STYLE,
         isSelected && styles.photoTileSelected,
       ]}
     >
@@ -127,4 +130,4 @@ export const PhotoTile: React.FC<PhotoTileProps> = ({
       </View>
     </Pressable>
   );
-};
+});

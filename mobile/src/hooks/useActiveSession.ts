@@ -98,29 +98,31 @@ export function useActiveSession(options?: {
         nextSessions.find((s) => s.id === selectedId) ?? nextSessions[0] ?? null;
 
       try {
+        const ops: Promise<unknown>[] = [];
         if (v2Path) {
-          if (nextSessions.length === 0) {
-            await FileSystem.deleteAsync(v2Path, { idempotent: true });
-          } else {
-            await FileSystem.writeAsStringAsync(
-              v2Path,
-              JSON.stringify({
-                selectedSessionId: selected?.id ?? null,
-                sessions: nextSessions,
-              })
-            );
-          }
+          ops.push(
+            nextSessions.length === 0
+              ? FileSystem.deleteAsync(v2Path, { idempotent: true })
+              : FileSystem.writeAsStringAsync(
+                  v2Path,
+                  JSON.stringify({
+                    selectedSessionId: selected?.id ?? null,
+                    sessions: nextSessions,
+                  })
+                )
+          );
         }
         if (legacyPath) {
-          if (!selected) {
-            await FileSystem.deleteAsync(legacyPath, { idempotent: true });
-          } else {
-            await FileSystem.writeAsStringAsync(
-              legacyPath,
-              JSON.stringify(selected)
-            );
-          }
+          ops.push(
+            !selected
+              ? FileSystem.deleteAsync(legacyPath, { idempotent: true })
+              : FileSystem.writeAsStringAsync(
+                  legacyPath,
+                  JSON.stringify(selected)
+                )
+          );
         }
+        await Promise.all(ops);
       } catch {
         // Ignore persistence error
       }
@@ -177,19 +179,27 @@ export function useActiveSession(options?: {
             sessions?: ActiveSession[];
           };
           const candidateList = Array.isArray(parsed.sessions)
-            ? parsed.sessions
+            ? parsed.sessions.filter(
+                (item): item is ActiveSession =>
+                  Boolean(item?.id && item?.qr_code_hash)
+              )
             : [];
-          const verified: ActiveSession[] = [];
-          for (const item of candidateList) {
-            if (!item?.id || !item?.qr_code_hash) continue;
-            const live = await getStorageAdapter().getSessionById(item.id);
-            if (live) {
-              verified.push({
+          const adapter = getStorageAdapter();
+          const verifiedResults = await Promise.all(
+            candidateList.map(async (item): Promise<ActiveSession | null> => {
+              const live = await adapter
+                .getSessionById(item.id)
+                .catch(() => null);
+              if (!live) return null;
+              return {
                 ...live,
                 pairing_code: live.pairing_code ?? item.pairing_code ?? null,
-              });
-            }
-          }
+              };
+            })
+          );
+          const verified = verifiedResults.filter(
+            (item): item is ActiveSession => item !== null
+          );
           if (verified.length > 0) {
             const chosen =
               verified.find((s) => s.id === parsed.selectedSessionId) ??
@@ -519,8 +529,12 @@ export function useActiveSession(options?: {
     [persistSessionsState]
   );
 
+  const hasScheduledSession = sessions.some((s) => Boolean(s.auto_end_at));
+
   // Auto-end any active session whose Pro custom auto_end_at time has arrived
   useEffect(() => {
+    if (!hasScheduledSession) return;
+
     const checkExpiredSessions = () => {
       if (endingSessionRef.current) return;
       const nowMs = Date.now();
@@ -537,12 +551,12 @@ export function useActiveSession(options?: {
     checkExpiredSessions();
     const timer = setInterval(checkExpiredSessions, 15000);
     return () => clearInterval(timer);
-  }, [endTargetSession, sessions]);
+  }, [endTargetSession, hasScheduledSession]);
 
   const handleEndSession = useCallback(async () => {
-    const sessionToEnd = activeSessionRef.current || activeSession;
+    const sessionToEnd = activeSessionRef.current;
     await endTargetSession(sessionToEnd);
-  }, [activeSession, endTargetSession]);
+  }, [endTargetSession]);
 
   const endSessionById = useCallback(
     async (sessionId: string) => {

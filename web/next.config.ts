@@ -16,6 +16,9 @@ const nextConfig: NextConfig = {
     NEXT_PUBLIC_APP_VERSION: pkg.version ?? "1.2.24",
     NEXT_PUBLIC_BUILD_ID: BUILD_ID,
   },
+  outputFileTracingExcludes: {
+    "/api/sync": ["./public/**"],
+  },
   turbopack: {
     rules: {
       "*.css": {

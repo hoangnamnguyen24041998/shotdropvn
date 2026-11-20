@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
@@ -100,6 +100,8 @@ export const AccountModal: React.FC<AccountModalProps> = ({
   const [editUsername, setEditUsername] = useState('');
   const [editStudio, setEditStudio] = useState('');
   const [editPhone, setEditPhone] = useState('');
+  const idPrefix = useId();
+  const handleBackRef = useRef<() => void>(() => {});
 
   useEffect(() => {
     if (!visible) {
@@ -109,16 +111,22 @@ export const AccountModal: React.FC<AccountModalProps> = ({
   }, [visible]);
 
   useEffect(() => {
-    if (profile && !editing) {
-      setEditName(profile.displayName || '');
-      setEditUsername(profile.username || '');
-      setEditStudio(profile.studioName || '');
-      setEditPhone(profile.phoneOrZalo || profile.phone || '');
-    } else if (!profile) {
+    if (!profile) {
       setEditing(false);
       setAuthView('signin');
     }
-  }, [editing, profile]);
+  }, [profile]);
+
+  useEffect(() => {
+    if (!visible) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        handleBackRef.current();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [visible]);
 
   useEffect(() => {
     if (cooldown <= 0) return;
@@ -165,6 +173,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
     }
     onClose();
   };
+  handleBackRef.current = handleBack;
 
   const handleSignInSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -254,12 +263,29 @@ export const AccountModal: React.FC<AccountModalProps> = ({
 
           {profile ? (
             editing ? (
-              <div className="studio-card rounded-2xl p-6 space-y-4">
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void onUpdateProfile({
+                    displayName: editName,
+                    username: editUsername,
+                    studioName: editStudio,
+                    phoneOrZalo: editPhone,
+                  }).then((ok) => {
+                    if (ok) setEditing(false);
+                  });
+                }}
+                className="studio-card rounded-2xl p-6 space-y-4"
+              >
                 <div className="space-y-1.5">
-                  <label className="block text-[12px] font-semibold text-[#4A4945]">
+                  <label
+                    htmlFor={`${idPrefix}-edit-name`}
+                    className="block text-[12px] font-semibold text-[#4A4945]"
+                  >
                     Tên hiển thị
                   </label>
                   <input
+                    id={`${idPrefix}-edit-name`}
                     type="text"
                     value={editName}
                     onChange={(e) => setEditName(e.target.value)}
@@ -268,10 +294,14 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <label className="block text-[12px] font-semibold text-[#4A4945]">
+                  <label
+                    htmlFor={`${idPrefix}-edit-username`}
+                    className="block text-[12px] font-semibold text-[#4A4945]"
+                  >
                     @username
                   </label>
                   <input
+                    id={`${idPrefix}-edit-username`}
                     type="text"
                     value={editUsername}
                     onChange={(e) => setEditUsername(e.target.value)}
@@ -280,10 +310,14 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <label className="block text-[12px] font-semibold text-[#4A4945]">
+                  <label
+                    htmlFor={`${idPrefix}-edit-studio`}
+                    className="block text-[12px] font-semibold text-[#4A4945]"
+                  >
                     Tên Studio
                   </label>
                   <input
+                    id={`${idPrefix}-edit-studio`}
                     type="text"
                     value={editStudio}
                     onChange={(e) => setEditStudio(e.target.value)}
@@ -292,10 +326,14 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <label className="block text-[12px] font-semibold text-[#4A4945]">
+                  <label
+                    htmlFor={`${idPrefix}-edit-phone`}
+                    className="block text-[12px] font-semibold text-[#4A4945]"
+                  >
                     SĐT / Zalo
                   </label>
                   <input
+                    id={`${idPrefix}-edit-phone`}
                     type="tel"
                     value={editPhone}
                     onChange={(e) => setEditPhone(e.target.value)}
@@ -304,23 +342,13 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                   />
                 </div>
                 <button
-                  type="button"
+                  type="submit"
                   disabled={loading}
-                  onClick={() =>
-                    void onUpdateProfile({
-                      displayName: editName,
-                      username: editUsername,
-                      studioName: editStudio,
-                      phoneOrZalo: editPhone,
-                    }).then((ok) => {
-                      if (ok) setEditing(false);
-                    })
-                  }
                   className="w-full h-10 rounded-xl bg-[#111110] hover:bg-[#262624] text-white text-[13.5px] font-semibold cursor-pointer disabled:opacity-50 transition-colors"
                 >
                   {loading ? 'Đang lưu...' : 'Lưu hồ sơ'}
                 </button>
-              </div>
+              </form>
             ) : (
               <div key="desktop-profile-view" className="space-y-4">
                 <div className="studio-card rounded-2xl p-5 flex items-center justify-between gap-4">
@@ -429,6 +457,10 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                     type="button"
                     onClick={() => {
                       onClearMessages();
+                      setEditName(profile.displayName || '');
+                      setEditUsername(profile.username || '');
+                      setEditStudio(profile.studioName || '');
+                      setEditPhone(profile.phoneOrZalo || profile.phone || '');
                       setEditing(true);
                     }}
                     className="flex-1 h-10 rounded-xl bg-white border border-[#CFCEC8] hover:bg-[#FAFAF8] text-[#111110] text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
@@ -514,10 +546,14 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                   className="studio-card rounded-2xl p-5 space-y-3.5"
                 >
                   <div className="space-y-1.5">
-                    <label className="block text-[12px] font-semibold text-[#4A4945]">
+                    <label
+                      htmlFor={`${idPrefix}-signin-id`}
+                      className="block text-[12px] font-semibold text-[#4A4945]"
+                    >
                       Email hoặc @username
                     </label>
                     <input
+                      id={`${idPrefix}-signin-id`}
                       type="text"
                       autoComplete="username"
                       value={identifier}
@@ -528,10 +564,14 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <label className="block text-[12px] font-semibold text-[#4A4945]">
+                    <label
+                      htmlFor={`${idPrefix}-signin-pw`}
+                      className="block text-[12px] font-semibold text-[#4A4945]"
+                    >
                       Mật khẩu
                     </label>
                     <input
+                      id={`${idPrefix}-signin-pw`}
                       type="password"
                       autoComplete="current-password"
                       value={password}
@@ -583,10 +623,14 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                   className="studio-card rounded-2xl p-5 space-y-3.5"
                 >
                   <div className="space-y-1.5">
-                    <label className="block text-[12px] font-semibold text-[#4A4945]">
+                    <label
+                      htmlFor={`${idPrefix}-signup-name`}
+                      className="block text-[12px] font-semibold text-[#4A4945]"
+                    >
                       Tên hiển thị / Studio
                     </label>
                     <input
+                      id={`${idPrefix}-signup-name`}
                       type="text"
                       value={signUpName}
                       onChange={(e) => setSignUpName(e.target.value)}
@@ -595,10 +639,14 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <label className="block text-[12px] font-semibold text-[#4A4945]">
+                    <label
+                      htmlFor={`${idPrefix}-signup-username`}
+                      className="block text-[12px] font-semibold text-[#4A4945]"
+                    >
                       @username (tuỳ chọn)
                     </label>
                     <input
+                      id={`${idPrefix}-signup-username`}
                       type="text"
                       value={signUpUsername}
                       onChange={(e) => setSignUpUsername(e.target.value)}
@@ -607,10 +655,14 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <label className="block text-[12px] font-semibold text-[#4A4945]">
+                    <label
+                      htmlFor={`${idPrefix}-signup-email`}
+                      className="block text-[12px] font-semibold text-[#4A4945]"
+                    >
                       Email *
                     </label>
                     <input
+                      id={`${idPrefix}-signup-email`}
                       type="email"
                       autoComplete="email"
                       value={signUpEmail}
@@ -621,10 +673,14 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <label className="block text-[12px] font-semibold text-[#4A4945]">
+                    <label
+                      htmlFor={`${idPrefix}-signup-pw`}
+                      className="block text-[12px] font-semibold text-[#4A4945]"
+                    >
                       Mật khẩu (tối thiểu 6 ký tự) *
                     </label>
                     <input
+                      id={`${idPrefix}-signup-pw`}
                       type="password"
                       autoComplete="new-password"
                       value={signUpPassword}
@@ -644,12 +700,31 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                   </button>
                 </form>
               ) : authView === 'phone_otp' ? (
-                <div className="studio-card rounded-2xl p-5 space-y-3.5">
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (phoneOtpSentTo) {
+                      void onVerifyPhoneOtp(phoneOtpSentTo || phoneInput, phoneOtp);
+                    } else if (cooldown === 0) {
+                      void onSendPhoneOtp(phoneInput).then((res) => {
+                        if (res.ok) {
+                          setPhoneOtpSentTo(res.normalized);
+                          setCooldown(60);
+                        }
+                      });
+                    }
+                  }}
+                  className="studio-card rounded-2xl p-5 space-y-3.5"
+                >
                   <div className="space-y-1.5">
-                    <label className="block text-[12px] font-semibold text-[#4A4945]">
+                    <label
+                      htmlFor={`${idPrefix}-phone-input`}
+                      className="block text-[12px] font-semibold text-[#4A4945]"
+                    >
                       Số điện thoại
                     </label>
                     <input
+                      id={`${idPrefix}-phone-input`}
                       type="tel"
                       autoComplete="tel"
                       value={phoneInput}
@@ -666,6 +741,8 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                   {phoneOtpSentTo && (
                     <input
                       type="text"
+                      aria-label="Mã OTP 6 số"
+                      autoComplete="one-time-code"
                       inputMode="numeric"
                       maxLength={6}
                       value={phoneOtp}
@@ -676,15 +753,18 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                   )}
                   <div className="flex gap-2">
                     <button
-                      type="button"
+                      type={phoneOtpSentTo ? 'button' : 'submit'}
                       disabled={loading || cooldown > 0}
-                      onClick={() =>
-                        void onSendPhoneOtp(phoneInput).then((res) => {
-                          if (res.ok) {
-                            setPhoneOtpSentTo(res.normalized);
-                            setCooldown(60);
-                          }
-                        })
+                      onClick={
+                        phoneOtpSentTo
+                          ? () =>
+                              void onSendPhoneOtp(phoneInput).then((res) => {
+                                if (res.ok) {
+                                  setPhoneOtpSentTo(res.normalized);
+                                  setCooldown(60);
+                                }
+                              })
+                          : undefined
                       }
                       className={`flex-1 h-10 rounded-xl text-[13px] font-semibold cursor-pointer disabled:opacity-50 transition-colors ${
                         phoneOtpSentTo
@@ -700,28 +780,38 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                     </button>
                     {phoneOtpSentTo && (
                       <button
-                        type="button"
+                        type="submit"
                         disabled={loading}
-                        onClick={() =>
-                          void onVerifyPhoneOtp(
-                            phoneOtpSentTo || phoneInput,
-                            phoneOtp
-                          )
-                        }
                         className="flex-1 h-10 rounded-xl bg-[#111110] hover:bg-[#262624] text-white text-[13px] font-semibold cursor-pointer disabled:opacity-50 transition-colors"
                       >
                         Xác thực
                       </button>
                     )}
                   </div>
-                </div>
+                </form>
               ) : authView === 'email_otp' ? (
-                <div className="studio-card rounded-2xl p-5 space-y-3.5">
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (emailOtpSent) {
+                      void onVerifyEmailOtp(otpEmail, emailOtp);
+                    } else {
+                      void onSendEmailOtp(otpEmail).then((ok) => {
+                        if (ok) setEmailOtpSent(true);
+                      });
+                    }
+                  }}
+                  className="studio-card rounded-2xl p-5 space-y-3.5"
+                >
                   <div className="space-y-1.5">
-                    <label className="block text-[12px] font-semibold text-[#4A4945]">
+                    <label
+                      htmlFor={`${idPrefix}-otp-email`}
+                      className="block text-[12px] font-semibold text-[#4A4945]"
+                    >
                       Email nhận mã OTP
                     </label>
                     <input
+                      id={`${idPrefix}-otp-email`}
                       type="email"
                       autoComplete="email"
                       value={otpEmail}
@@ -733,6 +823,8 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                   {emailOtpSent && (
                     <input
                       type="text"
+                      aria-label="Mã OTP Email 6 số"
+                      autoComplete="one-time-code"
                       inputMode="numeric"
                       maxLength={6}
                       value={emailOtp}
@@ -743,12 +835,15 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                   )}
                   <div className="flex gap-2">
                     <button
-                      type="button"
+                      type={emailOtpSent ? 'button' : 'submit'}
                       disabled={loading}
-                      onClick={() =>
-                        void onSendEmailOtp(otpEmail).then((ok) => {
-                          if (ok) setEmailOtpSent(true);
-                        })
+                      onClick={
+                        emailOtpSent
+                          ? () =>
+                              void onSendEmailOtp(otpEmail).then((ok) => {
+                                if (ok) setEmailOtpSent(true);
+                              })
+                          : undefined
                       }
                       className={`flex-1 h-10 rounded-xl text-[13px] font-semibold cursor-pointer disabled:opacity-50 transition-colors ${
                         emailOtpSent
@@ -760,23 +855,34 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                     </button>
                     {emailOtpSent && (
                       <button
-                        type="button"
+                        type="submit"
                         disabled={loading}
-                        onClick={() => void onVerifyEmailOtp(otpEmail, emailOtp)}
                         className="flex-1 h-10 rounded-xl bg-[#111110] hover:bg-[#262624] text-white text-[13px] font-semibold cursor-pointer disabled:opacity-50 transition-colors"
                       >
                         Xác nhận
                       </button>
                     )}
                   </div>
-                </div>
+                </form>
               ) : (
-                <div className="studio-card rounded-2xl p-5 space-y-3.5">
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void onResetPassword(identifier).then((ok) => {
+                      if (ok) setAuthView('signin');
+                    });
+                  }}
+                  className="studio-card rounded-2xl p-5 space-y-3.5"
+                >
                   <div className="space-y-1.5">
-                    <label className="block text-[12px] font-semibold text-[#4A4945]">
+                    <label
+                      htmlFor={`${idPrefix}-reset-id`}
+                      className="block text-[12px] font-semibold text-[#4A4945]"
+                    >
                       Email hoặc @username
                     </label>
                     <input
+                      id={`${idPrefix}-reset-id`}
                       type="text"
                       value={identifier}
                       onChange={(e) => setIdentifier(e.target.value)}
@@ -785,18 +891,13 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                     />
                   </div>
                   <button
-                    type="button"
+                    type="submit"
                     disabled={loading}
-                    onClick={() =>
-                      void onResetPassword(identifier).then((ok) => {
-                        if (ok) setAuthView('signin');
-                      })
-                    }
                     className="w-full h-10 rounded-xl bg-[#111110] hover:bg-[#262624] text-white text-[13px] font-semibold cursor-pointer disabled:opacity-50 transition-colors"
                   >
                     Gửi email đặt lại mật khẩu
                   </button>
-                </div>
+                </form>
               )}
             </div>
           )}

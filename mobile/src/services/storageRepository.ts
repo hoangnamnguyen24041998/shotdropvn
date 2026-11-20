@@ -404,16 +404,20 @@ const supabaseAdapter: StorageBackendAdapter = {
           }
         }
 
+        const cleanupTasks: PromiseLike<unknown>[] = [
+          client
+            .from(photosTable)
+            .delete()
+            .in('client_photo_id', clientPhotoIds),
+        ];
         if (storagePaths.size > 0) {
-          await client.storage
-            .from(storageBucket)
-            .remove(Array.from(storagePaths));
+          cleanupTasks.push(
+            client.storage
+              .from(storageBucket)
+              .remove(Array.from(storagePaths))
+          );
         }
-
-        await client
-          .from(photosTable)
-          .delete()
-          .in('client_photo_id', clientPhotoIds);
+        await Promise.all(cleanupTasks);
       } catch (sbErr) {
         console.warn('[StorageAdapter] Lỗi xoá remote photo:', sbErr);
       }
@@ -508,11 +512,16 @@ const supabaseAdapter: StorageBackendAdapter = {
         }
       }
 
-      for (const folder of folderNames) {
-        const { data: childFiles } = await client.storage
-          .from(storageBucket)
-          .list(folder, { limit: 1000 });
-        for (const child of childFiles ?? []) {
+      const folderListings = await Promise.all(
+        Array.from(folderNames).map(async (folder) => {
+          const { data: childFiles } = await client.storage
+            .from(storageBucket)
+            .list(folder, { limit: 1000 });
+          return { folder, childFiles: childFiles ?? [] };
+        })
+      );
+      for (const { folder, childFiles } of folderListings) {
+        for (const child of childFiles) {
           if (child.name) {
             pathsToRemove.add(`${folder}/${child.name}`);
           }

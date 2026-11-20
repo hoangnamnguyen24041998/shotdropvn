@@ -63,14 +63,13 @@ export async function isOAuthProviderEnabled(
   anonKey: string,
   provider: 'google'
 ): Promise<{ checked: boolean; enabled: boolean }> {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), 3500);
   try {
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 3500);
     const res = await fetch(`${supabaseUrl.replace(/\/$/, '')}/auth/v1/settings`, {
       headers: { apikey: anonKey },
       signal: controller.signal,
     });
-    window.clearTimeout(timer);
     if (!res.ok) return { checked: false, enabled: true };
     const json = (await res.json()) as { external?: Record<string, boolean> };
     return {
@@ -79,6 +78,8 @@ export async function isOAuthProviderEnabled(
     };
   } catch {
     return { checked: false, enabled: true };
+  } finally {
+    window.clearTimeout(timer);
   }
 }
 

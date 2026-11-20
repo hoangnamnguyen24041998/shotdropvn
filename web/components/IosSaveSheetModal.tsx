@@ -1,4 +1,6 @@
-import React from 'react';
+'use client';
+
+import React, { useEffect } from 'react';
 import { triggerBlobDownload } from '@/lib/iosSaveToAlbum';
 import { CloseIcon } from './WebIcons';
 
@@ -23,12 +25,22 @@ export function IosSaveSheetModal({
   onClose,
   onShareSuccess,
 }: IosSaveSheetModalProps) {
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [onClose]);
+
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-label="Lưu ảnh vào Album iPhone / iPad"
-      className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-end sm:items-center justify-center p-3 sm:p-5 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+      className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs overscroll-contain flex items-end sm:items-center justify-center p-3 sm:p-5 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
       onClick={onClose}
     >
       <div
@@ -108,7 +120,7 @@ export function IosSaveSheetModal({
               if (cached) {
                 triggerBlobDownload(cached, sheet.filename);
               } else {
-                window.open(sheet.imageUrl, '_blank');
+                window.open(sheet.imageUrl, '_blank', 'noopener,noreferrer');
               }
             }}
             className="w-full min-h-[44px] py-2 px-4 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-800 font-bold text-xs flex items-center justify-center cursor-pointer transition"

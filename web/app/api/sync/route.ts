@@ -30,9 +30,13 @@ interface LiveStoreData {
 
 const LOCAL_STORE_PATH = path.join(process.cwd(), '.live-store.json');
 const TMP_STORE_PATH = path.join(os.tmpdir(), 'shotdrop-live-store.json');
-const UPLOADS_DIR = path.join(process.cwd(), 'public', 'uploads');
 const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
 const ALLOWED_IMAGE_EXT_RE = /\.(jpe?g|png|webp|heic|heif)$/i;
+const IS_SERVERLESS = Boolean(process.env.VERCEL);
+
+function getLocalUploadsDir(): string {
+  return path.join(process.cwd(), /* turbopackIgnore: true */ 'public', 'uploads');
+}
 
 function isValidSafeImageUrl(rawUrl: string): boolean {
   if (rawUrl.startsWith('/uploads/') && !rawUrl.includes('..')) {
@@ -60,31 +64,40 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'Content-Type, Authorization',
 };
 
-async function readStore(): Promise<LiveStoreData> {
-  for (const storePath of [LOCAL_STORE_PATH, TMP_STORE_PATH]) {
-    try {
-      const raw = await fs.readFile(storePath, 'utf-8');
-      const parsed = JSON.parse(raw) as LiveStoreData;
-      return {
-        sessions: Array.isArray(parsed.sessions) ? parsed.sessions : [],
-        photos: Array.isArray(parsed.photos) ? parsed.photos : [],
-      };
-    } catch {
-      // try next
-    }
+async function readStoreFile(targetPath: string): Promise<LiveStoreData | null> {
+  try {
+    const raw = await fs.readFile(/* turbopackIgnore: true */ targetPath, 'utf-8');
+    const parsed = JSON.parse(raw) as LiveStoreData;
+    return {
+      sessions: Array.isArray(parsed.sessions) ? parsed.sessions : [],
+      photos: Array.isArray(parsed.photos) ? parsed.photos : [],
+    };
+  } catch {
+    return null;
   }
+}
+
+async function readStore(): Promise<LiveStoreData> {
+  if (!IS_SERVERLESS) {
+    const localData = await readStoreFile(LOCAL_STORE_PATH);
+    if (localData) return localData;
+  }
+  const tmpData = await readStoreFile(TMP_STORE_PATH);
+  if (tmpData) return tmpData;
   return { sessions: [], photos: [] };
 }
 
 async function writeStore(data: LiveStoreData): Promise<void> {
   const serialized = JSON.stringify(data, null, 2);
-  try {
-    await fs.writeFile(LOCAL_STORE_PATH, serialized, 'utf-8');
-  } catch {
-    // Ignore read-only bundle directory on serverless
+  if (!IS_SERVERLESS) {
+    try {
+      await fs.writeFile(/* turbopackIgnore: true */ LOCAL_STORE_PATH, serialized, 'utf-8');
+    } catch {
+      // Ignore read-only bundle directory on serverless
+    }
   }
   try {
-    await fs.writeFile(TMP_STORE_PATH, serialized, 'utf-8');
+    await fs.writeFile(/* turbopackIgnore: true */ TMP_STORE_PATH, serialized, 'utf-8');
   } catch {
     // Ignore tmp write failure
   }
@@ -107,9 +120,22 @@ export async function GET(request: NextRequest) {
         .from(sessionsTable)
         .select('id, event_name, qr_code_hash, created_at, is_active, ended_at');
 
-      const { data: sessionData } = sessionId
-        ? await sessionQuery.eq('id', sessionId).maybeSingle()
-        : hash
+      let sessionData: StoredSession | null = null;
+      let photosData: StoredPhoto[] | null = null;
+
+      if (sessionId) {
+        const [sessionRes, photosRes] = await Promise.all([
+          sessionQuery.eq('id', sessionId).maybeSingle(),
+          supabase
+            .from(photosTable)
+            .select('id, client_photo_id, session_id, image_url, created_at')
+            .eq('session_id', sessionId)
+            .order('created_at', { ascending: false }),
+        ]);
+        sessionData = (sessionRes.data as StoredSession | null) ?? null;
+        photosData = (photosRes.data as StoredPhoto[] | null) ?? null;
+      } else {
+        const sessionRes = hash
           ? await sessionQuery.eq('qr_code_hash', hash).maybeSingle()
           : await sessionQuery
               .eq('is_active', true)
@@ -117,6 +143,8 @@ export async function GET(request: NextRequest) {
               .order('created_at', { ascending: false })
               .limit(1)
               .maybeSingle();
+        sessionData = (sessionRes.data as StoredSession | null) ?? null;
+      }
 
       if (
         !sessionData ||
@@ -129,11 +157,14 @@ export async function GET(request: NextRequest) {
         );
       }
 
-      const { data: photosData } = await supabase
-        .from(photosTable)
-        .select('id, client_photo_id, session_id, image_url, created_at')
-        .eq('session_id', sessionData.id)
-        .order('created_at', { ascending: false });
+      if (!sessionId) {
+        const photosRes = await supabase
+          .from(photosTable)
+          .select('id, client_photo_id, session_id, image_url, created_at')
+          .eq('session_id', sessionData.id)
+          .order('created_at', { ascending: false });
+        photosData = (photosRes.data as StoredPhoto[] | null) ?? null;
+      }
 
       return NextResponse.json(
         {
@@ -198,18 +229,16 @@ export async function POST(request: NextRequest) {
       image_url?: string;
     };
 
-    const store = await readStore();
-
     if (body.action === 'end_all_sessions') {
-      store.sessions = [];
-      store.photos = [];
-      await writeStore(store);
+      await writeStore({ sessions: [], photos: [] });
 
       return NextResponse.json(
         { success: true, cleared: true, clearedAll: true },
         { headers: corsHeaders }
       );
     }
+
+    const store = await readStore();
 
     if (body.action === 'create_session') {
       const qrHash = sanitizeQrHash(body.qr_code_hash);
@@ -344,15 +373,20 @@ export async function POST(request: NextRequest) {
           ? `${baseFilename}.${decoded.extension}`
           : cleanFilename;
         const savedFilename = `${sanitizeQrHash(targetSession.qr_code_hash)}_${Date.now()}_${finalFilename}`;
-        const filePath = path.join(UPLOADS_DIR, savedFilename);
+        const outMime = decoded?.mimeType || 'image/jpeg';
 
-        imageUrl = `/uploads/${savedFilename}`;
-        try {
-          await fs.mkdir(UPLOADS_DIR, { recursive: true });
-          await fs.writeFile(filePath, outputBuffer);
-        } catch {
-          const outMime = decoded?.mimeType || 'image/jpeg';
+        if (IS_SERVERLESS) {
           imageUrl = `data:${outMime};base64,${outputBuffer.toString('base64')}`;
+        } else {
+          const uploadsDir = getLocalUploadsDir();
+          const filePath = path.join(/* turbopackIgnore: true */ uploadsDir, savedFilename);
+          imageUrl = `/uploads/${savedFilename}`;
+          try {
+            await fs.mkdir(/* turbopackIgnore: true */ uploadsDir, { recursive: true });
+            await fs.writeFile(/* turbopackIgnore: true */ filePath, outputBuffer);
+          } catch {
+            imageUrl = `data:${outMime};base64,${outputBuffer.toString('base64')}`;
+          }
         }
       }
 

@@ -1,12 +1,11 @@
 import './src/lib/suppressWarnings';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
   ActivityIndicator,
   Animated,
   FlatList,
   Modal,
-  PanResponder,
   Platform,
   Pressable,
   Text,
@@ -55,9 +54,12 @@ import { ToastBanner } from './src/components/ToastBanner';
 // Styles & Tokens
 import { styles } from './src/styles/appStyles';
 import { colors, spacing } from './src/theme/tokens';
+import type { LocalPhotoItem } from './src/types';
 
 export const APP_VERSION = '1.2.30';
 export const APP_BUILD = 33;
+
+const photoKeyExtractor = (item: LocalPhotoItem) => item.id;
 
 export default function App() {
   const {
@@ -217,6 +219,11 @@ export default function App() {
   });
   clearLocalSessionsRef.current = clearLocalSessions;
 
+  const handleRequestConfigureSupabase = useCallback(() => {
+    setDraftWebOrigin(webOriginRef.current);
+    setIsUrlModalVisible(true);
+  }, [setDraftWebOrigin, setIsUrlModalVisible, webOriginRef]);
+
   // Photo Sync Hook
   const {
     recentPhotos,
@@ -259,10 +266,7 @@ export default function App() {
     webOriginRef,
     ensureActiveSession,
     onShowToast: showToast,
-    onRequestConfigureSupabase: () => {
-      setDraftWebOrigin(webOriginRef.current);
-      setIsUrlModalVisible(true);
-    },
+    onRequestConfigureSupabase: handleRequestConfigureSupabase,
     isOtgLiveEnabled,
     otgDirectoryUri,
     usbCameraConnected: usbCameraStatus.connected,
@@ -338,101 +342,62 @@ export default function App() {
     usbCameraStatus.connected,
   ]);
 
-  // Floating Selection Popup / Modal animations
-  const popupPan = useRef(new Animated.ValueXY({ x: 0, y: 0 })).current;
-  const popupOffsetRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
-  const popupScaleAnim = useRef(new Animated.Value(0.92)).current;
-  const isExpandedRef = useRef<boolean>(isSelectionMenuExpanded);
-
   useEffect(() => {
-    isExpandedRef.current = isSelectionMenuExpanded;
-  }, [isSelectionMenuExpanded]);
-
-  const snapPopupTo = useCallback(
-    (toX: number, toY: number) => {
-      popupOffsetRef.current = { x: toX, y: toY };
-      Animated.spring(popupPan, {
-        toValue: { x: toX, y: toY },
-        useNativeDriver: true,
-        damping: 20,
-        stiffness: 220,
-        mass: 0.8,
-      }).start();
-    },
-    [popupPan],
-  );
-
-  useEffect(() => {
-    if (selectedPhotoIds.length > 0) {
-      Animated.spring(popupScaleAnim, {
-        toValue: 1,
-        useNativeDriver: true,
-        damping: 18,
-        stiffness: 240,
-      }).start();
-    } else {
-      popupScaleAnim.setValue(0.92);
-      popupOffsetRef.current = { x: 0, y: 0 };
-      popupPan.setValue({ x: 0, y: 0 });
+    if (selectedPhotoIds.length === 0) {
       setIsSelectionMenuExpanded(false);
     }
-  }, [popupPan, popupScaleAnim, selectedPhotoIds.length]);
+  }, [selectedPhotoIds.length]);
 
-  const popupPanResponder = useRef(
-    PanResponder.create({
-      onStartShouldSetPanResponder: () => false,
-      onMoveShouldSetPanResponder: (_, gesture) =>
-        Math.abs(gesture.dx) > 5 || Math.abs(gesture.dy) > 5,
-      onPanResponderMove: (_, gesture) => {
-        const nextX = Math.max(
-          -28,
-          Math.min(28, popupOffsetRef.current.x + gesture.dx * 0.45),
-        );
-        const nextY = Math.max(
-          -340,
-          Math.min(70, popupOffsetRef.current.y + gesture.dy),
-        );
-        popupPan.setValue({ x: nextX, y: nextY });
-      },
-      onPanResponderRelease: (_, gesture) => {
-        const totalY = popupOffsetRef.current.y + gesture.dy;
-        if (gesture.dy < -36 && !isExpandedRef.current) {
-          setIsSelectionMenuExpanded(true);
-          snapPopupTo(0, -12);
-          return;
-        }
-        if (gesture.dy > 38 && isExpandedRef.current) {
-          setIsSelectionMenuExpanded(false);
-          snapPopupTo(0, 0);
-          return;
-        }
-        const clampedY = Math.max(-280, Math.min(12, totalY));
-        snapPopupTo(0, clampedY);
-      },
-    }),
-  ).current;
+  const selectedPhotoIdSet = useMemo(
+    () => new Set(selectedPhotoIds),
+    [selectedPhotoIds]
+  );
 
-  const handleToggleSelectPhoto = (id: string) => {
-    toggleSelectPhoto(id);
-  };
+  const longPressedPhotoIdRef = useRef(longPressedPhotoId);
+  longPressedPhotoIdRef.current = longPressedPhotoId;
 
-  const handleUploadSelected = async (forceNewSession = false) => {
-    const selectedItems = recentPhotos.filter((a) =>
-      selectedPhotoIds.includes(a.id),
-    );
-    if (selectedItems.length === 0) {
-      handlePickUploadPhotos();
-      return;
-    }
-    setIsSelectionMenuExpanded(false);
-    await uploadPhotosBatch(selectedItems, { forceNewSession });
-  };
+  const handlePressPhotoTile = useCallback(
+    (id: string) => {
+      if (longPressedPhotoIdRef.current === id) {
+        setLongPressedPhotoId(null);
+        return;
+      }
+      toggleSelectPhoto(id);
+    },
+    [setLongPressedPhotoId, toggleSelectPhoto]
+  );
 
-  const handleDeleteSelected = () => {
+  const handleCloseTileOverlay = useCallback(() => {
+    setLongPressedPhotoId(null);
+  }, [setLongPressedPhotoId]);
+
+  const handleDeleteSinglePhoto = useCallback(
+    (id: string) => {
+      void executeDeletePhotos([id]);
+    },
+    [executeDeletePhotos]
+  );
+
+  const handleUploadSelected = useCallback(
+    async (forceNewSession = false) => {
+      const selectedItems = recentPhotos.filter((a) =>
+        selectedPhotoIdSet.has(a.id)
+      );
+      if (selectedItems.length === 0) {
+        handlePickUploadPhotos();
+        return;
+      }
+      setIsSelectionMenuExpanded(false);
+      await uploadPhotosBatch(selectedItems, { forceNewSession });
+    },
+    [handlePickUploadPhotos, recentPhotos, selectedPhotoIdSet, uploadPhotosBatch]
+  );
+
+  const handleDeleteSelected = useCallback(() => {
     if (selectedPhotoIds.length === 0) return;
     setIsSelectionMenuExpanded(false);
     void executeDeletePhotos(selectedPhotoIds);
-  };
+  }, [executeDeletePhotos, selectedPhotoIds]);
 
   const isProAccount = Boolean(authUser) && entitlements.plan === "pro";
 
@@ -452,6 +417,52 @@ export default function App() {
 
   const isActionBusy =
     uploading || isDeletingPhotos || isSyncingCamera || endingSession || signingOut;
+
+  const hasSelectedPhotos = selectedPhotoIds.length > 0;
+  const listContentContainerStyle = useMemo(
+    () => [
+      styles.listContent,
+      Platform.OS === "android"
+        ? { paddingBottom: Math.max(56, androidBottomInset + 24) }
+        : undefined,
+      hasSelectedPhotos ? styles.listContentWithBottomBar : undefined,
+    ],
+    [androidBottomInset, hasSelectedPhotos, themeVersion]
+  );
+
+  const renderPhotoTile = useCallback(
+    ({ item }: { item: LocalPhotoItem }) => (
+      <PhotoTile
+        item={item}
+        tileWidth={photoTileWidth}
+        themeVersion={themeVersion}
+        isSelected={selectedPhotoIdSet.has(item.id)}
+        isUploaded={isPhotoUploaded(item)}
+        isLongPressed={longPressedPhotoId === item.id}
+        uploading={uploading}
+        isDeletingPhotos={isDeletingPhotos}
+        busy={isActionBusy}
+        onPress={handlePressPhotoTile}
+        onLongPress={handleLongPressPhoto}
+        onCloseOverlay={handleCloseTileOverlay}
+        onDeleteSingle={handleDeleteSinglePhoto}
+      />
+    ),
+    [
+      handleCloseTileOverlay,
+      handleDeleteSinglePhoto,
+      handleLongPressPhoto,
+      handlePressPhotoTile,
+      isActionBusy,
+      isDeletingPhotos,
+      isPhotoUploaded,
+      longPressedPhotoId,
+      photoTileWidth,
+      selectedPhotoIdSet,
+      themeVersion,
+      uploading,
+    ]
+  );
 
   return (
     <View style={styles.safeArea}>
@@ -473,16 +484,10 @@ export default function App() {
 
       <FlatList
         data={recentPhotos}
-        keyExtractor={(item) => item.id}
+        keyExtractor={photoKeyExtractor}
         numColumns={3}
         columnWrapperStyle={styles.gridRow}
-        contentContainerStyle={[
-          styles.listContent,
-          Platform.OS === "android" && {
-            paddingBottom: Math.max(56, androidBottomInset + 24),
-          },
-          selectedPhotoIds.length > 0 && styles.listContentWithBottomBar,
-        ]}
+        contentContainerStyle={listContentContainerStyle}
         showsVerticalScrollIndicator={false}
         ListHeaderComponent={
           <View style={styles.headerStack}>
@@ -518,33 +523,7 @@ export default function App() {
             />
           </View>
         }
-        renderItem={({ item }) => (
-          <PhotoTile
-            item={item}
-            tileWidth={photoTileWidth}
-            isSelected={selectedPhotoIds.includes(item.id)}
-            isUploaded={isPhotoUploaded(item)}
-            isLongPressed={longPressedPhotoId === item.id}
-            uploading={uploading}
-            isDeletingPhotos={isDeletingPhotos}
-            busy={isActionBusy}
-            onPress={() => {
-              if (longPressedPhotoId === item.id) {
-                setLongPressedPhotoId(null);
-                return;
-              }
-              handleToggleSelectPhoto(item.id);
-            }}
-            onLongPress={() => handleLongPressPhoto(item.id)}
-            onCloseOverlay={() => setLongPressedPhotoId(null)}
-            onUploadSingle={(singleItem) => {
-              void uploadPhotosBatch([singleItem]);
-            }}
-            onDeleteSingle={(id) => {
-              void executeDeletePhotos([id]);
-            }}
-          />
-        )}
+        renderItem={renderPhotoTile}
         ListEmptyComponent={
           <EmptyPhotoView
             connectionMode={connectionMode}
@@ -686,10 +665,7 @@ export default function App() {
         disabled={isActionBusy}
         onSelectAll={handleSelectAll}
         onClearSelection={clearSelection}
-        onExpand={() => {
-          snapPopupTo(0, 0);
-          setIsSelectionMenuExpanded(true);
-        }}
+        onExpand={() => setIsSelectionMenuExpanded(true)}
       />
 
       {/* Centered Selection Menu Modal */}
@@ -701,9 +677,6 @@ export default function App() {
         activeSession={activeSession}
         uploading={uploading}
         busy={isActionBusy}
-        popupPan={popupPan}
-        popupScaleAnim={popupScaleAnim}
-        panHandlers={popupPanResponder.panHandlers}
         onClose={() => setIsSelectionMenuExpanded(false)}
         onToggleSelectPhoto={toggleSelectPhoto}
         onSelectAll={handleSelectAll}
@@ -723,6 +696,7 @@ export default function App() {
         unsyncedCount={cameraCardUnsyncedCount}
         loading={isLoadingCameraPhotos}
         syncing={isSyncingCamera}
+        themeVersion={themeVersion}
         onClose={() => setIsCameraPickerVisible(false)}
         onUploadHandles={(handles) =>
           void handleImportSelectedCameraHandles(handles)
@@ -736,6 +710,7 @@ export default function App() {
         visible={isGuideVisible}
         initialTab={connectionMode}
         wifiFtpStatus={wifiFtpStatus}
+        themeVersion={themeVersion}
         onSwitchConnectionMode={(mode) => setConnectionMode(mode)}
         onClose={() => setIsGuideVisible(false)}
       />
@@ -749,6 +724,7 @@ export default function App() {
         isAuthenticated={Boolean(authUser)}
         busy={isActionBusy}
         androidBottomInset={androidBottomInset}
+        themeVersion={themeVersion}
         onSelectSession={(id) => void switchSession(id)}
         onCreateSession={async (name) => {
           await createNewSession(name);

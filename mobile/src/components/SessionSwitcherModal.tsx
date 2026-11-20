@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Platform,
   Pressable,
@@ -14,6 +14,8 @@ import { colors, radii, spacing } from '../theme/tokens';
 import { formatAutoEndDateTime } from '../lib/sessionSchedule';
 import type { ActiveSession, UserEntitlements } from '../types';
 
+const SESSION_SNAP_POINTS = [0.72, 0.88];
+
 interface SessionSwitcherModalProps {
   visible: boolean;
   sessions: ActiveSession[];
@@ -22,6 +24,7 @@ interface SessionSwitcherModalProps {
   isAuthenticated?: boolean;
   busy?: boolean;
   androidBottomInset?: number;
+  themeVersion?: number;
   onSelectSession: (sessionId: string) => void;
   onCreateSession: (eventName?: string) => Promise<void>;
   onEndSession?: (sessionId: string) => Promise<void>;
@@ -36,11 +39,13 @@ export const SessionSwitcherModal: React.FC<SessionSwitcherModalProps> = ({
   isAuthenticated = false,
   busy = false,
   androidBottomInset = 0,
+  themeVersion = 0,
   onSelectSession,
   onCreateSession,
   onEndSession,
   onClose,
 }) => {
+  const sheetStyles = useMemo(() => createSheetStyles(), [themeVersion]);
   const [newName, setNewName] = useState<string>('');
   const [creating, setCreating] = useState<boolean>(false);
   const [endingId, setEndingId] = useState<string | null>(null);
@@ -72,7 +77,7 @@ export const SessionSwitcherModal: React.FC<SessionSwitcherModalProps> = ({
     <AppDragSheet
       visible={visible}
       onClose={onClose}
-      snapPoints={[0.72, 0.88]}
+      snapPoints={SESSION_SNAP_POINTS}
       initialSnapIndex={1}
       contentContainerStyle={[
         sheetStyles.sheet,
@@ -227,7 +232,8 @@ export const SessionSwitcherModal: React.FC<SessionSwitcherModalProps> = ({
   );
 };
 
-const sheetStyles = StyleSheet.create({
+function createSheetStyles() {
+  return StyleSheet.create({
   backdrop: {
     flex: 1,
     justifyContent: 'flex-end',
@@ -390,4 +396,5 @@ const sheetStyles = StyleSheet.create({
   pressed: {
     opacity: 0.78,
   },
-});
+  });
+}

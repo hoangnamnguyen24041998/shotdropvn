@@ -1,6 +1,7 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { memo, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   Activity,
+  AlertCircle,
   ArrowDownToLine,
   ArrowUpFromLine,
   Check,
@@ -20,7 +21,7 @@ import {
   Upload,
   Wifi,
 } from 'lucide-react';
-import { resolvePhotoObjectUrl } from '../lib/mediaDecoder';
+import { getCachedPhotoUrl, resolvePhotoObjectUrl } from '../lib/mediaDecoder';
 import type {
   FtpStatus,
   PhotoRecord,
@@ -60,34 +61,65 @@ interface SyncWorkspaceProps {
   onApprovePhoto: (photo: PhotoRecord) => Promise<void>;
 }
 
-const DecodedThumb: React.FC<{ photo: PhotoRecord }> = ({ photo }) => {
-  const [src, setSrc] = useState<string>(photo.image_url);
+const TIME_SHORT_FORMATTER = new Intl.DateTimeFormat('vi-VN', {
+  hour: '2-digit',
+  minute: '2-digit',
+});
+
+const DecodedThumb = memo<{ imageUrl: string; alt: string }>(function DecodedThumb({
+  imageUrl,
+  alt,
+}) {
+  const [src, setSrc] = useState<string | null>(() => getCachedPhotoUrl(imageUrl));
 
   useEffect(() => {
+    const cached = getCachedPhotoUrl(imageUrl);
+    if (cached) {
+      setSrc(cached);
+      return;
+    }
     let alive = true;
-    void resolvePhotoObjectUrl(photo.image_url).then((resolved) => {
-      if (alive) setSrc(resolved);
-    });
+    setSrc(null);
+    void resolvePhotoObjectUrl(imageUrl)
+      .then((resolved) => {
+        if (alive) setSrc(resolved);
+      })
+      .catch(() => {
+        if (alive) setSrc(imageUrl);
+      });
     return () => {
       alive = false;
     };
-  }, [photo.image_url]);
+  }, [imageUrl]);
+
+  if (!src) {
+    return (
+      <div
+        aria-hidden="true"
+        className="w-full h-full bg-[#E8E8E3] animate-pulse"
+      />
+    );
+  }
 
   return (
     <img
       src={src}
-      alt={photo.client_photo_id || photo.id}
+      alt={alt}
       loading="lazy"
       className="w-full h-full object-cover transition-transform duration-200 group-hover:scale-[1.03]"
     />
   );
-};
+});
 
 function formatTimeShort(ts: number): string {
-  return new Date(ts).toLocaleTimeString('vi-VN', {
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  return TIME_SHORT_FORMATTER.format(ts);
+}
+
+function formatDateTimeLocal(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(
+    date.getDate()
+  )}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
 export const SyncWorkspace: React.FC<SyncWorkspaceProps> = ({
@@ -123,33 +155,25 @@ export const SyncWorkspace: React.FC<SyncWorkspaceProps> = ({
   const [isDraggingOver, setIsDraggingOver] = useState(false);
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [customDateTime, setCustomDateTime] = useState('');
+  const [scheduleError, setScheduleError] = useState<string | null>(null);
   const [savingSchedule, setSavingSchedule] = useState(false);
   const [showActivityDrawer, setShowActivityDrawer] = useState(true);
   const [copiedFtp, setCopiedFtp] = useState(false);
+  const scheduleInputId = useId();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const schedulePopoverRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setScheduleOpen(false);
+    setScheduleError(null);
     if (activeSession?.auto_end_at) {
       const d = new Date(activeSession.auto_end_at);
       if (Number.isFinite(d.getTime())) {
-        const pad = (n: number) => String(n).padStart(2, '0');
-        setCustomDateTime(
-          `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(
-            d.getHours()
-          )}:${pad(d.getMinutes())}`
-        );
+        setCustomDateTime(formatDateTimeLocal(d));
         return;
       }
     }
-    const def = new Date(Date.now() + 2 * 60 * 60 * 1000);
-    const pad = (n: number) => String(n).padStart(2, '0');
-    setCustomDateTime(
-      `${def.getFullYear()}-${pad(def.getMonth() + 1)}-${pad(def.getDate())}T${pad(
-        def.getHours()
-      )}:${pad(def.getMinutes())}`
-    );
+    setCustomDateTime(formatDateTimeLocal(new Date(Date.now() + 2 * 60 * 60 * 1000)));
   }, [activeSession?.id, activeSession?.auto_end_at]);
 
   useEffect(() => {
@@ -197,16 +221,26 @@ export const SyncWorkspace: React.FC<SyncWorkspaceProps> = ({
     }
   };
 
-  const pendingCount = photos.filter((p) => p.status === 'pending').length;
-  const mobileCount = photos.filter((p) => p.source !== 'desktop').length;
-  const desktopCount = photos.filter((p) => p.source === 'desktop').length;
+  const { pendingCount, mobileCount, desktopCount } = useMemo(() => {
+    let pending = 0;
+    let mobile = 0;
+    let desktop = 0;
+    for (const p of photos) {
+      if (p.status === 'pending') pending += 1;
+      if (p.source === 'desktop') desktop += 1;
+      else mobile += 1;
+    }
+    return { pendingCount: pending, mobileCount: mobile, desktopCount: desktop };
+  }, [photos]);
 
-  const filteredPhotos = photos.filter((p) => {
-    if (filterTab === 'mobile') return p.source !== 'desktop';
-    if (filterTab === 'desktop') return p.source === 'desktop';
-    if (filterTab === 'pending') return p.status === 'pending';
-    return true;
-  });
+  const filteredPhotos = useMemo(() => {
+    if (filterTab === 'all') return photos;
+    return photos.filter((p) => {
+      if (filterTab === 'mobile') return p.source !== 'desktop';
+      if (filterTab === 'desktop') return p.source === 'desktop';
+      return p.status === 'pending';
+    });
+  }, [filterTab, photos]);
 
   const handleDrop = async (e: React.DragEvent<HTMLElement>) => {
     e.preventDefault();
@@ -219,9 +253,13 @@ export const SyncWorkspace: React.FC<SyncWorkspaceProps> = ({
     <main
       onDragOver={(e) => {
         e.preventDefault();
-        if (activeSession) setIsDraggingOver(true);
+        if (activeSession && !isDraggingOver) setIsDraggingOver(true);
       }}
-      onDragLeave={() => setIsDraggingOver(false)}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+          setIsDraggingOver(false);
+        }
+      }}
       onDrop={(e) => void handleDrop(e)}
       className="flex-1 min-w-0 h-full flex flex-col bg-[#F7F7F5] relative"
     >
@@ -269,11 +307,14 @@ export const SyncWorkspace: React.FC<SyncWorkspaceProps> = ({
             <div ref={schedulePopoverRef} className="relative">
               <button
                 type="button"
+                aria-haspopup="dialog"
+                aria-expanded={scheduleOpen}
                 onClick={() => {
                   if (!isPro) {
                     onOpenUpgrade?.();
                     return;
                   }
+                  setScheduleError(null);
                   setScheduleOpen((prev) => !prev);
                 }}
                 className={`h-8 px-3 rounded-lg border text-[12px] font-semibold transition-colors duration-150 inline-flex items-center gap-1.5 cursor-pointer ${
@@ -285,12 +326,9 @@ export const SyncWorkspace: React.FC<SyncWorkspaceProps> = ({
                 <Clock className="w-3.5 h-3.5" strokeWidth={2} />
                 {isPro
                   ? activeSession.auto_end_at
-                    ? `Kết thúc ${new Date(
-                        activeSession.auto_end_at
-                      ).toLocaleTimeString('vi-VN', {
-                        hour: '2-digit',
-                        minute: '2-digit',
-                      })}`
+                    ? `Kết thúc ${TIME_SHORT_FORMATTER.format(
+                        new Date(activeSession.auto_end_at)
+                      )}`
                     : 'Hẹn giờ kết thúc'
                   : 'Hẹn giờ • PRO'}
               </button>
@@ -348,23 +386,38 @@ export const SyncWorkspace: React.FC<SyncWorkspaceProps> = ({
                   </div>
 
                   <div className="space-y-2 pt-2 border-t border-[#EFEFEC]">
-                    <label className="block text-[11px] font-semibold text-[#4A4945]">
-                      Hoặc chọn ngày & giờ cụ thể
+                    <label
+                      htmlFor={scheduleInputId}
+                      className="block text-[11px] font-semibold text-[#4A4945]"
+                    >
+                      Hoặc chọn ngày &amp; giờ cụ thể
                     </label>
                     <input
+                      id={scheduleInputId}
                       type="datetime-local"
+                      min={formatDateTimeLocal(new Date(Date.now() + 60_000))}
                       value={customDateTime}
-                      onChange={(e) => setCustomDateTime(e.target.value)}
+                      onChange={(e) => {
+                        setCustomDateTime(e.target.value);
+                        setScheduleError(null);
+                      }}
                       className="w-full h-9 px-2.5 rounded-lg bg-[#FAFAF8] border border-[#CFCEC8] text-[12px] text-[#111110]"
                     />
+                    {scheduleError && (
+                      <div role="alert" className="text-[11px] font-semibold text-[#DC2626]">
+                        {scheduleError}
+                      </div>
+                    )}
                     <button
                       type="button"
                       disabled={savingSchedule || !customDateTime}
                       onClick={() => {
                         const d = new Date(customDateTime);
                         if (!Number.isFinite(d.getTime()) || d.getTime() <= Date.now()) {
+                          setScheduleError('Vui lòng chọn thời điểm trong tương lai.');
                           return;
                         }
+                        setScheduleError(null);
                         void applySchedule(d.toISOString());
                       }}
                       className="w-full h-8 rounded-lg bg-[#111110] hover:bg-[#262624] text-white text-[12px] font-semibold cursor-pointer disabled:opacity-45 transition-colors"
@@ -379,6 +432,7 @@ export const SyncWorkspace: React.FC<SyncWorkspaceProps> = ({
 
           <button
             type="button"
+            aria-pressed={resizeOnUpload}
             onClick={onToggleResize}
             title={
               resizeOnUpload
@@ -455,6 +509,7 @@ export const SyncWorkspace: React.FC<SyncWorkspaceProps> = ({
           <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
+              aria-pressed={folders.watching}
               onClick={() => void onToggleWatcher()}
               disabled={!folders.outboxDir || !activeSession}
               className={`h-8 px-3 rounded-lg text-[12px] font-semibold inline-flex items-center gap-1.5 transition-colors duration-150 cursor-pointer disabled:opacity-40 ${
@@ -478,6 +533,7 @@ export const SyncWorkspace: React.FC<SyncWorkspaceProps> = ({
 
             <button
               type="button"
+              aria-pressed={autoSaveInbox}
               onClick={onToggleAutoSaveInbox}
               className={`h-8 px-2.5 rounded-lg text-[11.5px] font-semibold border inline-flex items-center gap-1.5 transition-colors duration-150 cursor-pointer ${
                 autoSaveInbox
@@ -551,6 +607,7 @@ export const SyncWorkspace: React.FC<SyncWorkspaceProps> = ({
 
             <button
               type="button"
+              aria-pressed={ftpStatus.running}
               onClick={() => void onToggleFtp()}
               className={`h-8 px-3 rounded-lg text-[12px] font-semibold transition-colors duration-150 cursor-pointer shrink-0 ${
                 ftpStatus.running
@@ -597,9 +654,20 @@ export const SyncWorkspace: React.FC<SyncWorkspaceProps> = ({
             )}
           </div>
 
+          {ftpStatus.error && (
+            <div
+              role="alert"
+              className="rounded-lg bg-[#FEE2E2] border border-[#FECACA] px-2.5 py-1.5 text-[11.5px] font-semibold text-[#DC2626] flex items-center gap-1.5"
+            >
+              <AlertCircle className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
+              <span className="truncate">{ftpStatus.error}</span>
+            </div>
+          )}
+
           <div className="flex items-center justify-between gap-2 text-[11.5px]">
             <button
               type="button"
+              aria-pressed={ftpStatus.autoPushToQr}
               onClick={() => void onToggleFtpAutoPush()}
               className={`h-8 px-2.5 rounded-lg border font-semibold inline-flex items-center gap-1.5 transition-colors duration-150 cursor-pointer ${
                 ftpStatus.autoPushToQr
@@ -634,6 +702,7 @@ export const SyncWorkspace: React.FC<SyncWorkspaceProps> = ({
                 <button
                   key={key}
                   type="button"
+                  aria-pressed={filterTab === key}
                   onClick={() => setFilterTab(key)}
                   className={`h-7 px-3 rounded-full text-[12px] font-semibold transition-colors duration-150 cursor-pointer tabular-nums ${
                     filterTab === key
@@ -648,6 +717,7 @@ export const SyncWorkspace: React.FC<SyncWorkspaceProps> = ({
 
             <button
               type="button"
+              aria-expanded={showActivityDrawer}
               onClick={() => setShowActivityDrawer((prev) => !prev)}
               aria-label={showActivityDrawer ? 'Ẩn nhật ký sync' : 'Hiện nhật ký sync'}
               className={`h-7 px-2.5 rounded-lg border text-[11.5px] font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
@@ -729,9 +799,12 @@ export const SyncWorkspace: React.FC<SyncWorkspaceProps> = ({
                 {filteredPhotos.map((photo) => (
                   <div
                     key={photo.id}
-                    className="group relative aspect-[4/5] rounded-xl overflow-hidden bg-[#EFEFEC] border border-[#E4E4E0] shadow-2xs"
+                    className="cv-photo-card group relative aspect-[4/5] rounded-xl overflow-hidden bg-[#EFEFEC] border border-[#E4E4E0] shadow-2xs"
                   >
-                    <DecodedThumb photo={photo} />
+                    <DecodedThumb
+                      imageUrl={photo.image_url}
+                      alt={photo.client_photo_id || photo.id}
+                    />
 
                     <div className="absolute top-2 left-2 flex gap-1">
                       <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#111110]/75 text-white backdrop-blur-xs">
@@ -811,7 +884,7 @@ export const SyncWorkspace: React.FC<SyncWorkspaceProps> = ({
                 activities.map((act) => (
                   <div
                     key={act.id}
-                    className="p-2.5 rounded-xl bg-[#FAFAF8] border border-[#E4E4E0] space-y-1"
+                    className="cv-activity-item p-2.5 rounded-xl bg-[#FAFAF8] border border-[#E4E4E0] space-y-1"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span

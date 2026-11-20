@@ -39,6 +39,8 @@ export function useWifiFtp({
 
   // Start OFF on fresh launch so unconnected empty UI stays clean until user turns Wi-Fi connect mode ON
   const [isWifiFtpEnabled, setIsWifiFtpEnabled] = useState<boolean>(false);
+  const isWifiFtpEnabledRef = useRef<boolean>(isWifiFtpEnabled);
+  isWifiFtpEnabledRef.current = isWifiFtpEnabled;
   const [prefLoaded, setPrefLoaded] = useState<boolean>(false);
   const [wifiFtpStatus, setWifiFtpStatus] = useState<WifiFtpStatus>(
     DEFAULT_WIFI_FTP_STATUS
@@ -170,22 +172,22 @@ export function useWifiFtp({
   }, [drainInbox, forwardBatch, isWifiFtpEnabled, prefLoaded]);
 
   const toggleWifiFtpEnabled = useCallback(() => {
-    setIsWifiFtpEnabled((prev) => {
-      const next = !prev;
-      const prefPath = `${FileSystem.documentDirectory ?? ''}${WIFI_FTP_PREF_FILE}`;
-      if (prefPath) {
-        void FileSystem.writeAsStringAsync(
-          prefPath,
-          JSON.stringify({ enabled: next })
-        ).catch(() => undefined);
-      }
-      onStatusMessageRef.current?.(
-        next
-          ? 'Đã bật nhận ảnh Wi-Fi Canon (FTP Server port 2121).'
-          : 'Đã tắt nhận ảnh Wi-Fi Canon (FTP).'
-      );
-      return next;
-    });
+    const next = !isWifiFtpEnabledRef.current;
+    isWifiFtpEnabledRef.current = next;
+    setIsWifiFtpEnabled(next);
+
+    const prefPath = `${FileSystem.documentDirectory ?? ''}${WIFI_FTP_PREF_FILE}`;
+    if (prefPath) {
+      void FileSystem.writeAsStringAsync(
+        prefPath,
+        JSON.stringify({ enabled: next })
+      ).catch(() => undefined);
+    }
+    onStatusMessageRef.current?.(
+      next
+        ? 'Đã bật nhận ảnh Wi-Fi Canon (FTP Server port 2121).'
+        : 'Đã tắt nhận ảnh Wi-Fi Canon (FTP).'
+    );
   }, []);
 
   const refreshWifiFtpStatus = useCallback(async () => {

@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Platform } from 'react-native';
 import { pickMedia, type Asset as MediaPickerAsset } from 'react-native-media-picker-kit';
-import * as MediaLibrary from 'expo-media-library';
+import * as MediaLibrary from 'expo-media-library/legacy';
 import * as FileSystem from 'expo-file-system/legacy';
 import type { ActiveSession, LocalPhotoItem } from '../types';
 import {
@@ -22,6 +22,7 @@ import {
 } from '../lib/usbOtg';
 import type { ReceivedWifiFtpPhoto } from '../lib/wifiFtp';
 import { SupabaseNotConfiguredError } from './useActiveSession';
+import { isSameUsbCameraStatus } from './useUsbCamera';
 
 const ACTIVE_PHOTOS_FILE = 'shotdrop_active_photos.json';
 
@@ -147,18 +148,26 @@ export function usePhotoSync({
   usbCameraConnected,
   setUsbCameraStatus,
 }: UsePhotoSyncOptions) {
+  const onShowToastRef = useRef(onShowToast);
+  onShowToastRef.current = onShowToast;
+  const onRequestConfigureSupabaseRef = useRef(onRequestConfigureSupabase);
+  onRequestConfigureSupabaseRef.current = onRequestConfigureSupabase;
+
   // Strictly contains ONLY photos verified as uploaded in the current session
   const [recentPhotos, setRecentPhotos] = useState<LocalPhotoItem[]>([]);
   const recentPhotosRef = useRef<LocalPhotoItem[]>(recentPhotos);
   recentPhotosRef.current = recentPhotos;
 
   const [selectedPhotoIds, setSelectedPhotoIds] = useState<string[]>([]);
-  const [uploadedPhotoIds, setUploadedPhotoIds] = useState<string[]>([]);
+  const uploadedPhotoIds = useMemo(
+    () => recentPhotos.map((p) => p.id),
+    [recentPhotos]
+  );
+  const sessionPhotosCount = recentPhotos.length;
   const [longPressedPhotoId, setLongPressedPhotoId] = useState<string | null>(
     null
   );
   const [uploading, setUploading] = useState<boolean>(false);
-  const [sessionPhotosCount, setSessionPhotosCount] = useState<number>(0);
   const [statusMessage, setStatusMessage] = useState<string>(
     'Chọn ảnh để upload và tạo mã QR'
   );
@@ -207,6 +216,7 @@ export function usePhotoSync({
     useState<number>(0);
   const [isSyncingCamera, setIsSyncingCamera] = useState<boolean>(false);
   const isSyncingCameraRef = useRef<boolean>(false);
+  const restoreSeqRef = useRef<number>(0);
 
   useEffect(() => {
     uploadingRef.current = uploading;
@@ -214,9 +224,6 @@ export function usePhotoSync({
 
   // Persist current session's uploaded photo list (metadata + cameraKeys) without base64 blobs
   useEffect(() => {
-    setUploadedPhotoIds(recentPhotos.map((p) => p.id));
-    setSessionPhotosCount(recentPhotos.length);
-
     const photosPath = `${FileSystem.documentDirectory ?? ''}${ACTIVE_PHOTOS_FILE}`;
     if (!photosPath) return;
 
@@ -368,6 +375,7 @@ export function usePhotoSync({
   // Restore session's uploaded photos on app relaunch (reconciling local metadata with Supabase)
   const restoreSessionPhotos = useCallback(
     async (session: ActiveSession) => {
+      const seq = ++restoreSeqRef.current;
       const photosPath = `${FileSystem.documentDirectory ?? ''}${ACTIVE_PHOTOS_FILE}`;
       const localById = new Map<string, LocalPhotoItem>();
       try {
@@ -388,54 +396,75 @@ export function usePhotoSync({
         // Ignore corrupt cache
       }
 
+      if (seq !== restoreSeqRef.current) return;
+
       try {
         const rows = await getStorageAdapter().listSessionPhotos(session.id);
+        if (seq !== restoreSeqRef.current) return;
 
         const restored: LocalPhotoItem[] = [];
+        const CHUNK_SIZE = 6;
+
+        for (let i = 0; i < rows.length; i += CHUNK_SIZE) {
+          const chunk = rows.slice(i, i + CHUNK_SIZE);
+          const chunkItems = await Promise.all(
+            chunk.map(async (row, offset) => {
+              const id = row.clientPhotoId || row.id;
+              const localMatch = localById.get(id);
+              let validLocalUri: string | null = null;
+              if (localMatch?.uri) {
+                try {
+                  const localInfo = await FileSystem.getInfoAsync(localMatch.uri);
+                  if (localInfo.exists && !localInfo.isDirectory) {
+                    validLocalUri = localMatch.uri;
+                  }
+                } catch {
+                  validLocalUri = null;
+                }
+              }
+              const displayUri =
+                validLocalUri ||
+                (await resolveRemotePhotoUriForDisplay(row.imageUrl, id));
+              const item: LocalPhotoItem = localMatch
+                ? {
+                    ...localMatch,
+                    uri: displayUri,
+                  }
+                : {
+                    id,
+                    uri: displayUri,
+                    filename:
+                      row.storagePath?.split('/').pop() ||
+                      `PHOTO_${i + offset + 1}.JPG`,
+                    creationTime: row.createdAt
+                      ? Date.parse(row.createdAt) || Date.now()
+                      : Date.now(),
+                  };
+              return { item, storagePath: row.storagePath ?? undefined };
+            })
+          );
+
+          if (seq !== restoreSeqRef.current) return;
+          for (const entry of chunkItems) {
+            restored.push(entry.item);
+          }
+        }
+
+        if (seq !== restoreSeqRef.current) return;
+
         uploadedIdsSetRef.current.clear();
         uploadedUrisSetRef.current.clear();
         uploadedCameraKeysSetRef.current.clear();
         uploadedMetaMapRef.current.clear();
 
-        for (const row of rows) {
-          const id = row.clientPhotoId || row.id;
-          const localMatch = localById.get(id);
-          let validLocalUri: string | null = null;
-          if (localMatch?.uri) {
-            try {
-              const localInfo = await FileSystem.getInfoAsync(localMatch.uri);
-              if (localInfo.exists && !localInfo.isDirectory) {
-                validLocalUri = localMatch.uri;
-              }
-            } catch {
-              validLocalUri = null;
-            }
-          }
-          const displayUri =
-            validLocalUri ||
-            (await resolveRemotePhotoUriForDisplay(row.imageUrl, id));
-          const item: LocalPhotoItem = localMatch
-            ? {
-                ...localMatch,
-                uri: displayUri,
-              }
-            : {
-                id,
-                uri: displayUri,
-                filename:
-                  row.storagePath?.split('/').pop() ||
-                  `PHOTO_${restored.length + 1}.JPG`,
-                creationTime: row.createdAt
-                  ? Date.parse(row.createdAt) || Date.now()
-                  : Date.now(),
-              };
-
-          restored.push(item);
+        for (let idx = 0; idx < restored.length; idx++) {
+          const item = restored[idx];
+          const row = rows[idx];
           uploadedIdsSetRef.current.add(item.id);
           if (item.uri) uploadedUrisSetRef.current.add(item.uri);
           if (item.cameraKey) uploadedCameraKeysSetRef.current.add(item.cameraKey);
           uploadedMetaMapRef.current.set(item.id, {
-            storagePath: row.storagePath ?? undefined,
+            storagePath: row?.storagePath ?? undefined,
           });
         }
 
@@ -446,6 +475,7 @@ export function usePhotoSync({
           );
         }
       } catch {
+        if (seq !== restoreSeqRef.current) return;
         const fallbackList = Array.from(localById.values());
         if (fallbackList.length > 0) {
           setRecentPhotos(fallbackList);
@@ -618,7 +648,7 @@ export function usePhotoSync({
           setStatusMessage(
             `Đã đồng bộ ${successCount} ảnh lên QR #${currentSession.qr_code_hash}`
           );
-          onShowToast(
+          onShowToastRef.current(
             'success',
             `Đã upload ${successCount} ảnh vào mã QR #${currentSession.qr_code_hash}!`
           );
@@ -626,13 +656,13 @@ export function usePhotoSync({
           setStatusMessage(
             `Đã lên ${successCount} ảnh, còn ${failedCount} ảnh lỗi — bấm Sync để thử lại.`
           );
-          onShowToast(
+          onShowToastRef.current(
             'error',
             `Đã lên ${successCount} ảnh, ${failedCount} ảnh lỗi — bấm "Sync ảnh mới nhất" để đẩy lại.`
           );
         } else if (failedCount > 0) {
           setStatusMessage(`Upload thất bại: ${lastItemError}`);
-          onShowToast(
+          onShowToastRef.current(
             'error',
             lastItemError
               ? `Upload thất bại: ${lastItemError}`
@@ -666,23 +696,18 @@ export function usePhotoSync({
             { text: 'Để sau', style: 'cancel' },
             {
               text: 'Nhập Anon Key',
-              onPress: onRequestConfigureSupabase,
+              onPress: () => onRequestConfigureSupabaseRef.current(),
             },
           ]);
         } else {
-          onShowToast('error', `Lỗi tạo phiên/upload: ${msg}`);
+          onShowToastRef.current('error', `Lỗi tạo phiên/upload: ${msg}`);
         }
       } finally {
         uploadingRef.current = false;
         setUploading(false);
       }
     },
-    [
-      ensureActiveSession,
-      onRequestConfigureSupabase,
-      onShowToast,
-      webOriginRef,
-    ]
+    [ensureActiveSession, webOriginRef]
   );
 
   // Delete one or multiple uploaded photos and sync removal across remote and local states
@@ -747,19 +772,19 @@ export function usePhotoSync({
         setSelectedPhotoIds((prev) => prev.filter((id) => !idSet.has(id)));
 
         setStatusMessage(`Đã xoá ${count} ảnh.`);
-        onShowToast(
+        onShowToastRef.current(
           'success',
           count > 1 ? `Đã xoá ${count} ảnh thành công!` : 'Đã xoá ảnh thành công!'
         );
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
-        onShowToast('error', `Xoá ảnh thất bại: ${msg}`);
+        onShowToastRef.current('error', `Xoá ảnh thất bại: ${msg}`);
       } finally {
         setIsDeletingPhotos(false);
         setDeletingCount(0);
       }
     },
-    [onShowToast, webOriginRef]
+    [webOriginRef]
   );
 
   // Pick photos strictly from phone library using react-native-media-picker-kit (no gallery permission prompt needed)
@@ -827,12 +852,12 @@ export function usePhotoSync({
       setCameraCardUnsyncedCount(unsynced);
       setCameraCardPhotos(hydrated);
       if (summary.error) {
-        onShowToast('error', summary.error);
+        onShowToastRef.current('error', summary.error);
       }
     } finally {
       setIsLoadingCameraPhotos(false);
     }
-  }, [isCardPhotoUploaded, onShowToast]);
+  }, [isCardPhotoUploaded]);
 
   // Shared helper: import selected card photo targets in manageable chunks and push to active/new QR
   const importAndUploadCardTargets = useCallback(
@@ -851,7 +876,7 @@ export function usePhotoSync({
 
         const res = await importCameraHandles(handles);
         if (res.error) {
-          onShowToast('error', res.error);
+          onShowToastRef.current('error', res.error);
         }
 
         const importedItems = res.photos
@@ -870,13 +895,13 @@ export function usePhotoSync({
       }
 
       if (totalImported === 0) {
-        onShowToast(
+        onShowToastRef.current(
           'info',
           'Không có ảnh mới nào cần upload từ thẻ nhớ máy ảnh.'
         );
       }
     },
-    [onShowToast, uploadPhotosBatch]
+    [uploadPhotosBatch]
   );
 
   // Auto-sync un-uploaded photos comparing card photo list against current session's recentPhotos
@@ -893,7 +918,7 @@ export function usePhotoSync({
           setStatusMessage('Đang so sánh danh sách ảnh thẻ nhớ với phiên QR...');
           const summary = await getCameraPhotosSummary(0);
           if (summary.error) {
-            onShowToast('error', summary.error);
+            onShowToastRef.current('error', summary.error);
             return;
           }
 
@@ -903,7 +928,7 @@ export function usePhotoSync({
               (!onlySinceBaseline || !isItemInBaseline(item))
           );
           if (missing.length === 0) {
-            onShowToast(
+            onShowToastRef.current(
               'info',
               onlySinceBaseline
                 ? 'Không có ảnh mới chụp nào chưa đồng bộ từ máy ảnh.'
@@ -928,7 +953,7 @@ export function usePhotoSync({
           );
           const toPull = limit > 0 ? jpegFiles.slice(-limit) : jpegFiles;
           if (toPull.length === 0) {
-            onShowToast(
+            onShowToastRef.current(
               'info',
               onlySinceBaseline
                 ? 'Không có ảnh mới nào trong thư mục OTG.'
@@ -961,7 +986,6 @@ export function usePhotoSync({
       importAndUploadCardTargets,
       isCardPhotoUploaded,
       isItemInBaseline,
-      onShowToast,
       otgDirectoryUri,
       uploadPhotosBatch,
     ]
@@ -982,11 +1006,11 @@ export function usePhotoSync({
         const summary = await getCameraPhotosSummary(0);
 
         if (summary.error) {
-          onShowToast('error', summary.error);
+          onShowToastRef.current('error', summary.error);
           return;
         }
         if (summary.totalCount === 0) {
-          onShowToast('info', 'Chưa có ảnh JPEG nào trên thẻ nhớ máy ảnh.');
+          onShowToastRef.current('info', 'Chưa có ảnh JPEG nào trên thẻ nhớ máy ảnh.');
           setStatusMessage('Thẻ nhớ máy ảnh hiện chưa có ảnh JPEG.');
           return;
         }
@@ -1049,7 +1073,6 @@ export function usePhotoSync({
     importAndUploadCardTargets,
     isCardPhotoUploaded,
     isItemInBaseline,
-    onShowToast,
     openCameraPhotoPicker,
     otgDirectoryUri,
     syncCameraUnsyncedBatch,
@@ -1065,21 +1088,21 @@ export function usePhotoSync({
         setStatusMessage(`Đang chép ${handles.length} ảnh từ máy ảnh USB OTG...`);
         const res = await importCameraHandles(handles);
         if (res.error) {
-          onShowToast('error', res.error);
+          onShowToastRef.current('error', res.error);
         }
         const items = res.photos.map(mapImportedOtgPhoto);
         setIsCameraPickerVisible(false);
         if (items.length > 0) {
           await uploadPhotosBatch(items);
         } else {
-          onShowToast('error', 'Không chép được ảnh đã chọn từ máy ảnh.');
+          onShowToastRef.current('error', 'Không chép được ảnh đã chọn từ máy ảnh.');
         }
       } finally {
         isSyncingCameraRef.current = false;
         setIsSyncingCamera(false);
       }
     },
-    [onShowToast, uploadPhotosBatch]
+    [uploadPhotosBatch]
   );
 
   // Unified Upload Button handler:
@@ -1126,7 +1149,9 @@ export function usePhotoSync({
         manualRequest: true,
         fetchRecentCount: count,
       });
-      setUsbCameraStatus(status);
+      setUsbCameraStatus((prev) =>
+        isSameUsbCameraStatus(prev, status) ? prev : status
+      );
       if (imported.length === 0) {
         Alert.alert(
           'Không tìm thấy ảnh JPEG trên máy ảnh',
@@ -1157,7 +1182,9 @@ export function usePhotoSync({
             manualRequest: false,
             fetchRecentCount: 0,
           });
-          setUsbCameraStatus(status);
+          setUsbCameraStatus((prev) =>
+            isSameUsbCameraStatus(prev, status) ? prev : status
+          );
 
           if (status.connected && newPhotos.length > 0) {
             const newItems = newPhotos.map(mapImportedOtgPhoto);
@@ -1230,22 +1257,23 @@ export function usePhotoSync({
   }, []);
 
   const handleSelectAll = useCallback(() => {
-    const allIds = recentPhotos.map((p) => p.id);
+    const allIds = recentPhotosRef.current.map((p) => p.id);
     setSelectedPhotoIds(allIds);
-  }, [recentPhotos]);
+  }, []);
 
   const handleSelectAllUploaded = useCallback(() => {
-    const uploadedInGrid = recentPhotos
+    const uploadedInGrid = recentPhotosRef.current
       .filter((p) => isPhotoUploaded(p))
       .map((p) => p.id);
     setSelectedPhotoIds(uploadedInGrid);
-  }, [isPhotoUploaded, recentPhotos]);
+  }, [isPhotoUploaded]);
 
   const clearSelection = useCallback(() => {
     setSelectedPhotoIds([]);
   }, []);
 
   const clearSessionPhotos = useCallback(() => {
+    restoreSeqRef.current += 1;
     pendingUploadQueueRef.current = [];
 
     // Advance OTG baseline checkpoint to cover all photos already uploaded/on card before ending session,
@@ -1278,9 +1306,7 @@ export function usePhotoSync({
 
     setRecentPhotos([]);
     setSelectedPhotoIds([]);
-    setUploadedPhotoIds([]);
     setFailedWifiPhotos([]);
-    setSessionPhotosCount(0);
     uploadedIdsSetRef.current.clear();
     uploadedUrisSetRef.current.clear();
     uploadedCameraKeysSetRef.current.clear();

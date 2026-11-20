@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   ChevronLeftIcon,
   ChevronRightIcon,
@@ -63,6 +63,10 @@ export function PhotoLightboxModal({
     url: string;
     hasPerson: boolean;
   } | null>(null);
+
+  const handleDecoded = useCallback(() => {
+    setDecodedTick((n) => n + 1);
+  }, []);
 
   const cachedDecoded = getCachedDecodedMedia(imageUrl);
   const previewThumb = cachedDecoded?.objectUrl;
@@ -165,7 +169,7 @@ export function PhotoLightboxModal({
             alt="Ảnh sự kiện kích thước gốc"
             filenameHint={`shotdrop_${photoId}.jpg`}
             loading="eager"
-            onDecoded={() => setDecodedTick((n) => n + 1)}
+            onDecoded={handleDecoded}
             style={{
               WebkitTouchCallout: 'default',
               WebkitUserSelect: 'auto',

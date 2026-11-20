@@ -50,16 +50,23 @@ export const SidebarRail: React.FC<SidebarRailProps> = ({
   const [pairCode, setPairCode] = useState('');
   const [newTitle, setNewTitle] = useState('');
   const [copiedUrl, setCopiedUrl] = useState(false);
+  const [confirmEndId, setConfirmEndId] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const guestUrl = activeSession ? buildGuestUrl(activeSession.qr_code_hash) : '';
   const isPro = entitlements.plan === 'pro';
 
   useEffect(() => {
-    if (activeAction !== 'none') {
-      window.setTimeout(() => inputRef.current?.focus(), 30);
-    }
+    if (activeAction === 'none') return;
+    const timer = window.setTimeout(() => inputRef.current?.focus(), 30);
+    return () => window.clearTimeout(timer);
   }, [activeAction]);
+
+  useEffect(() => {
+    if (!confirmEndId) return;
+    const timer = window.setTimeout(() => setConfirmEndId(null), 4000);
+    return () => window.clearTimeout(timer);
+  }, [confirmEndId]);
 
   const handleCopy = async () => {
     if (!guestUrl) return;
@@ -217,6 +224,7 @@ export const SidebarRail: React.FC<SidebarRailProps> = ({
               <input
                 ref={inputRef}
                 type="text"
+                aria-label="Tên phiên chụp mới"
                 value={newTitle}
                 onChange={(e) => setNewTitle(e.target.value)}
                 placeholder="Tên phiên (để trống tạo nhanh)..."
@@ -251,6 +259,7 @@ export const SidebarRail: React.FC<SidebarRailProps> = ({
               <input
                 ref={inputRef}
                 type="text"
+                aria-label="Mã ghép 6 ký tự từ Mobile"
                 value={pairCode}
                 onChange={(e) => setPairCode(e.target.value.toUpperCase())}
                 maxLength={8}
@@ -302,7 +311,11 @@ export const SidebarRail: React.FC<SidebarRailProps> = ({
                 >
                   <button
                     type="button"
-                    onClick={() => onSelectSession(item)}
+                    aria-current={selected ? 'true' : undefined}
+                    onClick={() => {
+                      setConfirmEndId(null);
+                      onSelectSession(item);
+                    }}
                     className="flex-1 min-w-0 text-left cursor-pointer"
                   >
                     <div className="flex items-center gap-1.5">
@@ -335,19 +348,33 @@ export const SidebarRail: React.FC<SidebarRailProps> = ({
                       )}
                     </div>
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => void onEndSession(item)}
-                    aria-label={`Kết thúc ${item.event_name}`}
-                    title="Kết thúc phiên"
-                    className={`p-1.5 rounded-lg opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 transition-opacity cursor-pointer shrink-0 ${
-                      selected
-                        ? 'hover:bg-white/15 text-[#D6D6D1] hover:text-white'
-                        : 'hover:bg-[#FEE2E2] text-[#686761] hover:text-[#DC2626]'
-                    }`}
-                  >
-                    <Trash2 className="w-3.5 h-3.5" strokeWidth={1.85} />
-                  </button>
+                  {confirmEndId === item.id ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setConfirmEndId(null);
+                        void onEndSession(item);
+                      }}
+                      aria-label={`Xác nhận xoá ${item.event_name}`}
+                      className="px-2 h-7 rounded-lg bg-[#DC2626] hover:bg-[#B91C1C] text-white text-[10.5px] font-bold cursor-pointer shrink-0 transition-colors"
+                    >
+                      Xoá?
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmEndId(item.id)}
+                      aria-label={`Kết thúc ${item.event_name}`}
+                      title="Kết thúc phiên"
+                      className={`p-1.5 rounded-lg opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 transition-opacity cursor-pointer shrink-0 ${
+                        selected
+                          ? 'hover:bg-white/15 text-[#D6D6D1] hover:text-white'
+                          : 'hover:bg-[#FEE2E2] text-[#686761] hover:text-[#DC2626]'
+                      }`}
+                    >
+                      <Trash2 className="w-3.5 h-3.5" strokeWidth={1.85} />
+                    </button>
+                  )}
                 </div>
               );
             })

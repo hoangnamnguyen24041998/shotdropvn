@@ -123,7 +123,7 @@ export function FilterStrip({
               type="button"
               aria-pressed={isActive}
               onClick={() => onSelectFilter(preset.id)}
-              className={`group flex flex-col items-center gap-1 p-1 rounded-xl border transition-all active:scale-[0.97] cursor-pointer min-w-0 ${
+              className={`group flex flex-col items-center gap-1 p-1 rounded-xl border transition-[background-color,border-color,transform] active:scale-[0.97] cursor-pointer min-w-0 ${
                 isDark
                   ? isActive
                     ? 'bg-white/18 border-white ring-1 ring-white/80'

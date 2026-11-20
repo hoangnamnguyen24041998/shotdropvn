@@ -10,8 +10,12 @@ const DURATION_OPTIONS = [
   { months: 12, label: '12 tháng' },
 ] as const;
 
+const VND_FORMATTER = new Intl.NumberFormat('vi-VN', {
+  maximumFractionDigits: 0,
+});
+
 function formatVnd(amount: number): string {
-  return `${new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 0 }).format(amount)}đ`;
+  return `${VND_FORMATTER.format(amount)}đ`;
 }
 
 function buildSePayQrUrl(order: ProPaymentOrder): string {
@@ -80,24 +84,29 @@ export const ProSePayCheckout: React.FC<ProSePayCheckoutProps> = ({
     }
   }, []);
 
+  const orderId = order?.id ?? null;
+  const isOrderPaid = order?.status === 'paid';
+
   useEffect(() => {
-    if (!order || order.status === 'paid') return;
+    if (!orderId || isOrderPaid) return;
+    let alive = true;
 
     const markPaid = () => {
+      if (!alive) return;
       setOrder((prev) => (prev ? { ...prev, status: 'paid' } : prev));
       setJustPaid(true);
       void onUpgradedRef.current?.();
     };
 
     const channel = supabase
-      .channel(`desktop_pro_order_${order.id}`)
+      .channel(`desktop_pro_order_${orderId}`)
       .on(
         'postgres_changes',
         {
           event: 'UPDATE',
           schema: 'public',
           table: 'pro_payment_orders',
-          filter: `id=eq.${order.id}`,
+          filter: `id=eq.${orderId}`,
         },
         (payload) => {
           const updated = payload.new as Partial<ProPaymentOrder> | null;
@@ -112,20 +121,21 @@ export const ProSePayCheckout: React.FC<ProSePayCheckoutProps> = ({
       void supabase
         .from('pro_payment_orders')
         .select('status')
-        .eq('id', order.id)
+        .eq('id', orderId)
         .maybeSingle()
         .then(({ data }) => {
-          if (data?.status === 'paid') {
+          if (alive && data?.status === 'paid') {
             markPaid();
           }
         });
     }, 5000);
 
     return () => {
+      alive = false;
       window.clearInterval(poll);
       void supabase.removeChannel(channel);
     };
-  }, [order, userId]);
+  }, [isOrderPaid, orderId]);
 
   const totalAmount = PRO_MONTHLY_PRICE_VND * selectedMonths;
 
@@ -153,6 +163,7 @@ export const ProSePayCheckout: React.FC<ProSePayCheckoutProps> = ({
             <button
               key={opt.months}
               type="button"
+              aria-pressed={active}
               onClick={() => {
                 setSelectedMonths(opt.months);
                 setOrder(null);
@@ -215,6 +226,8 @@ export const ProSePayCheckout: React.FC<ProSePayCheckoutProps> = ({
               <img
                 src={buildSePayQrUrl(order)}
                 alt={`VietQR ${order.order_code}`}
+                width={192}
+                height={192}
                 className="w-48 h-48 object-contain rounded-lg"
               />
             </div>
@@ -237,6 +250,7 @@ export const ProSePayCheckout: React.FC<ProSePayCheckoutProps> = ({
               <span className="text-[#686761]">Số tài khoản</span>
               <button
                 type="button"
+                aria-label="Sao chép số tài khoản"
                 onClick={() => void handleCopy('acc', order.account_number)}
                 className="inline-flex items-center gap-1.5 font-bold text-[#111110] tabular-nums cursor-pointer"
               >
@@ -260,6 +274,7 @@ export const ProSePayCheckout: React.FC<ProSePayCheckoutProps> = ({
               <span className="text-[#166534] font-semibold">Nội dung CK</span>
               <button
                 type="button"
+                aria-label="Sao chép nội dung chuyển khoản"
                 onClick={() => void handleCopy('code', order.order_code)}
                 className="inline-flex items-center gap-1.5 font-extrabold text-[#166534] tracking-wider tabular-nums cursor-pointer"
               >

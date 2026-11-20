@@ -19,7 +19,7 @@ export function ShareLinkButton({
       type="button"
       onClick={onCopy}
       aria-live="polite"
-      className={`min-h-[40px] px-4 py-2 rounded-full border text-xs font-bold inline-flex items-center gap-2 transition-all active:scale-[0.97] cursor-pointer shrink-0 ${
+      className={`min-h-[40px] px-4 py-2 rounded-full border text-xs font-bold inline-flex items-center gap-2 transition-[background-color,border-color,color,box-shadow,transform] active:scale-[0.97] cursor-pointer shrink-0 ${
         copied
           ? 'bg-emerald-600 border-emerald-600 text-white shadow-sm'
           : 'bg-white hover:bg-stone-50 border-stone-200/95 hover:border-stone-300 text-stone-900 shadow-2xs hover:shadow-xs'

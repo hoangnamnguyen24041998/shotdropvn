@@ -174,14 +174,17 @@ export function useUserMenuController(params: UseUserMenuControllerParams) {
     onClose();
   }, [authView, onClearFeedback, onClose, screen]);
 
+  const handleBackPressRef = useRef(handleBackPress);
+  handleBackPressRef.current = handleBackPress;
+
   useEffect(() => {
     if (!visible || Platform.OS !== 'android') return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      handleBackPress();
+      handleBackPressRef.current();
       return true;
     });
     return () => sub.remove();
-  }, [handleBackPress, visible]);
+  }, [visible]);
 
   const otaBusy = isCheckingOta || isDownloadingOta;
   const isPro = Boolean(user) && entitlements.plan === 'pro';

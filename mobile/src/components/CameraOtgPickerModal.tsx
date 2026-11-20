@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Dimensions,
@@ -26,6 +26,69 @@ import {
 import { colors, radii, spacing } from '../theme/tokens';
 import type { ActiveSession } from '../types';
 
+const CAMERA_SNAP_POINTS = [0.86, 0.94];
+const cameraPhotoKeyExtractor = (item: CameraCardPhotoItem) => `cam-${item.handle}`;
+
+type ModalStyles = ReturnType<typeof createModalStyles>;
+
+interface CameraCardTileProps {
+  item: CameraCardPhotoItem;
+  isSelected: boolean;
+  thumbUri?: string;
+  syncing: boolean;
+  modalStyles: ModalStyles;
+  onToggle: (handle: number) => void;
+}
+
+const CameraCardTile = memo(function CameraCardTile({
+  item,
+  isSelected,
+  thumbUri,
+  syncing,
+  modalStyles,
+  onToggle,
+}: CameraCardTileProps) {
+  return (
+    <Pressable
+      onPress={() => onToggle(item.handle)}
+      disabled={syncing}
+      style={[modalStyles.tile, isSelected && modalStyles.tileSelected]}
+    >
+      {thumbUri ? (
+        <Image
+          source={{ uri: thumbUri }}
+          style={modalStyles.tileImg}
+          resizeMode="cover"
+        />
+      ) : (
+        <View style={modalStyles.tilePlaceholder}>
+          <CameraApertureIcon size={18} color={colors.textMuted} />
+          <Text style={modalStyles.tileFileName} numberOfLines={1}>
+            {item.filename}
+          </Text>
+        </View>
+      )}
+
+      {item.alreadyUploaded ? (
+        <View style={modalStyles.uploadedBadge}>
+          <Text style={modalStyles.uploadedBadgeText}>Đã lên QR</Text>
+        </View>
+      ) : null}
+
+      <View
+        style={[
+          modalStyles.checkCircle,
+          isSelected && modalStyles.checkCircleSelected,
+        ]}
+      >
+        {isSelected ? (
+          <CheckIcon size={11} color={colors.textInverse} />
+        ) : null}
+      </View>
+    </Pressable>
+  );
+});
+
 interface CameraOtgPickerModalProps {
   visible: boolean;
   cameraName: string | null;
@@ -35,6 +98,7 @@ interface CameraOtgPickerModalProps {
   unsyncedCount: number;
   loading: boolean;
   syncing: boolean;
+  themeVersion?: number;
   onClose: () => void;
   onUploadHandles: (handles: number[]) => void;
   onSyncUnsynced: (limit: number) => void;
@@ -50,17 +114,20 @@ export const CameraOtgPickerModal: React.FC<CameraOtgPickerModalProps> = ({
   unsyncedCount,
   loading,
   syncing,
+  themeVersion = 0,
   onClose,
   onUploadHandles,
   onSyncUnsynced,
   onSwitchToPhoneGallery,
 }) => {
+  const modalStyles = useMemo(() => createModalStyles(), [themeVersion]);
   const [selectedHandles, setSelectedHandles] = useState<number[]>([]);
   const [thumbMap, setThumbMap] = useState<Record<number, string>>({});
   const [androidBottomInset, setAndroidBottomInset] = useState<number>(
     Platform.OS === 'android' ? 48 : 0
   );
   const abortThumbLoadRef = useRef<boolean>(false);
+  const loadedThumbsRef = useRef<Set<number>>(new Set());
 
   // Measure Android system navigation bar bottom inset so footer clears hardware/gesture bar
   useEffect(() => {
@@ -88,11 +155,14 @@ export const CameraOtgPickerModal: React.FC<CameraOtgPickerModalProps> = ({
     }
     abortThumbLoadRef.current = false;
     const initialMap: Record<number, string> = {};
+    const initialLoaded = new Set<number>();
     for (const p of photos) {
       if (p.thumbUri) {
         initialMap[p.handle] = p.thumbUri;
+        initialLoaded.add(p.handle);
       }
     }
+    loadedThumbsRef.current = initialLoaded;
     setThumbMap(initialMap);
   }, [photos, visible]);
 
@@ -102,7 +172,7 @@ export const CameraOtgPickerModal: React.FC<CameraOtgPickerModalProps> = ({
 
     let cancelled = false;
     const missing = photos
-      .filter((p) => !p.thumbUri && !thumbMap[p.handle])
+      .filter((p) => !p.thumbUri && !loadedThumbsRef.current.has(p.handle))
       .slice(0, 60);
 
     if (missing.length === 0) return;
@@ -113,6 +183,7 @@ export const CameraOtgPickerModal: React.FC<CameraOtgPickerModalProps> = ({
         const uri = await getCameraPhotoThumbnail(item.handle);
         if (cancelled || abortThumbLoadRef.current) break;
         if (uri) {
+          loadedThumbsRef.current.add(item.handle);
           setThumbMap((prev) => ({ ...prev, [item.handle]: uri }));
         }
       }
@@ -124,13 +195,32 @@ export const CameraOtgPickerModal: React.FC<CameraOtgPickerModalProps> = ({
     };
   }, [loading, photos, syncing, visible]);
 
-  const toggleHandle = (handle: number) => {
+  const selectedHandleSet = useMemo(
+    () => new Set(selectedHandles),
+    [selectedHandles]
+  );
+
+  const toggleHandle = useCallback((handle: number) => {
     setSelectedHandles((prev) =>
       prev.includes(handle)
         ? prev.filter((h) => h !== handle)
         : [...prev, handle]
     );
-  };
+  }, []);
+
+  const renderCameraTile = useCallback(
+    ({ item }: { item: CameraCardPhotoItem }) => (
+      <CameraCardTile
+        item={item}
+        isSelected={selectedHandleSet.has(item.handle)}
+        thumbUri={thumbMap[item.handle] ?? item.thumbUri}
+        syncing={syncing}
+        modalStyles={modalStyles}
+        onToggle={toggleHandle}
+      />
+    ),
+    [modalStyles, selectedHandleSet, syncing, thumbMap, toggleHandle]
+  );
 
   const quickSyncCount = unsyncedCount > 15 ? 15 : unsyncedCount;
 
@@ -139,7 +229,7 @@ export const CameraOtgPickerModal: React.FC<CameraOtgPickerModalProps> = ({
       visible={visible}
       onClose={onClose}
       preventDismiss={syncing}
-      snapPoints={[0.86, 0.94]}
+      snapPoints={CAMERA_SNAP_POINTS}
       initialSnapIndex={1}
       contentContainerStyle={modalStyles.sheet}
     >
@@ -227,67 +317,14 @@ export const CameraOtgPickerModal: React.FC<CameraOtgPickerModalProps> = ({
           ) : (
             <FlatList
               data={photos}
-              keyExtractor={(item) => `cam-${item.handle}`}
+              keyExtractor={cameraPhotoKeyExtractor}
               numColumns={3}
               initialNumToRender={15}
               maxToRenderPerBatch={9}
               windowSize={5}
               columnWrapperStyle={modalStyles.gridRow}
               contentContainerStyle={modalStyles.gridContent}
-              renderItem={({ item }) => {
-                const isSelected = selectedHandles.includes(item.handle);
-                const thumbUri = thumbMap[item.handle] ?? item.thumbUri;
-                return (
-                  <Pressable
-                    onPress={() => toggleHandle(item.handle)}
-                    disabled={syncing}
-                    style={[
-                      modalStyles.tile,
-                      isSelected && modalStyles.tileSelected,
-                    ]}
-                  >
-                    {thumbUri ? (
-                      <Image
-                        source={{ uri: thumbUri }}
-                        style={modalStyles.tileImg}
-                        resizeMode="cover"
-                      />
-                    ) : (
-                      <View style={modalStyles.tilePlaceholder}>
-                        <CameraApertureIcon
-                          size={18}
-                          color={colors.textMuted}
-                        />
-                        <Text
-                          style={modalStyles.tileFileName}
-                          numberOfLines={1}
-                        >
-                          {item.filename}
-                        </Text>
-                      </View>
-                    )}
-
-                    {item.alreadyUploaded && (
-                      <View style={modalStyles.uploadedBadge}>
-                        <Text style={modalStyles.uploadedBadgeText}>
-                          Đã lên QR
-                        </Text>
-                      </View>
-                    )}
-
-                    <View
-                      style={[
-                        modalStyles.checkCircle,
-                        isSelected && modalStyles.checkCircleSelected,
-                      ]}
-                    >
-                      {isSelected && (
-                        <CheckIcon size={11} color={colors.textInverse} />
-                      )}
-                    </View>
-                  </Pressable>
-                );
-              }}
+              renderItem={renderCameraTile}
             />
           )}
 
@@ -336,7 +373,8 @@ export const CameraOtgPickerModal: React.FC<CameraOtgPickerModalProps> = ({
   );
 };
 
-const modalStyles = StyleSheet.create({
+function createModalStyles() {
+  return StyleSheet.create({
   backdrop: {
     flex: 1,
     backgroundColor: 'rgba(17, 17, 16, 0.55)',
@@ -527,4 +565,5 @@ const modalStyles = StyleSheet.create({
   pressed: {
     opacity: 0.85,
   },
-});
+  });
+}

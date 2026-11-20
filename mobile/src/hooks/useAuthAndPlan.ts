@@ -264,12 +264,14 @@ export function useAuthAndPlan(options?: {
   const applyAuthenticatedSession = useCallback(
     async (session: Session | null, authUser: User | null, toastLabel?: string) => {
       if (!session || !authUser) return false;
-      await persistTokens({
-        access_token: session.access_token,
-        refresh_token: session.refresh_token,
-      });
-      await hydrateUserProfile(authUser);
-      await refreshEntitlements();
+      await Promise.all([
+        persistTokens({
+          access_token: session.access_token,
+          refresh_token: session.refresh_token,
+        }),
+        hydrateUserProfile(authUser),
+        refreshEntitlements(),
+      ]);
       if (toastLabel) {
         notifyAuth('success', toastLabel);
       }

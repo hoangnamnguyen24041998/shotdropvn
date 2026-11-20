@@ -146,31 +146,32 @@ export async function pollActiveSessionState(
 
   const { sessionsTable, photosTable } = webBackendConfig.supabase;
   if (currentSessionId) {
-    const { data: remoteSession, error: sessErr } = await supabase
-      .from(sessionsTable)
-      .select(
-        'id, event_name, qr_code_hash, created_at, is_active, ended_at, auto_end_at'
-      )
-      .eq('id', currentSessionId)
-      .maybeSingle();
+    const [sessionRes, photosRes] = await Promise.all([
+      supabase
+        .from(sessionsTable)
+        .select(
+          'id, event_name, qr_code_hash, created_at, is_active, ended_at, auto_end_at'
+        )
+        .eq('id', currentSessionId)
+        .maybeSingle(),
+      supabase
+        .from(photosTable)
+        .select('id, session_id, image_url, created_at')
+        .eq('session_id', currentSessionId)
+        .order('created_at', { ascending: false }),
+    ]);
 
-    if (sessErr) return null;
+    if (sessionRes.error) return null;
 
-    if (isSessionExpired(remoteSession as SessionRecord | null)) {
+    if (isSessionExpired(sessionRes.data as SessionRecord | null)) {
       return { sessionEnded: true };
     }
 
-    const { data: freshPhotos, error: photoErr } = await supabase
-      .from(photosTable)
-      .select('id, session_id, image_url, created_at')
-      .eq('session_id', currentSessionId)
-      .order('created_at', { ascending: false });
-
-    if (photoErr || !freshPhotos) return null;
+    if (photosRes.error || !photosRes.data) return null;
     return {
       sessionEnded: false,
-      session: remoteSession as SessionRecord,
-      photos: freshPhotos as PhotoRecord[],
+      session: sessionRes.data as SessionRecord,
+      photos: photosRes.data as PhotoRecord[],
     };
   }
 

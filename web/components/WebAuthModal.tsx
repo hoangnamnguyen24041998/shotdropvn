@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useId, useState } from 'react';
 import { GoogleBrandIcon } from './WebBrandIcons';
 import { CloseIcon } from './WebIcons';
 import {
@@ -86,6 +86,9 @@ export const WebAuthModal: React.FC<WebAuthModalProps> = ({
   const [emailOtpSent, setEmailOtpSent] = useState(false);
   const [emailOtp, setEmailOtp] = useState('');
 
+  const formId = useId();
+  const titleId = `${formId}-title`;
+
   const [editing, setEditing] = useState(false);
   const [planRefreshing, setPlanRefreshing] = useState(false);
   const [editName, setEditName] = useState('');
@@ -97,17 +100,24 @@ export const WebAuthModal: React.FC<WebAuthModalProps> = ({
     if (!visible) {
       setAuthView('signin');
       setEditing(false);
+      return;
     }
-  }, [visible]);
 
-  useEffect(() => {
-    if (profile && !editing) {
-      setEditName(profile.displayName || '');
-      setEditUsername(profile.username || '');
-      setEditStudio(profile.studioName || '');
-      setEditPhone(profile.phoneOrZalo || profile.phone || '');
-    }
-  }, [editing, profile]);
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [onClose, visible]);
 
   useEffect(() => {
     if (cooldown <= 0) return;
@@ -167,7 +177,7 @@ export const WebAuthModal: React.FC<WebAuthModalProps> = ({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Tài khoản ShotDropVN"
+      aria-labelledby={titleId}
       className="fixed inset-0 z-50 bg-black/35 backdrop-blur-[2px] flex justify-end"
     >
       <div
@@ -194,7 +204,10 @@ export const WebAuthModal: React.FC<WebAuthModalProps> = ({
                 ← Quay lại
               </button>
             )}
-            <h2 className="text-lg font-extrabold tracking-tight text-stone-900 truncate">
+            <h2
+              id={titleId}
+              className="text-lg font-extrabold tracking-tight text-stone-900 truncate"
+            >
               {panelTitle}
             </h2>
           </div>
@@ -210,7 +223,7 @@ export const WebAuthModal: React.FC<WebAuthModalProps> = ({
         </div>
 
         {/* Scrollable Content */}
-        <div className="flex-1 overflow-y-auto px-6 py-6 space-y-5">
+        <div className="flex-1 overflow-y-auto overscroll-contain px-6 py-6 space-y-5">
           {errorMsg && (
             <div
               role="alert"
@@ -234,12 +247,29 @@ export const WebAuthModal: React.FC<WebAuthModalProps> = ({
           {/* ==================== SIGNED IN ==================== */}
           {profile ? (
             editing ? (
-              <div className="rounded-2xl bg-white border border-stone-200 p-5 space-y-3.5">
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void onUpdateProfile({
+                    displayName: editName,
+                    username: editUsername,
+                    studioName: editStudio,
+                    phoneOrZalo: editPhone,
+                  }).then((ok) => {
+                    if (ok) setEditing(false);
+                  });
+                }}
+                className="rounded-2xl bg-white border border-stone-200 p-5 space-y-3.5"
+              >
                 <div className="space-y-1">
-                  <label className="block text-xs font-bold text-stone-600">
+                  <label
+                    htmlFor={`${formId}-edit-name`}
+                    className="block text-xs font-bold text-stone-600"
+                  >
                     Tên hiển thị
                   </label>
                   <input
+                    id={`${formId}-edit-name`}
                     type="text"
                     value={editName}
                     onChange={(e) => setEditName(e.target.value)}
@@ -248,10 +278,14 @@ export const WebAuthModal: React.FC<WebAuthModalProps> = ({
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="block text-xs font-bold text-stone-600">
+                  <label
+                    htmlFor={`${formId}-edit-username`}
+                    className="block text-xs font-bold text-stone-600"
+                  >
                     @username
                   </label>
                   <input
+                    id={`${formId}-edit-username`}
                     type="text"
                     value={editUsername}
                     onChange={(e) => setEditUsername(e.target.value)}
@@ -260,10 +294,14 @@ export const WebAuthModal: React.FC<WebAuthModalProps> = ({
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="block text-xs font-bold text-stone-600">
+                  <label
+                    htmlFor={`${formId}-edit-studio`}
+                    className="block text-xs font-bold text-stone-600"
+                  >
                     Tên Studio
                   </label>
                   <input
+                    id={`${formId}-edit-studio`}
                     type="text"
                     value={editStudio}
                     onChange={(e) => setEditStudio(e.target.value)}
@@ -272,10 +310,14 @@ export const WebAuthModal: React.FC<WebAuthModalProps> = ({
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="block text-xs font-bold text-stone-600">
+                  <label
+                    htmlFor={`${formId}-edit-phone`}
+                    className="block text-xs font-bold text-stone-600"
+                  >
                     SĐT / Zalo
                   </label>
                   <input
+                    id={`${formId}-edit-phone`}
                     type="tel"
                     value={editPhone}
                     onChange={(e) => setEditPhone(e.target.value)}
@@ -284,23 +326,13 @@ export const WebAuthModal: React.FC<WebAuthModalProps> = ({
                   />
                 </div>
                 <button
-                  type="button"
+                  type="submit"
                   disabled={loading}
-                  onClick={() =>
-                    void onUpdateProfile({
-                      displayName: editName,
-                      username: editUsername,
-                      studioName: editStudio,
-                      phoneOrZalo: editPhone,
-                    }).then((ok) => {
-                      if (ok) setEditing(false);
-                    })
-                  }
                   className="w-full h-11 rounded-xl bg-stone-900 hover:bg-black text-white text-sm font-bold cursor-pointer disabled:opacity-50"
                 >
                   {loading ? 'Đang lưu...' : 'Lưu hồ sơ'}
                 </button>
-              </div>
+              </form>
             ) : (
               <div className="space-y-4">
                 <div className="rounded-2xl bg-white border border-stone-200 p-5 flex items-center justify-between gap-3">
@@ -368,6 +400,10 @@ export const WebAuthModal: React.FC<WebAuthModalProps> = ({
                     type="button"
                     onClick={() => {
                       onClearMessages();
+                      setEditName(profile.displayName || '');
+                      setEditUsername(profile.username || '');
+                      setEditStudio(profile.studioName || '');
+                      setEditPhone(profile.phoneOrZalo || profile.phone || '');
                       setEditing(true);
                     }}
                     className="flex-1 h-11 rounded-xl bg-white border border-stone-300 hover:bg-stone-50 text-stone-900 text-sm font-semibold cursor-pointer"
@@ -449,9 +485,15 @@ export const WebAuthModal: React.FC<WebAuthModalProps> = ({
 
               {authView === 'signin' ? (
                 <div className="space-y-3">
-                  <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-stone-200/75">
+                  <div
+                    role="tablist"
+                    aria-label="Phương thức đăng nhập"
+                    className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-stone-200/75"
+                  >
                     <button
                       type="button"
+                      role="tab"
+                      aria-selected={signInMethod === 'account'}
                       onClick={() => {
                         onClearMessages();
                         setSignInMethod('account');
@@ -466,6 +508,8 @@ export const WebAuthModal: React.FC<WebAuthModalProps> = ({
                     </button>
                     <button
                       type="button"
+                      role="tab"
+                      aria-selected={signInMethod === 'phone'}
                       onClick={() => {
                         onClearMessages();
                         setSignInMethod('phone');
@@ -486,10 +530,14 @@ export const WebAuthModal: React.FC<WebAuthModalProps> = ({
                       className="rounded-2xl bg-white border border-stone-200 p-5 space-y-3.5"
                     >
                       <div className="space-y-1">
-                        <label className="block text-xs font-bold text-stone-600">
+                        <label
+                          htmlFor={`${formId}-signin-id`}
+                          className="block text-xs font-bold text-stone-600"
+                        >
                           Email hoặc @username
                         </label>
                         <input
+                          id={`${formId}-signin-id`}
                           type="text"
                           autoComplete="username"
                           value={identifier}
@@ -500,10 +548,14 @@ export const WebAuthModal: React.FC<WebAuthModalProps> = ({
                         />
                       </div>
                       <div className="space-y-1">
-                        <label className="block text-xs font-bold text-stone-600">
+                        <label
+                          htmlFor={`${formId}-signin-pw`}
+                          className="block text-xs font-bold text-stone-600"
+                        >
                           Mật khẩu
                         </label>
                         <input
+                          id={`${formId}-signin-pw`}
                           type="password"
                           autoComplete="current-password"
                           value={password}
@@ -539,12 +591,36 @@ export const WebAuthModal: React.FC<WebAuthModalProps> = ({
                       </button>
                     </form>
                   ) : (
-                    <div className="rounded-2xl bg-white border border-stone-200 p-5 space-y-3.5">
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        if (phoneOtpSentTo) {
+                          void onVerifyPhoneOtp(
+                            phoneOtpSentTo || phoneInput,
+                            phoneOtp
+                          ).then((ok) => {
+                            if (ok) onClose();
+                          });
+                        } else if (cooldown === 0) {
+                          void onSendPhoneOtp(phoneInput).then((res) => {
+                            if (res.ok) {
+                              setPhoneOtpSentTo(res.normalized);
+                              setCooldown(60);
+                            }
+                          });
+                        }
+                      }}
+                      className="rounded-2xl bg-white border border-stone-200 p-5 space-y-3.5"
+                    >
                       <div className="space-y-1">
-                        <label className="block text-xs font-bold text-stone-600">
+                        <label
+                          htmlFor={`${formId}-phone-input`}
+                          className="block text-xs font-bold text-stone-600"
+                        >
                           Số điện thoại
                         </label>
                         <input
+                          id={`${formId}-phone-input`}
                           type="tel"
                           autoComplete="tel"
                           value={phoneInput}
@@ -561,6 +637,8 @@ export const WebAuthModal: React.FC<WebAuthModalProps> = ({
                       {phoneOtpSentTo && (
                         <input
                           type="text"
+                          aria-label="Mã OTP 6 số"
+                          autoComplete="one-time-code"
                           inputMode="numeric"
                           maxLength={6}
                           value={phoneOtp}
@@ -571,15 +649,18 @@ export const WebAuthModal: React.FC<WebAuthModalProps> = ({
                       )}
                       <div className="flex gap-2">
                         <button
-                          type="button"
+                          type={phoneOtpSentTo ? 'button' : 'submit'}
                           disabled={loading || cooldown > 0}
-                          onClick={() =>
-                            void onSendPhoneOtp(phoneInput).then((res) => {
-                              if (res.ok) {
-                                setPhoneOtpSentTo(res.normalized);
-                                setCooldown(60);
-                              }
-                            })
+                          onClick={
+                            phoneOtpSentTo
+                              ? () =>
+                                  void onSendPhoneOtp(phoneInput).then((res) => {
+                                    if (res.ok) {
+                                      setPhoneOtpSentTo(res.normalized);
+                                      setCooldown(60);
+                                    }
+                                  })
+                              : undefined
                           }
                           className={`flex-1 h-11 rounded-xl text-sm font-bold cursor-pointer disabled:opacity-50 ${
                             phoneOtpSentTo
@@ -595,23 +676,15 @@ export const WebAuthModal: React.FC<WebAuthModalProps> = ({
                         </button>
                         {phoneOtpSentTo && (
                           <button
-                            type="button"
+                            type="submit"
                             disabled={loading}
-                            onClick={() =>
-                              void onVerifyPhoneOtp(
-                                phoneOtpSentTo || phoneInput,
-                                phoneOtp
-                              ).then((ok) => {
-                                if (ok) onClose();
-                              })
-                            }
                             className="flex-1 h-11 rounded-xl bg-stone-900 hover:bg-black text-white text-sm font-bold cursor-pointer disabled:opacity-50"
                           >
                             Xác thực
                           </button>
                         )}
                       </div>
-                    </div>
+                    </form>
                   )}
                 </div>
               ) : authView === 'signup' ? (
@@ -620,10 +693,14 @@ export const WebAuthModal: React.FC<WebAuthModalProps> = ({
                   className="rounded-2xl bg-white border border-stone-200 p-5 space-y-3.5"
                 >
                   <div className="space-y-1">
-                    <label className="block text-xs font-bold text-stone-600">
+                    <label
+                      htmlFor={`${formId}-signup-name`}
+                      className="block text-xs font-bold text-stone-600"
+                    >
                       Tên hiển thị / Studio
                     </label>
                     <input
+                      id={`${formId}-signup-name`}
                       type="text"
                       value={signUpName}
                       onChange={(e) => setSignUpName(e.target.value)}
@@ -632,10 +709,14 @@ export const WebAuthModal: React.FC<WebAuthModalProps> = ({
                     />
                   </div>
                   <div className="space-y-1">
-                    <label className="block text-xs font-bold text-stone-600">
+                    <label
+                      htmlFor={`${formId}-signup-username`}
+                      className="block text-xs font-bold text-stone-600"
+                    >
                       @username (tuỳ chọn)
                     </label>
                     <input
+                      id={`${formId}-signup-username`}
                       type="text"
                       value={signUpUsername}
                       onChange={(e) => setSignUpUsername(e.target.value)}
@@ -644,10 +725,14 @@ export const WebAuthModal: React.FC<WebAuthModalProps> = ({
                     />
                   </div>
                   <div className="space-y-1">
-                    <label className="block text-xs font-bold text-stone-600">
+                    <label
+                      htmlFor={`${formId}-signup-email`}
+                      className="block text-xs font-bold text-stone-600"
+                    >
                       Email *
                     </label>
                     <input
+                      id={`${formId}-signup-email`}
                       type="email"
                       autoComplete="email"
                       value={signUpEmail}
@@ -658,10 +743,14 @@ export const WebAuthModal: React.FC<WebAuthModalProps> = ({
                     />
                   </div>
                   <div className="space-y-1">
-                    <label className="block text-xs font-bold text-stone-600">
+                    <label
+                      htmlFor={`${formId}-signup-pw`}
+                      className="block text-xs font-bold text-stone-600"
+                    >
                       Mật khẩu (tối thiểu 6 ký tự) *
                     </label>
                     <input
+                      id={`${formId}-signup-pw`}
                       type="password"
                       autoComplete="new-password"
                       value={signUpPassword}
@@ -681,12 +770,30 @@ export const WebAuthModal: React.FC<WebAuthModalProps> = ({
                   </button>
                 </form>
               ) : authView === 'email_otp' ? (
-                <div className="rounded-2xl bg-white border border-stone-200 p-5 space-y-3.5">
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (emailOtpSent) {
+                      void onVerifyEmailOtp(otpEmail, emailOtp).then((ok) => {
+                        if (ok) onClose();
+                      });
+                    } else {
+                      void onSendEmailOtp(otpEmail).then((ok) => {
+                        if (ok) setEmailOtpSent(true);
+                      });
+                    }
+                  }}
+                  className="rounded-2xl bg-white border border-stone-200 p-5 space-y-3.5"
+                >
                   <div className="space-y-1">
-                    <label className="block text-xs font-bold text-stone-600">
+                    <label
+                      htmlFor={`${formId}-otp-email`}
+                      className="block text-xs font-bold text-stone-600"
+                    >
                       Email nhận mã OTP
                     </label>
                     <input
+                      id={`${formId}-otp-email`}
                       type="email"
                       autoComplete="email"
                       value={otpEmail}
@@ -698,6 +805,8 @@ export const WebAuthModal: React.FC<WebAuthModalProps> = ({
                   {emailOtpSent && (
                     <input
                       type="text"
+                      aria-label="Mã OTP 6 số"
+                      autoComplete="one-time-code"
                       inputMode="numeric"
                       maxLength={6}
                       value={emailOtp}
@@ -708,12 +817,15 @@ export const WebAuthModal: React.FC<WebAuthModalProps> = ({
                   )}
                   <div className="flex gap-2">
                     <button
-                      type="button"
+                      type={emailOtpSent ? 'button' : 'submit'}
                       disabled={loading}
-                      onClick={() =>
-                        void onSendEmailOtp(otpEmail).then((ok) => {
-                          if (ok) setEmailOtpSent(true);
-                        })
+                      onClick={
+                        emailOtpSent
+                          ? () =>
+                              void onSendEmailOtp(otpEmail).then((ok) => {
+                                if (ok) setEmailOtpSent(true);
+                              })
+                          : undefined
                       }
                       className={`flex-1 h-11 rounded-xl text-sm font-bold cursor-pointer disabled:opacity-50 ${
                         emailOtpSent
@@ -725,27 +837,34 @@ export const WebAuthModal: React.FC<WebAuthModalProps> = ({
                     </button>
                     {emailOtpSent && (
                       <button
-                        type="button"
+                        type="submit"
                         disabled={loading}
-                        onClick={() =>
-                          void onVerifyEmailOtp(otpEmail, emailOtp).then((ok) => {
-                            if (ok) onClose();
-                          })
-                        }
                         className="flex-1 h-11 rounded-xl bg-stone-900 hover:bg-black text-white text-sm font-bold cursor-pointer disabled:opacity-50"
                       >
                         Xác nhận
                       </button>
                     )}
                   </div>
-                </div>
+                </form>
               ) : (
-                <div className="rounded-2xl bg-white border border-stone-200 p-5 space-y-3.5">
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void onResetPassword(identifier).then((ok) => {
+                      if (ok) setAuthView('signin');
+                    });
+                  }}
+                  className="rounded-2xl bg-white border border-stone-200 p-5 space-y-3.5"
+                >
                   <div className="space-y-1">
-                    <label className="block text-xs font-bold text-stone-600">
+                    <label
+                      htmlFor={`${formId}-reset-id`}
+                      className="block text-xs font-bold text-stone-600"
+                    >
                       Email hoặc @username
                     </label>
                     <input
+                      id={`${formId}-reset-id`}
                       type="text"
                       value={identifier}
                       onChange={(e) => setIdentifier(e.target.value)}
@@ -754,18 +873,13 @@ export const WebAuthModal: React.FC<WebAuthModalProps> = ({
                     />
                   </div>
                   <button
-                    type="button"
+                    type="submit"
                     disabled={loading}
-                    onClick={() =>
-                      void onResetPassword(identifier).then((ok) => {
-                        if (ok) setAuthView('signin');
-                      })
-                    }
                     className="w-full h-11 rounded-xl bg-stone-900 hover:bg-black text-white text-sm font-bold cursor-pointer disabled:opacity-50"
                   >
                     Gửi email đặt lại mật khẩu
                   </button>
-                </div>
+                </form>
               )}
             </div>
           )}

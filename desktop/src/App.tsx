@@ -5,7 +5,11 @@ import { open as openShell } from '@tauri-apps/plugin-shell';
 import { SidebarRail } from './components/SidebarRail';
 import { SyncWorkspace } from './components/SyncWorkspace';
 import { AccountModal } from './components/AccountModal';
-import { encodeSdxBytes } from './lib/mediaDecoder';
+import {
+  clearPhotoObjectUrlCache,
+  encodeSdxBytes,
+  revokePhotoObjectUrl,
+} from './lib/mediaDecoder';
 import {
   STORAGE_BUCKET,
   SUPABASE_ANON_KEY,
@@ -103,8 +107,11 @@ function generatePairingCode(): string {
   return out;
 }
 
+const DESKTOP_DEVICE_ID = getOrCreateDesktopDeviceId();
+
 export default function App() {
-  const deviceIdRef = useRef<string>(getOrCreateDesktopDeviceId());
+  const deviceIdRef = useRef<string>(DESKTOP_DEVICE_ID);
+  const hydratedUserIdRef = useRef<string | null>(null);
 
   const [userId, setUserId] = useState<string | null>(null);
   const [userProfile, setUserProfile] = useState<AuthUserProfile | null>(null);
@@ -175,12 +182,14 @@ export default function App() {
     []
   );
 
-  const refreshEntitlements = useCallback(async () => {
+  const refreshEntitlements = useCallback(async (knownUserId?: string) => {
     try {
-      const { data: sessData } = await supabase.auth.getSession();
-      if (!sessData.session?.user) {
-        setEntitlements(FREE_DEFAULTS);
-        return;
+      if (!knownUserId) {
+        const { data: sessData } = await supabase.auth.getSession();
+        if (!sessData.session?.user) {
+          setEntitlements(FREE_DEFAULTS);
+          return;
+        }
       }
       const { data, error } = await supabase.rpc('get_my_entitlements');
       if (error || !data) {
@@ -260,37 +269,38 @@ export default function App() {
     }
   }, []);
 
-  // Init auth + Tauri folder/FTP status + OAuth loopback callback listener
+  // Init auth + Tauri folder/FTP status + OAuth deep-link callback listener
   useEffect(() => {
-    void supabase.auth.getSession().then(({ data }) => {
-      const u = data.session?.user;
-      if (u) {
-        setUserId(u.id);
-        void hydrateUserProfile(u);
-        void refreshEntitlements();
-        void loadOwnedSessions(u.id);
-      }
-    });
+    let disposed = false;
 
     const { data: sub } = supabase.auth.onAuthStateChange((_evt, sess) => {
-      const u = sess?.user;
-      if (signingOutRef.current) {
-        return;
-      }
+      if (disposed || signingOutRef.current) return;
+      const u = sess?.user ?? null;
       setUserId(u?.id ?? null);
       if (u) {
-        void hydrateUserProfile(u);
-        void refreshEntitlements();
-        void loadOwnedSessions(u.id);
+        if (hydratedUserIdRef.current !== u.id) {
+          hydratedUserIdRef.current = u.id;
+          void Promise.all([
+            hydrateUserProfile(u),
+            refreshEntitlements(u.id),
+            loadOwnedSessions(u.id),
+          ]);
+        }
       } else {
+        hydratedUserIdRef.current = null;
         setUserProfile(null);
         setEntitlements(FREE_DEFAULTS);
       }
     });
 
     if (isTauriRuntime()) {
-      void getSyncFolders().then(setFolders);
-      void getFtpStatus().then(setFtpStatus);
+      void Promise.all([getSyncFolders(), getFtpStatus()])
+        .then(([f, ftp]) => {
+          if (disposed) return;
+          setFolders(f);
+          setFtpStatus(ftp);
+        })
+        .catch(() => undefined);
     }
 
     let unlistenOAuth: (() => void) | null = null;
@@ -330,11 +340,16 @@ export default function App() {
           }
         })();
       }).then((fn) => {
-        unlistenOAuth = fn;
+        if (disposed) {
+          fn();
+        } else {
+          unlistenOAuth = fn;
+        }
       });
     }
 
     return () => {
+      disposed = true;
       sub.subscription.unsubscribe();
       if (unlistenOAuth) unlistenOAuth();
     };
@@ -399,13 +414,15 @@ export default function App() {
     [pushActivity]
   );
 
+  const activeSessionId = activeSession?.id ?? null;
+
   // Load & subscribe Realtime photos for the active session
   useEffect(() => {
-    if (!activeSession) {
+    if (!activeSessionId) {
       setPhotos([]);
       return;
     }
-    const sessId = activeSession.id;
+    const sessId = activeSessionId;
     let alive = true;
 
     void supabase
@@ -457,7 +474,7 @@ export default function App() {
       alive = false;
       void supabase.removeChannel(channel);
     };
-  }, [activeSession, handleInboundSave]);
+  }, [activeSessionId, handleInboundSave]);
 
   // Upload a single file path from Tauri Outbox/
   const uploadLocalPathToActiveSession = useCallback(
@@ -554,13 +571,17 @@ export default function App() {
   // Listen to Tauri file watcher & built-in FTP events
   useEffect(() => {
     if (!isTauriRuntime()) return;
+    let disposed = false;
     const unsubs: Array<() => void> = [];
 
     void listen<string>('shotdrop-outbox-file', (evt) => {
       if (evt.payload) {
         void uploadLocalPathToActiveSession(evt.payload);
       }
-    }).then((u) => unsubs.push(u));
+    }).then((u) => {
+      if (disposed) u();
+      else unsubs.push(u);
+    });
 
     void listen<{
       filename: string;
@@ -578,9 +599,13 @@ export default function App() {
           ? 'Đã nhận qua Wi-Fi FTP & chuyển sang Outbox'
           : 'Đã lưu ảnh từ máy ảnh vào Inbox/',
       });
-    }).then((u) => unsubs.push(u));
+    }).then((u) => {
+      if (disposed) u();
+      else unsubs.push(u);
+    });
 
     return () => {
+      disposed = true;
       unsubs.forEach((u) => u());
     };
   }, [pushActivity, uploadLocalPathToActiveSession]);
@@ -689,31 +714,45 @@ export default function App() {
     }
   };
 
-  const handleEndSession = async (sess: SessionRecord) => {
-    try {
-      const { data: files } = await supabase.storage
-        .from(STORAGE_BUCKET)
-        .list(sess.id, { limit: 1000 });
-      const paths = (files ?? [])
-        .map((f) => (f.name ? `${sess.id}/${f.name}` : ''))
-        .filter(Boolean);
-      if (paths.length > 0) {
-        await supabase.storage.from(STORAGE_BUCKET).remove(paths);
-      }
-      await supabase.from('photos').delete().eq('session_id', sess.id);
-      await supabase.from('sessions').delete().eq('id', sess.id);
+  const handleEndSession = useCallback(
+    async (sess: SessionRecord) => {
+      try {
+        const { data: files } = await supabase.storage
+          .from(STORAGE_BUCKET)
+          .list(sess.id, { limit: 1000 });
+        const paths = (files ?? [])
+          .map((f) => (f.name ? `${sess.id}/${f.name}` : ''))
+          .filter(Boolean);
 
-      setSessions((prev) => {
-        const next = prev.filter((s) => s.id !== sess.id);
-        if (activeSession?.id === sess.id) {
-          setActiveSession(next[0] ?? null);
+        await Promise.all([
+          paths.length > 0
+            ? supabase.storage.from(STORAGE_BUCKET).remove(paths)
+            : Promise.resolve(),
+          supabase.from('photos').delete().eq('session_id', sess.id),
+        ]);
+        const { error: sessErr } = await supabase
+          .from('sessions')
+          .delete()
+          .eq('id', sess.id);
+        if (sessErr) throw sessErr;
+
+        const remaining = sessionsListRef.current.filter((s) => s.id !== sess.id);
+        setSessions(remaining);
+        if (activeSessionRef.current?.id === sess.id) {
+          clearPhotoObjectUrlCache();
+          setActiveSession(remaining[0] ?? null);
         }
-        return next;
-      });
-    } catch {
-      // Ignore cleanup failures
-    }
-  };
+      } catch (err) {
+        pushActivity({
+          direction: 'outbound',
+          filename: sess.event_name,
+          status: 'error',
+          detail: err instanceof Error ? err.message : 'Không kết thúc được phiên',
+        });
+      }
+    },
+    [pushActivity]
+  );
 
   const handleUpdateSessionAutoEnd = async (
     sessionId: string,
@@ -766,8 +805,10 @@ export default function App() {
   const sessionsListRef = useRef<SessionRecord[]>([]);
   sessionsListRef.current = sessions;
   const autoEndingIdsRef = useRef<Set<string>>(new Set());
+  const hasScheduledAutoEnd = sessions.some((s) => Boolean(s.auto_end_at));
 
   useEffect(() => {
+    if (!hasScheduledAutoEnd) return;
     const checkExpired = () => {
       const nowMs = Date.now();
       for (const s of sessionsListRef.current) {
@@ -785,64 +826,78 @@ export default function App() {
     checkExpired();
     const timer = window.setInterval(checkExpired, 15000);
     return () => window.clearInterval(timer);
-  }, [sessions]);
+  }, [handleEndSession, hasScheduledAutoEnd]);
 
   const handleUploadBrowserFiles = async (files: FileList | File[]) => {
-    if (!activeSession) return;
+    const sess = activeSessionRef.current;
+    if (!sess) return;
     const arr = Array.from(files);
+    if (arr.length === 0) return;
     setIsUploading(true);
     try {
-      for (const file of arr) {
-        const raw = new Uint8Array(await file.arrayBuffer());
-        const encoded = encodeSdxBytes(raw, file.type || 'image/jpeg');
-        const cleanName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
-        const storagePath = `${activeSession.id}/${Date.now()}_${cleanName}`;
-        const { error: upErr } = await supabase.storage
-          .from(STORAGE_BUCKET)
-          .upload(storagePath, encoded, {
-            contentType: 'image/jpeg',
-            upsert: false,
-          });
-        if (upErr) throw upErr;
+      const concurrency = Math.min(3, arr.length);
+      let cursor = 0;
 
-        const { data: pubData } = supabase.storage
-          .from(STORAGE_BUCKET)
-          .getPublicUrl(storagePath);
+      const worker = async () => {
+        while (cursor < arr.length) {
+          const idx = cursor++;
+          const file = arr[idx];
+          try {
+            const raw = new Uint8Array(await file.arrayBuffer());
+            const encoded = encodeSdxBytes(raw, file.type || 'image/jpeg');
+            const cleanName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+            const storagePath = `${sess.id}/${Date.now()}_${idx}_${cleanName}`;
+            const { error: upErr } = await supabase.storage
+              .from(STORAGE_BUCKET)
+              .upload(storagePath, encoded, {
+                contentType: 'image/jpeg',
+                upsert: false,
+              });
+            if (upErr) throw upErr;
 
-        const clientPhotoId = `desk_drop_${Date.now()}_${Math.random()
-          .toString(36)
-          .slice(2, 6)}`;
-        const { error: dbErr } = await supabase.from('photos').insert({
-          session_id: activeSession.id,
-          image_url: pubData.publicUrl,
-          client_photo_id: clientPhotoId,
-          storage_path: storagePath,
-          source: 'desktop',
-          device_id: deviceIdRef.current,
-          status: 'approved',
-        });
-        if (dbErr) {
-          await supabase.from('photos').insert({
-            session_id: activeSession.id,
-            image_url: pubData.publicUrl,
-            client_photo_id: clientPhotoId,
-            storage_path: storagePath,
-          });
+            const { data: pubData } = supabase.storage
+              .from(STORAGE_BUCKET)
+              .getPublicUrl(storagePath);
+
+            const clientPhotoId = `desk_drop_${Date.now()}_${Math.random()
+              .toString(36)
+              .slice(2, 6)}`;
+            const { error: dbErr } = await supabase.from('photos').insert({
+              session_id: sess.id,
+              image_url: pubData.publicUrl,
+              client_photo_id: clientPhotoId,
+              storage_path: storagePath,
+              source: 'desktop',
+              device_id: deviceIdRef.current,
+              status: 'approved',
+            });
+            if (dbErr) {
+              const retry = await supabase.from('photos').insert({
+                session_id: sess.id,
+                image_url: pubData.publicUrl,
+                client_photo_id: clientPhotoId,
+                storage_path: storagePath,
+              });
+              if (retry.error) throw retry.error;
+            }
+            pushActivity({
+              direction: 'outbound',
+              filename: file.name,
+              status: 'done',
+              detail: 'Đã đẩy trực tiếp lên QR',
+            });
+          } catch (err) {
+            pushActivity({
+              direction: 'outbound',
+              filename: file.name,
+              status: 'error',
+              detail: err instanceof Error ? err.message : 'Lỗi đẩy ảnh',
+            });
+          }
         }
-        pushActivity({
-          direction: 'outbound',
-          filename: file.name,
-          status: 'done',
-          detail: 'Đã đẩy trực tiếp lên QR',
-        });
-      }
-    } catch (err) {
-      pushActivity({
-        direction: 'outbound',
-        filename: 'Upload thủ công',
-        status: 'error',
-        detail: err instanceof Error ? err.message : 'Lỗi đẩy ảnh',
-      });
+      };
+
+      await Promise.all(Array.from({ length: concurrency }, () => worker()));
     } finally {
       setIsUploading(false);
     }
@@ -1201,6 +1256,8 @@ export default function App() {
       await supabase.auth.signOut({ scope: 'local' }).catch(() => undefined);
       await minDelay;
 
+      hydratedUserIdRef.current = null;
+      clearPhotoObjectUrlCache();
       setUserId(null);
       setUserProfile(null);
       setEntitlements(FREE_DEFAULTS);
@@ -1246,7 +1303,7 @@ export default function App() {
           if (isTauriRuntime()) {
             void openShell(url);
           } else {
-            window.open(url, '_blank');
+            window.open(url, '_blank', 'noopener,noreferrer');
           }
         }}
       />
@@ -1295,33 +1352,75 @@ export default function App() {
         onOpenUpgrade={() => setIsAccountOpen(true)}
         onPickRootFolder={async () => {
           if (!isTauriRuntime()) return;
-          const selected = await openDialog({
-            directory: true,
-            multiple: false,
-            title: 'Chọn thư mục gốc chứa Inbox/ và Outbox/',
-          });
-          if (typeof selected === 'string') {
-            const st = await setSyncRootFolder(selected);
-            setFolders(st);
+          try {
+            const selected = await openDialog({
+              directory: true,
+              multiple: false,
+              title: 'Chọn thư mục gốc chứa Inbox/ và Outbox/',
+            });
+            if (typeof selected === 'string') {
+              const st = await setSyncRootFolder(selected);
+              setFolders(st);
+            }
+          } catch (err) {
+            pushActivity({
+              direction: 'outbound',
+              filename: 'Thư mục Sync',
+              status: 'error',
+              detail: err instanceof Error ? err.message : 'Không chọn được thư mục',
+            });
           }
         }}
         onToggleWatcher={async () => {
           if (!isTauriRuntime()) return;
-          if (folders.watching) {
-            setFolders(await stopOutboxWatcher());
-          } else {
-            const st = await startOutboxWatcher();
-            setFolders(st);
-            const existing = await scanOutboxNow();
-            for (const p of existing) {
-              void uploadLocalPathToActiveSession(p);
+          try {
+            if (folders.watching) {
+              setFolders(await stopOutboxWatcher());
+            } else {
+              const st = await startOutboxWatcher();
+              setFolders(st);
+              const existing = await scanOutboxNow();
+              const pool = Math.min(3, existing.length);
+              let i = 0;
+              await Promise.all(
+                Array.from({ length: pool }, async () => {
+                  while (i < existing.length) {
+                    const p = existing[i++];
+                    await uploadLocalPathToActiveSession(p);
+                  }
+                })
+              );
             }
+          } catch (err) {
+            pushActivity({
+              direction: 'outbound',
+              filename: 'Outbox Watcher',
+              status: 'error',
+              detail: err instanceof Error ? err.message : 'Lỗi bật/tắt theo dõi Outbox',
+            });
           }
         }}
         onScanOutboxNow={async () => {
-          const list = await scanOutboxNow();
-          for (const p of list) {
-            void uploadLocalPathToActiveSession(p);
+          if (!isTauriRuntime()) return;
+          try {
+            const list = await scanOutboxNow();
+            const pool = Math.min(3, list.length);
+            let i = 0;
+            await Promise.all(
+              Array.from({ length: pool }, async () => {
+                while (i < list.length) {
+                  const p = list[i++];
+                  await uploadLocalPathToActiveSession(p);
+                }
+              })
+            );
+          } catch (err) {
+            pushActivity({
+              direction: 'outbound',
+              filename: 'Quét Outbox',
+              status: 'error',
+              detail: err instanceof Error ? err.message : 'Lỗi quét thư mục Outbox',
+            });
           }
         }}
         onOpenFolder={(p) => {
@@ -1329,36 +1428,78 @@ export default function App() {
         }}
         onToggleFtp={async () => {
           if (!isTauriRuntime()) return;
-          setFtpStatus(
-            ftpStatus.running ? await stopFtpServer() : await startFtpServer()
-          );
+          try {
+            setFtpStatus(
+              ftpStatus.running ? await stopFtpServer() : await startFtpServer()
+            );
+          } catch (err) {
+            pushActivity({
+              direction: 'ftp',
+              filename: 'Wi-Fi Camera FTP',
+              status: 'error',
+              detail: err instanceof Error ? err.message : 'Không bật/tắt được FTP Server',
+            });
+          }
         }}
         onToggleFtpAutoPush={async () => {
           if (!isTauriRuntime()) return;
-          setFtpStatus(await setFtpAutoPush(!ftpStatus.autoPushToQr));
+          try {
+            setFtpStatus(await setFtpAutoPush(!ftpStatus.autoPushToQr));
+          } catch (err) {
+            pushActivity({
+              direction: 'ftp',
+              filename: 'Wi-Fi Camera FTP',
+              status: 'error',
+              detail: err instanceof Error ? err.message : 'Lỗi đổi chế độ FTP',
+            });
+          }
         }}
         onToggleAutoSaveInbox={() => setAutoSaveInbox((prev) => !prev)}
         onToggleResize={() => setResizeOnUpload((prev) => !prev)}
         onUploadFiles={handleUploadBrowserFiles}
         onDeletePhoto={async (photo) => {
-          if (photo.storage_path) {
-            await supabase.storage
-              .from(STORAGE_BUCKET)
-              .remove([photo.storage_path]);
+          try {
+            const [storageRes, dbRes] = await Promise.all([
+              photo.storage_path
+                ? supabase.storage
+                    .from(STORAGE_BUCKET)
+                    .remove([photo.storage_path])
+                : Promise.resolve({ error: null }),
+              supabase.from('photos').delete().eq('id', photo.id),
+            ]);
+            if (storageRes.error) throw storageRes.error;
+            if (dbRes.error) throw dbRes.error;
+            revokePhotoObjectUrl(photo.image_url);
+            setPhotos((prev) => prev.filter((p) => p.id !== photo.id));
+          } catch (err) {
+            pushActivity({
+              direction: 'outbound',
+              filename: photo.client_photo_id || photo.id.slice(0, 8),
+              status: 'error',
+              detail: err instanceof Error ? err.message : 'Không xoá được ảnh',
+            });
           }
-          await supabase.from('photos').delete().eq('id', photo.id);
-          setPhotos((prev) => prev.filter((p) => p.id !== photo.id));
         }}
         onApprovePhoto={async (photo) => {
-          await supabase
-            .from('photos')
-            .update({ status: 'approved' })
-            .eq('id', photo.id);
-          setPhotos((prev) =>
-            prev.map((p) =>
-              p.id === photo.id ? { ...p, status: 'approved' } : p
-            )
-          );
+          try {
+            const { error } = await supabase
+              .from('photos')
+              .update({ status: 'approved' })
+              .eq('id', photo.id);
+            if (error) throw error;
+            setPhotos((prev) =>
+              prev.map((p) =>
+                p.id === photo.id ? { ...p, status: 'approved' } : p
+              )
+            );
+          } catch (err) {
+            pushActivity({
+              direction: 'outbound',
+              filename: photo.client_photo_id || photo.id.slice(0, 8),
+              status: 'error',
+              detail: err instanceof Error ? err.message : 'Không duyệt được ảnh',
+            });
+          }
         }}
         />
       )}

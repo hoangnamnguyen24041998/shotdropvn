@@ -1,16 +1,10 @@
 import "@supabase/functions-js/edge-runtime.d.ts";
-import { createClient } from "npm:@supabase/supabase-js@2";
+import { createClient } from "@supabase/supabase-js";
 
-const SEPAY_TRANSACTIONS_TABLE = "sepay_transactions";
-const ORDERS_TABLE = "pro_payment_orders";
-const SUBSCRIPTIONS_TABLE = "subscriptions";
 const PAYMENT_CONFIG_TABLE = "payment_config";
-
 const TRANSFER_TYPE_IN = "in";
 const TRANSFER_TYPE_OUT = "out";
 const DEFAULT_ORDER_PREFIX = "SDPRO";
-const DEFAULT_PRO_DURATION_DAYS = 30;
-const PRO_MAX_ACTIVE_SESSIONS = 20;
 
 type SePayPayload = {
   id: number | string;
@@ -33,7 +27,13 @@ const json = (body: Record<string, unknown>, status = 200) =>
     headers: { "content-type": "application/json; charset=utf-8" },
   });
 
-const asNumber = (value: number | string | null | undefined) => {
+/**
+ * Strictly parses finite numbers, returning null for null/undefined/blank strings
+ * (avoids Number(null) === 0 and Number("") === 0 pitfalls).
+ */
+const asNumber = (value: number | string | null | undefined): number | null => {
+  if (value === null || value === undefined) return null;
+  if (typeof value === "string" && value.trim() === "") return null;
   const result = Number(value);
   return Number.isFinite(result) ? result : null;
 };
@@ -52,19 +52,24 @@ const timingSafeEqual = (a: string, b: string): boolean => {
 const escapeRegex = (str: string) => str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /**
- * Extracts a ShotDropVN order code (e.g. SDPRO8K4M2P) from SePay's `code`,
- * `content`, or `description` fields. Handles optional spaces/hyphens inserted
- * by some Vietnamese bank apps (e.g. "SDPRO 8K4M2P" -> "SDPRO8K4M2P").
+ * Extracts all candidate ShotDropVN order codes from SePay's `code`, `content`,
+ * and `description`. Uses the exact 6-char unambiguous suffix alphabet
+ * (`[A-HJ-NP-Z2-9]{6}`) so trailing bank reference IDs (e.g. `FT24...`) are
+ * never greedily swallowed, and generates `SDPROxxxxxx`, `SEVQR SDPROxxxxxx`,
+ * and `SEVQRSDPROxxxxxx` variants for atomic DB lookup.
  */
-const extractOrderCode = (
+const extractOrderCodeCandidates = (
   payload: SePayPayload,
   orderPrefix: string,
-): string | null => {
+): string[] => {
   const prefix = (orderPrefix || DEFAULT_ORDER_PREFIX).trim().toUpperCase();
   const escaped = escapeRegex(prefix);
-  const directRe = new RegExp(`\\b(${escaped}[A-Z0-9]{6,10})\\b`, "i");
-  const spacedRe = new RegExp(`(${escaped})[\\s-]*([A-Z0-9]{6,10})`, "i");
+  const tokenRe = new RegExp(
+    `(?:^|[^A-Z0-9]|SEVQR)(${escaped})[\\s-]*([A-HJ-NP-Z2-9]{6})`,
+    "gi",
+  );
 
+  const candidates = new Set<string>();
   const sources = [
     payload.code ?? "",
     payload.content ?? "",
@@ -73,19 +78,21 @@ const extractOrderCode = (
 
   for (const raw of sources) {
     if (!raw) continue;
-    const direct = raw.match(directRe);
-    if (direct?.[1]) return direct[1].toUpperCase();
-
-    const spaced = raw.match(spacedRe);
-    if (spaced?.[1] && spaced?.[2]) {
-      return `${spaced[1]}${spaced[2]}`.toUpperCase();
+    for (const match of raw.matchAll(tokenRe)) {
+      const pfx = match[1]?.toUpperCase();
+      const sfx = match[2]?.toUpperCase();
+      if (!pfx || !sfx) continue;
+      const base = `${pfx}${sfx}`;
+      candidates.add(base);
+      candidates.add(`SEVQR ${base}`);
+      candidates.add(`SEVQR${base}`);
     }
   }
-  return null;
+
+  return Array.from(candidates);
 };
 
 Deno.serve(async (req) => {
-  // Minimal health check (never leaks secrets or transactions)
   if (req.method === "GET") {
     return json({
       ok: true,
@@ -97,11 +104,8 @@ Deno.serve(async (req) => {
     return json({ success: false, message: "Method not allowed" }, 405);
   }
 
-  // Configure in Supabase Secrets:
-  // supabase secrets set SEPAY_WEBHOOK_API_KEY=<the API key configured in SePay>
   const expectedApiKey = Deno.env.get("SEPAY_WEBHOOK_API_KEY")?.trim();
   const authorization = req.headers.get("authorization") ?? "";
-  // SePay sends `Authorization: Apikey <key>` (case-insensitive auth scheme)
   const suppliedApiKey = authorization.match(/^apikey\s+(.+)$/i)?.[1]?.trim();
   if (
     !expectedApiKey ||
@@ -126,10 +130,12 @@ Deno.serve(async (req) => {
   if (
     !transactionId ||
     transferAmount === null ||
+    transferAmount < 0 ||
+    (transferType === TRANSFER_TYPE_IN && transferAmount <= 0) ||
     (transferType !== TRANSFER_TYPE_IN && transferType !== TRANSFER_TYPE_OUT)
   ) {
     return json(
-      { success: false, message: "Missing required transaction fields" },
+      { success: false, message: "Missing or invalid required transaction fields" },
       400,
     );
   }
@@ -145,252 +151,56 @@ Deno.serve(async (req) => {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
-  // 1. Atomic idempotent insert into sepay_transactions
-  const { error: insertError } = await supabase
-    .from(SEPAY_TRANSACTIONS_TABLE)
-    .insert({
-      sepay_transaction_id: transactionId,
-      gateway: payload.gateway ?? null,
-      transaction_date: payload.transactionDate ?? null,
-      account_number: payload.accountNumber ?? null,
-      sub_account: payload.subAccount ?? null,
-      payment_code: payload.code?.trim() || null,
-      content: payload.content ?? null,
-      transfer_type: transferType,
-      description: payload.description ?? null,
-      transfer_amount: transferAmount,
-      accumulated: asNumber(payload.accumulated),
-      reference_code: payload.referenceCode ?? null,
-      raw_payload: payload,
-      processed: false,
-    });
-
-  if (insertError) {
-    if (insertError.code === "23505") {
-      return json({ success: true, transactionId, duplicate: true });
-    }
-    console.error("Could not persist SePay transaction", insertError);
-    return json({ success: false, message: "Could not save transaction" }, 500);
-  }
-
-  if (transferType !== TRANSFER_TYPE_IN) {
-    return json({
-      success: true,
-      transactionId,
-      upgraded: false,
-      reason: "not_incoming",
-    });
-  }
-
-  // 2. Load payment config (order prefix + pro duration days)
-  const { data: cfg } = await supabase
+  // Load configured order prefix (fail with 500 on transient DB error so SePay retries)
+  const { data: cfg, error: cfgError } = await supabase
     .from(PAYMENT_CONFIG_TABLE)
-    .select("order_prefix, pro_duration_days, account_number")
+    .select("order_prefix")
     .eq("id", 1)
     .maybeSingle();
 
+  if (cfgError) {
+    console.error("Could not load payment_config", cfgError);
+    return json({ success: false, message: "Payment config unavailable" }, 500);
+  }
+
   const orderPrefix = cfg?.order_prefix || DEFAULT_ORDER_PREFIX;
-  const durationDays = Number(cfg?.pro_duration_days) || DEFAULT_PRO_DURATION_DAYS;
+  const candidateCodes =
+    transferType === TRANSFER_TYPE_IN
+      ? extractOrderCodeCandidates(payload, orderPrefix)
+      : [];
 
-  const orderCode = extractOrderCode(payload, orderPrefix);
-  if (!orderCode) {
-    return json({
-      success: true,
-      transactionId,
-      upgraded: false,
-      reason: "no_matching_order_code",
-    });
+  // Process transaction, order claim, and Pro subscription extension atomically in Postgres
+  const { data: result, error: rpcError } = await supabase.rpc(
+    "process_sepay_webhook",
+    {
+      p_sepay_transaction_id: transactionId,
+      p_gateway: payload.gateway ?? null,
+      p_transaction_date: payload.transactionDate ?? null,
+      p_account_number: payload.accountNumber ?? null,
+      p_sub_account: payload.subAccount ?? null,
+      p_payment_code: payload.code?.trim() || null,
+      p_content: payload.content ?? null,
+      p_transfer_type: transferType,
+      p_description: payload.description ?? null,
+      p_transfer_amount: transferAmount,
+      p_accumulated: asNumber(payload.accumulated),
+      p_reference_code: payload.referenceCode ?? null,
+      p_raw_payload: payload,
+      p_candidate_codes: candidateCodes,
+    },
+  );
+
+  if (rpcError) {
+    console.error("Atomic process_sepay_webhook failed", rpcError);
+    // Non-2xx instructs SePay to retry automatically; transaction rolled back cleanly
+    return json({ success: false, message: "Could not process webhook" }, 500);
   }
 
-  // 3. Look up matching pending/expired order (matches both `SDPROxxxxxx` and `SEVQR SDPROxxxxxx`)
-  const { data: order, error: orderLookupError } = await supabase
-    .from(ORDERS_TABLE)
-    .select("*")
-    .in("order_code", [orderCode, `SEVQR ${orderCode}`, `SEVQR${orderCode}`])
-    .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-
-  if (orderLookupError) {
-    console.error("Could not look up payment order", orderLookupError);
-    return json({ success: false, message: "Order lookup failed" }, 500);
-  }
-
-  if (!order) {
-    return json({
-      success: true,
-      transactionId,
-      orderCode,
-      upgraded: false,
-      reason: "order_not_found",
-    });
-  }
-
-  if (order.status === "paid") {
-    return json({
-      success: true,
-      transactionId,
-      orderCode,
-      upgraded: false,
-      reason: "order_already_paid",
-    });
-  }
-
-  if (order.status === "cancelled") {
-    return json({
-      success: true,
-      transactionId,
-      orderCode,
-      upgraded: false,
-      reason: "order_cancelled",
-    });
-  }
-
-  // Verify receiving account matches (accepts main account or subAccount VA)
-  const expectedAcc = String(order.account_number || "").replace(/\s+/g, "");
-  const receivedAcc = String(payload.accountNumber || "").replace(/\s+/g, "");
-  const receivedSubAcc = String(payload.subAccount || "").replace(/\s+/g, "");
-  if (
-    expectedAcc &&
-    receivedAcc &&
-    receivedAcc !== expectedAcc &&
-    receivedSubAcc !== expectedAcc
-  ) {
-    console.warn("SePay account mismatch", { expectedAcc, receivedAcc, receivedSubAcc });
-    return json({
-      success: true,
-      transactionId,
-      orderCode,
-      upgraded: false,
-      reason: "account_mismatch",
-    });
-  }
-
-  // Verify paid amount covers the order amount (100,000 VND/month)
-  const expectedAmount = Number(order.amount_vnd) || 100000;
-  if (transferAmount < expectedAmount) {
-    console.warn("SePay underpayment ignored", {
-      orderCode,
-      expectedAmount,
-      transferAmount,
-    });
-    return json({
-      success: true,
-      transactionId,
-      orderCode,
-      upgraded: false,
-      reason: "insufficient_amount",
-      expectedAmount,
-      transferAmount,
-    });
-  }
-
-  // 4. Atomically claim and mark the order as paid
-  const nowIso = new Date().toISOString();
-  const { data: claimedOrder, error: claimError } = await supabase
-    .from(ORDERS_TABLE)
-    .update({
-      status: "paid",
-      sepay_transaction_id: transactionId,
-      paid_amount: Math.round(transferAmount),
-      paid_at: nowIso,
-      updated_at: nowIso,
-    })
-    .eq("id", order.id)
-    .in("status", ["pending", "expired"])
-    .select("*")
-    .maybeSingle();
-
-  if (claimError) {
-    console.error("Failed to mark order paid", claimError);
-    return json({ success: false, message: "Could not update order" }, 500);
-  }
-
-  if (!claimedOrder) {
-    return json({
-      success: true,
-      transactionId,
-      orderCode,
-      upgraded: false,
-      reason: "order_already_claimed",
-    });
-  }
-
-  // 5. Upgrade or extend user's Pro subscription
-  const { data: existingSub } = await supabase
-    .from(SUBSCRIPTIONS_TABLE)
-    .select("plan, status, expires_at")
-    .eq("user_id", claimedOrder.user_id)
-    .maybeSingle();
-
-  const nowMs = Date.now();
-  const existingExpMs = existingSub?.expires_at
-    ? new Date(existingSub.expires_at).getTime()
-    : 0;
-  const baseMs =
-    existingSub?.plan === "pro" &&
-    existingSub?.status === "active" &&
-    Number.isFinite(existingExpMs) &&
-    existingExpMs > nowMs
-      ? existingExpMs
-      : nowMs;
-
-  const addedDays = (Number(claimedOrder.months) || 1) * durationDays;
-  const newExpiresIso = new Date(
-    baseMs + addedDays * 24 * 60 * 60 * 1000,
-  ).toISOString();
-
-  const { error: subUpsertError } = await supabase
-    .from(SUBSCRIPTIONS_TABLE)
-    .upsert(
-      {
-        user_id: claimedOrder.user_id,
-        plan: "pro",
-        status: "active",
-        max_active_sessions: PRO_MAX_ACTIVE_SESSIONS,
-        max_photos_per_session: null,
-        allow_desktop_sync: true,
-        allow_watermark_off: true,
-        expires_at: newExpiresIso,
-        updated_at: nowIso,
-      },
-      { onConflict: "user_id" },
-    );
-
-  if (subUpsertError) {
-    console.error("Failed to upgrade subscription to Pro", subUpsertError);
-    // Revert order back to pending so SePay retry can recover cleanly
-    await supabase
-      .from(ORDERS_TABLE)
-      .update({
-        status: "pending",
-        sepay_transaction_id: null,
-        paid_amount: null,
-        paid_at: null,
-        updated_at: new Date().toISOString(),
-      })
-      .eq("id", claimedOrder.id);
-    return json({ success: false, message: "Could not activate Pro plan" }, 500);
-  }
-
-  // 6. Link audit row to the matched order and user
-  await supabase
-    .from(SEPAY_TRANSACTIONS_TABLE)
-    .update({
-      matched_order_id: claimedOrder.id,
-      matched_user_id: claimedOrder.user_id,
-      processed: true,
-    })
-    .eq("sepay_transaction_id", transactionId);
-
-  // SePay considers HTTP 200 + { success: true } a successful delivery.
-  return json({
-    success: true,
-    transactionId,
-    orderCode,
-    userId: claimedOrder.user_id,
-    upgraded: true,
-    plan: "pro",
-    expiresAt: newExpiresIso,
-  });
+  // SePay considers HTTP 200 + { success: true } a successful delivery
+  return json(
+    (result && typeof result === "object"
+      ? result
+      : { success: true, transactionId }) as Record<string, unknown>,
+    200,
+  );
 });

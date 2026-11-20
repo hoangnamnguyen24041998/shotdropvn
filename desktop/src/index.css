@@ -68,6 +68,16 @@ body,
   box-shadow: var(--shadow-popover);
 }
 
+.cv-photo-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 240px;
+}
+
+.cv-activity-item {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 72px;
+}
+
 /* Custom subtle themed scrollbars */
 ::-webkit-scrollbar {
   width: 6px;

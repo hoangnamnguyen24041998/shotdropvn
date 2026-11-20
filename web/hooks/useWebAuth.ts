@@ -82,6 +82,7 @@ export function useWebAuth() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const signingOutRef = useRef(false);
+  const hydratedUserIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (!statusMsg) return;
@@ -89,16 +90,18 @@ export function useWebAuth() {
     return () => window.clearTimeout(t);
   }, [statusMsg]);
 
-  const refreshEntitlements = useCallback(async () => {
+  const refreshEntitlements = useCallback(async (knownUserId?: string) => {
     if (!isSupabaseConfigured) {
       setEntitlements(FREE_DEFAULTS);
       return;
     }
     try {
-      const { data: sessData } = await supabase.auth.getSession();
-      if (!sessData.session?.user) {
-        setEntitlements(FREE_DEFAULTS);
-        return;
+      if (!knownUserId) {
+        const { data: sessData } = await supabase.auth.getSession();
+        if (!sessData.session?.user) {
+          setEntitlements(FREE_DEFAULTS);
+          return;
+        }
       }
       const { data, error } = await supabase.rpc('get_my_entitlements');
       if (error || !data) {
@@ -183,31 +186,28 @@ export function useWebAuth() {
       return;
     }
 
-    void supabase.auth.getSession().then(({ data }) => {
-      const u = data.session?.user;
-      if (u) {
-        void hydrateUserProfile(u);
-        void refreshEntitlements();
-        void loadOwnedSessions(u.id);
-      }
-      setAuthInitialized(true);
-    });
-
     const { data: sub } = supabase.auth.onAuthStateChange((evt, sess) => {
       const u = sess?.user;
       if (u) {
-        void hydrateUserProfile(u);
-        void refreshEntitlements();
-        void loadOwnedSessions(u.id);
+        const isNewUser = hydratedUserIdRef.current !== u.id;
+        hydratedUserIdRef.current = u.id;
+        if (isNewUser || evt === 'USER_UPDATED') {
+          void hydrateUserProfile(u);
+          void refreshEntitlements(u.id);
+          void loadOwnedSessions(u.id);
+        }
       } else {
+        hydratedUserIdRef.current = null;
         if (evt === 'SIGNED_OUT' && signingOutRef.current) {
           signingOutRef.current = false;
+          setAuthInitialized(true);
           return;
         }
         setProfile(null);
         setEntitlements(FREE_DEFAULTS);
         setSessions([]);
       }
+      setAuthInitialized(true);
     });
 
     return () => {
@@ -508,6 +508,8 @@ export function useWebAuth() {
     []
   );
 
+  const profileId = profile?.id ?? null;
+
   const updateProfile = useCallback(
     async (payload: {
       displayName?: string;
@@ -515,7 +517,7 @@ export function useWebAuth() {
       studioName?: string;
       phoneOrZalo?: string;
     }): Promise<boolean> => {
-      if (!profile) return false;
+      if (!profileId) return false;
       setLoading(true);
       setErrorMsg(null);
       setStatusMsg(null);
@@ -558,12 +560,12 @@ export function useWebAuth() {
         setLoading(false);
       }
     },
-    [profile]
+    [profileId]
   );
 
   const createSession = useCallback(
     async (eventName?: string): Promise<SessionRecord | null> => {
-      if (!profile) {
+      if (!profileId) {
         setErrorMsg('Hãy đăng nhập tài khoản để tạo phiên trực tiếp trên Web.');
         return null;
       }
@@ -586,7 +588,7 @@ export function useWebAuth() {
           .insert({
             event_name: title,
             qr_code_hash: qrHash,
-            owner_id: profile.id,
+            owner_id: profileId,
             pairing_code: pairingCode,
             is_active: true,
           })
@@ -615,7 +617,7 @@ export function useWebAuth() {
         setLoading(false);
       }
     },
-    [entitlements.maxActiveSessions, entitlements.plan, profile, sessions.length]
+    [entitlements.maxActiveSessions, entitlements.plan, profileId, sessions.length]
   );
 
   const endSession = useCallback(async (sessionId: string) => {
@@ -631,8 +633,14 @@ export function useWebAuth() {
     }
   }, []);
 
+  const clearMessages = useCallback(() => {
+    setErrorMsg(null);
+    setStatusMsg(null);
+  }, []);
+
   const signOut = useCallback(async () => {
     signingOutRef.current = true;
+    hydratedUserIdRef.current = null;
     setProfile(null);
     setEntitlements(FREE_DEFAULTS);
     setSessions([]);
@@ -654,10 +662,7 @@ export function useWebAuth() {
     authInitialized,
     errorMsg,
     statusMsg,
-    clearMessages: () => {
-      setErrorMsg(null);
-      setStatusMsg(null);
-    },
+    clearMessages,
     signInWithIdentifier,
     signUpAccount,
     sendPhoneOtp,

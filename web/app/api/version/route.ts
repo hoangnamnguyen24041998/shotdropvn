@@ -22,21 +22,31 @@ interface OtaReleasesSummary {
   >;
 }
 
-export async function GET() {
-  const version = process.env.NEXT_PUBLIC_APP_VERSION ?? '1.2.24';
-  const buildId = process.env.NEXT_PUBLIC_BUILD_ID ?? 'dev';
+const RELEASES_PATH = path.join(
+  process.cwd(),
+  'public',
+  'ota',
+  'releases.json'
+);
+const IS_PRODUCTION = process.env.NODE_ENV === 'production';
+
+interface CachedOtaSummary {
+  otaUpdatedAt: string | null;
+  otaChannels: Record<string, unknown>;
+}
+
+let cachedOtaSummary: CachedOtaSummary | undefined;
+
+async function loadOtaSummary(): Promise<CachedOtaSummary> {
+  if (IS_PRODUCTION && cachedOtaSummary !== undefined) {
+    return cachedOtaSummary;
+  }
 
   let otaUpdatedAt: string | null = null;
   let otaChannels: Record<string, unknown> = {};
 
   try {
-    const releasesPath = path.join(
-      process.cwd(),
-      'public',
-      'ota',
-      'releases.json'
-    );
-    const raw = await fs.readFile(releasesPath, 'utf8');
+    const raw = await fs.readFile(RELEASES_PATH, 'utf8');
     const parsed = JSON.parse(raw) as OtaReleasesSummary;
     otaUpdatedAt = parsed.updatedAt ?? null;
     if (parsed.releases) {
@@ -64,6 +74,18 @@ export async function GET() {
   } catch {
     // Missing or empty releases.json is safe
   }
+
+  const summary = { otaUpdatedAt, otaChannels };
+  if (IS_PRODUCTION) {
+    cachedOtaSummary = summary;
+  }
+  return summary;
+}
+
+export async function GET() {
+  const version = process.env.NEXT_PUBLIC_APP_VERSION ?? '1.2.24';
+  const buildId = process.env.NEXT_PUBLIC_BUILD_ID ?? 'dev';
+  const { otaUpdatedAt, otaChannels } = await loadOtaSummary();
 
   return NextResponse.json(
     {
