@@ -8,6 +8,19 @@ Hệ thống **trả ảnh sự kiện & studio theo thời gian thực (Live Ph
 <img width="720" height="1612" alt="shotdrop_d7307910-1883-4ff0-86e4-7efffd49b113" src="https://github.com/user-attachments/assets/9cea3a22-89ef-4e8a-95c3-25f3b54f0e07" />
 <video src="https://github.com/user-attachments/assets/" controls width="600"></video>
 
+### Bộ ảnh giao diện Mobile (App Store & Google Play — ShipFrame)
+
+<p align="center">
+  <img src="./docs/screenshots/01-qr-live.png" width="31%" alt="01 - Giao ảnh sự kiện qua mã QR tức thì" />
+  <img src="./docs/screenshots/02-otg-tether.png" width="31%" alt="02 - Cắm cáp USB OTG chụp là tự đẩy ảnh" />
+  <img src="./docs/screenshots/03-wifi-ftp.png" width="31%" alt="03 - Đẩy ảnh không dây qua Wi-Fi FTP" />
+</p>
+<p align="center">
+  <img src="./docs/screenshots/04-uploaded-grid.png" width="31%" alt="04 - Kiểm soát và tách album QR trong 1 chạm" />
+  <img src="./docs/screenshots/05-connection-guide.png" width="31%" alt="05 - Hướng dẫn chi tiết cho từng dòng Canon" />
+  <img src="./docs/screenshots/06-duo-workflow.png" width="31%" alt="06 - Chụp đa phiên QR và đồng bộ Desktop" />
+</p>
+
 ---
 
 ## 1. Tổng quan, cấu trúc các phần & mục đích sử dụng

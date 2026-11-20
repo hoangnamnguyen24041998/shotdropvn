@@ -514,3 +514,29 @@ if (makeZip) {
   const kb = (fs.statSync(zipPath).size / 1024).toFixed(1);
   console.log(`📦 ZIP exported → ${zipPath} (${kb} KB)`);
 }
+
+// Auto-sync lightweight 2x README screenshots into docs/screenshots/ when present
+const readmeScreenshotsDir = path.resolve(process.cwd(), 'docs/screenshots');
+const sourceSizeForReadme = resolvedSizeIds.includes('iphone-6.9')
+  ? 'iphone-6.9'
+  : resolvedSizeIds[0];
+if (
+  !hasFlag('--no-readme-sync') &&
+  sourceSizeForReadme &&
+  (fs.existsSync(readmeScreenshotsDir) || hasFlag('--sync-readme'))
+) {
+  fs.mkdirSync(readmeScreenshotsDir, { recursive: true });
+  for (const slide of slideMeta) {
+    const srcPng = path.join(outDir, sourceSizeForReadme, `${slide.id}.png`);
+    const dstPng = path.join(readmeScreenshotsDir, `${slide.id}.png`);
+    if (fs.existsSync(srcPng)) {
+      fs.copyFileSync(srcPng, dstPng);
+      try {
+        execFileSync('sips', ['-Z', '1434', dstPng], { stdio: 'ignore' });
+      } catch {
+        // Keep original if sips resize fails
+      }
+    }
+  }
+  console.log(`📝 Synced ${slideMeta.length} README screenshots → ${readmeScreenshotsDir}`);
+}
