@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { CloseIcon } from './Icons';
 import { colors, radii, spacing } from '../theme/tokens';
+import { formatAutoEndDateTime } from '../lib/sessionSchedule';
 import type { ActiveSession, UserEntitlements } from '../types';
 
 interface SessionSwitcherModalProps {
@@ -192,6 +193,9 @@ export const SessionSwitcherModal: React.FC<SessionSwitcherModalProps> = ({
                         #{item.qr_code_hash}
                         {item.pairing_code
                           ? ` • Mã Desktop: ${item.pairing_code}`
+                          : ''}
+                        {item.auto_end_at
+                          ? ` • Tự kết thúc ${formatAutoEndDateTime(item.auto_end_at)}`
                           : ''}
                       </Text>
                     </View>

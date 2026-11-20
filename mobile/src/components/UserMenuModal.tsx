@@ -38,6 +38,7 @@ import type { UpdateStatus } from '@nameisjayant/react-native-in-app-update';
 const PRO_BENEFITS = [
   'Mở tới 20 phiên QR song song cho nhiều studio / sự kiện',
   'Không giới hạn số lượng ảnh tải lên mỗi phiên chụp',
+  'Hẹn giờ tự động kết thúc phiên chụp theo thời lượng hoặc giờ cụ thể',
   'Đồng bộ 2 chiều với Desktop App & tắt Watermark',
 ];
 

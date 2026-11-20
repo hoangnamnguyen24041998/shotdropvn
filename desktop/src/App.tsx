@@ -690,6 +690,78 @@ export default function App() {
     }
   };
 
+  const handleUpdateSessionAutoEnd = async (
+    sessionId: string,
+    autoEndAt: string | null
+  ): Promise<boolean> => {
+    try {
+      const { error } = await supabase
+        .from('sessions')
+        .update({ auto_end_at: autoEndAt })
+        .eq('id', sessionId);
+      if (error) throw error;
+
+      setSessions((prev) =>
+        prev.map((s) =>
+          s.id === sessionId ? { ...s, auto_end_at: autoEndAt } : s
+        )
+      );
+      setActiveSession((prev) =>
+        prev && prev.id === sessionId
+          ? { ...prev, auto_end_at: autoEndAt }
+          : prev
+      );
+      pushActivity({
+        direction: 'outbound',
+        filename: 'Hẹn giờ phiên',
+        status: 'done',
+        detail: autoEndAt
+          ? `Tự kết thúc lúc ${new Date(autoEndAt).toLocaleString('vi-VN', {
+              hour: '2-digit',
+              minute: '2-digit',
+              day: '2-digit',
+              month: '2-digit',
+            })}`
+          : 'Đã tắt hẹn giờ — kết thúc thủ công',
+      });
+      return true;
+    } catch (err) {
+      pushActivity({
+        direction: 'outbound',
+        filename: 'Hẹn giờ phiên',
+        status: 'error',
+        detail:
+          err instanceof Error ? err.message : 'Không lưu được lịch kết thúc',
+      });
+      return false;
+    }
+  };
+
+  // Auto-end any desktop session whose Pro custom auto_end_at time has arrived
+  const sessionsListRef = useRef<SessionRecord[]>([]);
+  sessionsListRef.current = sessions;
+  const autoEndingIdsRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    const checkExpired = () => {
+      const nowMs = Date.now();
+      for (const s of sessionsListRef.current) {
+        if (!s.auto_end_at || autoEndingIdsRef.current.has(s.id)) continue;
+        const endMs = new Date(s.auto_end_at).getTime();
+        if (Number.isFinite(endMs) && nowMs >= endMs) {
+          autoEndingIdsRef.current.add(s.id);
+          void handleEndSession(s).finally(() => {
+            autoEndingIdsRef.current.delete(s.id);
+          });
+          break;
+        }
+      }
+    };
+    checkExpired();
+    const timer = window.setInterval(checkExpired, 15000);
+    return () => window.clearInterval(timer);
+  }, [sessions]);
+
   const handleUploadBrowserFiles = async (files: FileList | File[]) => {
     if (!activeSession) return;
     const arr = Array.from(files);
@@ -1182,6 +1254,7 @@ export default function App() {
       ) : (
         <SyncWorkspace
         activeSession={activeSession}
+        isPro={Boolean(userProfile) && entitlements.plan === 'pro'}
         photos={photos}
         folders={folders}
         ftpStatus={ftpStatus}
@@ -1189,6 +1262,8 @@ export default function App() {
         resizeOnUpload={resizeOnUpload}
         activities={activities}
         isUploading={isUploading}
+        onUpdateAutoEnd={handleUpdateSessionAutoEnd}
+        onOpenUpgrade={() => setIsAccountOpen(true)}
         onPickRootFolder={async () => {
           if (!isTauriRuntime()) return;
           const selected = await openDialog({

@@ -40,6 +40,7 @@ export interface ActiveSession {
   owner_id?: string | null;
   pairing_code?: string | null;
   require_approval?: boolean;
+  auto_end_at?: string | null;
 }
 
 export interface LocalPhotoItem {

@@ -1,9 +1,10 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Animated,
   Pressable,
   Share,
+  StyleSheet,
   Text,
   View,
 } from 'react-native';
@@ -13,11 +14,16 @@ import {
   CloseIcon,
   QrViewfinderIcon,
   ShareArrowIcon,
+  SparklesIcon,
   UploadArrowIcon,
 } from './Icons';
 import { styles } from '../styles/appStyles';
-import { colors } from '../theme/tokens';
+import { colors, radii } from '../theme/tokens';
 import { buildGuestUrl } from '../lib/supabase';
+import {
+  formatAutoEndDateTime,
+  formatAutoEndRemaining,
+} from '../lib/sessionSchedule';
 import type { ActiveSession } from '../types';
 
 interface QrStudioDeckProps {
@@ -25,6 +31,7 @@ interface QrStudioDeckProps {
   sessionsCount?: number;
   maxActiveSessions?: number;
   isAuthenticated?: boolean;
+  isPro?: boolean;
   sessionPhotosCount?: number;
   webOrigin: string;
   pulseAnim: Animated.Value;
@@ -35,6 +42,7 @@ interface QrStudioDeckProps {
   statusMessage: string;
   onPickPhotos: () => void;
   onOpenSessionSwitcher?: () => void;
+  onOpenSchedule?: () => void;
   onEndSession: () => void;
 }
 
@@ -43,6 +51,7 @@ export const QrStudioDeck: React.FC<QrStudioDeckProps> = ({
   sessionsCount = 1,
   maxActiveSessions = 1,
   isAuthenticated = false,
+  isPro = false,
   webOrigin,
   pulseAnim,
   uploading,
@@ -52,9 +61,20 @@ export const QrStudioDeck: React.FC<QrStudioDeckProps> = ({
   statusMessage,
   onPickPhotos,
   onOpenSessionSwitcher,
+  onOpenSchedule,
   onEndSession,
 }) => {
   const locked = Boolean(busy || uploading || endingSession);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (!activeSession?.auto_end_at) return;
+    setNowMs(Date.now());
+    const timer = setInterval(() => setNowMs(Date.now()), 30000);
+    return () => clearInterval(timer);
+  }, [activeSession?.auto_end_at]);
+
+  const remainingLabel = formatAutoEndRemaining(activeSession?.auto_end_at, nowMs);
   const guestUrl = activeSession
     ? buildGuestUrl(activeSession.qr_code_hash, webOrigin)
     : '';
@@ -152,6 +172,75 @@ export const QrStudioDeck: React.FC<QrStudioDeckProps> = ({
               Phiên đang mở • Sẵn sàng nhận ảnh
             </Text>
           </Animated.View>
+
+          {/* Pro Custom Auto-End Session Schedule Row */}
+          {onOpenSchedule && (
+            <Pressable
+              onPress={onOpenSchedule}
+              disabled={locked}
+              accessibilityRole="button"
+              accessibilityLabel="Cài đặt giờ tự động kết thúc phiên chụp"
+              style={({ pressed }) => [
+                deckLocalStyles.scheduleRow,
+                isPro &&
+                  Boolean(activeSession.auto_end_at) &&
+                  deckLocalStyles.scheduleRowActive,
+                locked && styles.btnDisabled,
+                pressed && styles.subtlePressed,
+              ]}
+            >
+              <View style={deckLocalStyles.scheduleLeft}>
+                <SparklesIcon
+                  size={14}
+                  color={
+                    isPro && activeSession.auto_end_at
+                      ? colors.liveDark
+                      : colors.textSecondary
+                  }
+                />
+                <Text
+                  style={[
+                    deckLocalStyles.scheduleText,
+                    isPro &&
+                      Boolean(activeSession.auto_end_at) &&
+                      deckLocalStyles.scheduleTextActive,
+                  ]}
+                  numberOfLines={1}
+                >
+                  {isPro
+                    ? activeSession.auto_end_at
+                      ? `Tự kết thúc: ${formatAutoEndDateTime(activeSession.auto_end_at)}${
+                          remainingLabel ? ` (${remainingLabel})` : ''
+                        }`
+                      : 'Hẹn giờ tự kết thúc: Thủ công'
+                    : 'Hẹn giờ tự kết thúc phiên'}
+                </Text>
+              </View>
+              <View
+                style={[
+                  deckLocalStyles.scheduleActionPill,
+                  isPro &&
+                    Boolean(activeSession.auto_end_at) &&
+                    deckLocalStyles.scheduleActionPillActive,
+                ]}
+              >
+                <Text
+                  style={[
+                    deckLocalStyles.scheduleActionText,
+                    isPro &&
+                      Boolean(activeSession.auto_end_at) &&
+                      deckLocalStyles.scheduleActionTextActive,
+                  ]}
+                >
+                  {isPro
+                    ? activeSession.auto_end_at
+                      ? 'Đổi giờ'
+                      : 'Đặt giờ'
+                    : 'PRO'}
+                </Text>
+              </View>
+            </Pressable>
+          )}
 
           <Pressable
             onPress={onPickPhotos}
@@ -281,3 +370,59 @@ export const QrStudioDeck: React.FC<QrStudioDeckProps> = ({
     </View>
   );
 };
+
+const deckLocalStyles = StyleSheet.create({
+  scheduleRow: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderRadius: radii.md,
+    backgroundColor: colors.subtle,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    marginBottom: 10,
+  },
+  scheduleRowActive: {
+    backgroundColor: colors.liveSoft,
+    borderColor: colors.liveBorder,
+  },
+  scheduleLeft: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  scheduleText: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.textSecondary,
+  },
+  scheduleTextActive: {
+    color: colors.liveDark,
+  },
+  scheduleActionPill: {
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+  },
+  scheduleActionPillActive: {
+    backgroundColor: colors.live,
+    borderColor: colors.live,
+  },
+  scheduleActionText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: colors.textPrimary,
+  },
+  scheduleActionTextActive: {
+    color: colors.textInverse,
+  },
+});

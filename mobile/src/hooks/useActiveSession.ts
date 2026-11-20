@@ -15,6 +15,7 @@ import {
   SupabaseNotConfiguredError,
   getStorageAdapter,
 } from '../services/storageRepository';
+import { formatAutoEndDateTime } from '../lib/sessionSchedule';
 
 const SUPABASE_KEY_FILE = 'shotdrop_supabase_anon_key.txt';
 const ACTIVE_SESSION_FILE = 'shotdrop_active_session.json';
@@ -398,7 +399,10 @@ export function useActiveSession(options?: {
   );
 
   const endTargetSession = useCallback(
-    async (sessionToEnd: ActiveSession | null) => {
+    async (
+      sessionToEnd: ActiveSession | null,
+      opts?: { autoTriggered?: boolean }
+    ) => {
       if (endingSessionRef.current) return;
 
       endingSessionRef.current = true;
@@ -441,11 +445,13 @@ export function useActiveSession(options?: {
 
         onShowToastRef.current?.(
           'info',
-          remaining.length === 0
-            ? 'Đã kết thúc phiên và xoá sạch dữ liệu.'
-            : endedWasActive && nextActive
-              ? `Đã kết thúc phiên cũ, chuyển về #${nextActive.qr_code_hash}.`
-              : `Đã kết thúc phiên #${sessionToEnd?.qr_code_hash || ''}.`
+          opts?.autoTriggered
+            ? `Đã tự động kết thúc phiên #${sessionToEnd?.qr_code_hash || ''} theo lịch hẹn.`
+            : remaining.length === 0
+              ? 'Đã kết thúc phiên và xoá sạch dữ liệu.'
+              : endedWasActive && nextActive
+                ? `Đã kết thúc phiên cũ, chuyển về #${nextActive.qr_code_hash}.`
+                : `Đã kết thúc phiên #${sessionToEnd?.qr_code_hash || ''}.`
         );
       } catch (err) {
         const msg =
@@ -463,6 +469,75 @@ export function useActiveSession(options?: {
     },
     [persistSessionsState]
   );
+
+  const updateSessionAutoEnd = useCallback(
+    async (sessionId: string, autoEndAt: string | null): Promise<boolean> => {
+      try {
+        const updated = await getStorageAdapter().updateSessionAutoEnd(
+          sessionId,
+          autoEndAt
+        );
+        const nextList = sessionsRef.current.map((s) =>
+          s.id === sessionId
+            ? {
+                ...s,
+                ...(updated ?? {}),
+                auto_end_at: autoEndAt,
+              }
+            : s
+        );
+        sessionsRef.current = nextList;
+        setSessions(nextList);
+
+        if (activeSessionRef.current?.id === sessionId) {
+          const nextActive =
+            nextList.find((s) => s.id === sessionId) ??
+            activeSessionRef.current;
+          activeSessionRef.current = nextActive;
+          setActiveSession(nextActive);
+        }
+        await persistSessionsState(
+          nextList,
+          activeSessionRef.current?.id ?? null
+        );
+        onShowToastRef.current?.(
+          'success',
+          autoEndAt
+            ? `Đã hẹn tự kết thúc lúc ${formatAutoEndDateTime(autoEndAt)}`
+            : 'Đã tắt hẹn giờ — chuyển về kết thúc thủ công.'
+        );
+        return true;
+      } catch (err) {
+        const msg =
+          err instanceof Error
+            ? err.message
+            : 'Không lưu được lịch kết thúc phiên.';
+        onShowToastRef.current?.('error', msg);
+        return false;
+      }
+    },
+    [persistSessionsState]
+  );
+
+  // Auto-end any active session whose Pro custom auto_end_at time has arrived
+  useEffect(() => {
+    const checkExpiredSessions = () => {
+      if (endingSessionRef.current) return;
+      const nowMs = Date.now();
+      const expired = sessionsRef.current.find((s) => {
+        if (!s.auto_end_at) return false;
+        const endMs = new Date(s.auto_end_at).getTime();
+        return Number.isFinite(endMs) && nowMs >= endMs;
+      });
+      if (expired) {
+        void endTargetSession(expired, { autoTriggered: true });
+      }
+    };
+
+    checkExpiredSessions();
+    const timer = setInterval(checkExpiredSessions, 15000);
+    return () => clearInterval(timer);
+  }, [endTargetSession, sessions]);
 
   const handleEndSession = useCallback(async () => {
     const sessionToEnd = activeSessionRef.current || activeSession;
@@ -496,6 +571,7 @@ export function useActiveSession(options?: {
     ensureActiveSession,
     switchSession,
     createNewSession,
+    updateSessionAutoEnd,
     handleEndSession,
     endSessionById,
     clearLocalSessions,

@@ -27,6 +27,7 @@ export interface UploadPhotoOutput {
 export interface CreateSessionOptions {
   ownerId?: string | null;
   pairingCode?: string | null;
+  autoEndAt?: string | null;
 }
 
 export interface StorageBackendAdapter {
@@ -35,6 +36,10 @@ export interface StorageBackendAdapter {
     qrCodeHash: string,
     options?: CreateSessionOptions
   ): Promise<ActiveSession>;
+  updateSessionAutoEnd(
+    sessionId: string,
+    autoEndAt: string | null
+  ): Promise<ActiveSession | null>;
   getSessionById(sessionId: string): Promise<ActiveSession | null>;
   listOwnedSessions(ownerId: string): Promise<ActiveSession[]>;
   listSessionPhotos(sessionId: string): Promise<RemotePhotoRow[]>;
@@ -111,6 +116,9 @@ const supabaseAdapter: StorageBackendAdapter = {
     if (options?.pairingCode) {
       extendedPayload.pairing_code = options.pairingCode;
     }
+    if (options?.autoEndAt) {
+      extendedPayload.auto_end_at = options.autoEndAt;
+    }
 
     let { data, error } = await getSupabaseClient()
       .from(sessionsTable)
@@ -173,6 +181,27 @@ const supabaseAdapter: StorageBackendAdapter = {
     ).catch(() => undefined);
 
     return createdSession;
+  },
+
+  async updateSessionAutoEnd(
+    sessionId: string,
+    autoEndAt: string | null
+  ): Promise<ActiveSession | null> {
+    if (!isSupabaseReady()) {
+      throw new SupabaseNotConfiguredError();
+    }
+    const { sessionsTable } = getBackendConfig().supabase;
+    const { data, error } = await getSupabaseClient()
+      .from(sessionsTable)
+      .update({ auto_end_at: autoEndAt })
+      .eq('id', sessionId)
+      .select('*')
+      .maybeSingle();
+
+    if (error) {
+      throw new Error(`Không lưu được lịch kết thúc phiên: ${error.message}`);
+    }
+    return (data as ActiveSession | null) ?? null;
   },
 
   async getSessionById(sessionId: string): Promise<ActiveSession | null> {
@@ -564,6 +593,10 @@ const customRestAdapter: StorageBackendAdapter = {
       throw new Error('Server không trả về thông tin phiên.');
     }
     return json.session;
+  },
+
+  async updateSessionAutoEnd(): Promise<ActiveSession | null> {
+    return null;
   },
 
   async getSessionById(sessionId: string): Promise<ActiveSession | null> {

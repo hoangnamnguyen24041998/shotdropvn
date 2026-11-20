@@ -8,8 +8,23 @@ export interface SessionRecord {
   created_at: string;
   is_active?: boolean;
   ended_at?: string;
+  auto_end_at?: string | null;
   owner_id?: string | null;
   pairing_code?: string | null;
+}
+
+export function isSessionExpired(
+  session: Pick<SessionRecord, 'is_active' | 'ended_at' | 'auto_end_at'> | null | undefined
+): boolean {
+  if (!session) return true;
+  if (session.is_active === false || Boolean(session.ended_at)) return true;
+  if (session.auto_end_at) {
+    const endMs = new Date(session.auto_end_at).getTime();
+    if (Number.isFinite(endMs) && Date.now() >= endMs) {
+      return true;
+    }
+  }
+  return false;
 }
 
 export interface PhotoRecord {
@@ -47,11 +62,10 @@ async function fetchCustomRestSnapshot(hash?: string): Promise<SessionSnapshot> 
     if (!data?.session) {
       return { session: null, photos: [], isLive: false };
     }
-    const isActive =
-      data.session.is_active !== false && !data.session.ended_at;
+    const isActive = !isSessionExpired(data.session);
     return {
-      session: data.session,
-      photos: Array.isArray(data.photos) ? data.photos : [],
+      session: isActive ? data.session : null,
+      photos: isActive && Array.isArray(data.photos) ? data.photos : [],
       isLive: isActive,
     };
   } catch {
@@ -73,7 +87,9 @@ export async function loadInitialSessionSnapshot(
   const { sessionsTable, photosTable } = webBackendConfig.supabase;
   const sessionQuery = supabase
     .from(sessionsTable)
-    .select('id, event_name, qr_code_hash, created_at, is_active, ended_at');
+    .select(
+      'id, event_name, qr_code_hash, created_at, is_active, ended_at, auto_end_at'
+    );
 
   let sessionData: SessionRecord | null = null;
   if (hash) {
@@ -89,10 +105,7 @@ export async function loadInitialSessionSnapshot(
     sessionData = (data as SessionRecord | null) ?? null;
   }
 
-  const isActive =
-    Boolean(sessionData) &&
-    sessionData?.is_active !== false &&
-    !sessionData?.ended_at;
+  const isActive = Boolean(sessionData) && !isSessionExpired(sessionData);
 
   if (!sessionData || !isActive) {
     return { session: null, photos: [], isLive: false };
@@ -135,17 +148,15 @@ export async function pollActiveSessionState(
   if (currentSessionId) {
     const { data: remoteSession, error: sessErr } = await supabase
       .from(sessionsTable)
-      .select('id, event_name, qr_code_hash, created_at, is_active, ended_at')
+      .select(
+        'id, event_name, qr_code_hash, created_at, is_active, ended_at, auto_end_at'
+      )
       .eq('id', currentSessionId)
       .maybeSingle();
 
     if (sessErr) return null;
 
-    if (
-      !remoteSession ||
-      remoteSession.is_active === false ||
-      remoteSession.ended_at
-    ) {
+    if (isSessionExpired(remoteSession as SessionRecord | null)) {
       return { sessionEnded: true };
     }
 
@@ -166,14 +177,16 @@ export async function pollActiveSessionState(
   if (!hash) {
     const { data: activeData } = await supabase
       .from(sessionsTable)
-      .select('id, event_name, qr_code_hash, created_at, is_active, ended_at')
+      .select(
+        'id, event_name, qr_code_hash, created_at, is_active, ended_at, auto_end_at'
+      )
       .eq('is_active', true)
       .is('ended_at', null)
       .order('created_at', { ascending: false })
       .limit(1)
       .maybeSingle();
 
-    if (!activeData) return null;
+    if (!activeData || isSessionExpired(activeData as SessionRecord)) return null;
 
     const { data: freshPhotos } = await supabase
       .from(photosTable)
@@ -192,7 +205,7 @@ export async function pollActiveSessionState(
 }
 
 export function subscribeToSessionRealtime(
-  session: Pick<SessionRecord, 'id' | 'is_active' | 'ended_at'>,
+  session: Pick<SessionRecord, 'id' | 'is_active' | 'ended_at' | 'auto_end_at'>,
   handlers: {
     onPhotoInsert: (photo: PhotoRecord) => void;
     onPhotoDelete: (photoId: string) => void;
@@ -261,8 +274,7 @@ export function subscribeToSessionRealtime(
       (payload) => {
         const updated = payload.new as SessionRecord;
         if (!updated?.id) return;
-        const stillActive = updated.is_active !== false && !updated.ended_at;
-        if (!stillActive) {
+        if (isSessionExpired(updated)) {
           handlers.onSessionEnded();
           return;
         }
@@ -271,7 +283,7 @@ export function subscribeToSessionRealtime(
     )
     .subscribe((status) => {
       if (disposed) return;
-      if (session.is_active === false || session.ended_at) {
+      if (isSessionExpired(session)) {
         handlers.onLiveStateChange(false);
       } else if (status === 'SUBSCRIBED') {
         handlers.onLiveStateChange(true);

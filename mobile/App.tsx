@@ -47,6 +47,7 @@ import { SelectionMenuModal } from './src/components/SelectionMenuModal';
 import { CameraOtgPickerModal } from './src/components/CameraOtgPickerModal';
 import { DeletingSpinnerModal } from './src/components/DeletingSpinnerModal';
 import { SessionSwitcherModal } from './src/components/SessionSwitcherModal';
+import { SessionScheduleModal } from './src/components/SessionScheduleModal';
 import { UserMenuModal } from './src/components/UserMenuModal';
 import { ToastBanner } from './src/components/ToastBanner';
 
@@ -122,6 +123,8 @@ export default function App() {
   isUserMenuVisibleRef.current = isUserMenuVisible;
   const [isSessionSwitcherVisible, setIsSessionSwitcherVisible] =
     useState<boolean>(false);
+  const [isScheduleModalVisible, setIsScheduleModalVisible] =
+    useState<boolean>(false);
   const [androidBottomInset, setAndroidBottomInset] = useState<number>(
     Platform.OS === "android" ? 48 : 0,
   );
@@ -187,6 +190,7 @@ export default function App() {
     ensureActiveSession,
     switchSession,
     createNewSession,
+    updateSessionAutoEnd,
     handleEndSession,
     endSessionById,
     clearLocalSessions,
@@ -421,6 +425,22 @@ export default function App() {
     void executeDeletePhotos(selectedPhotoIds);
   };
 
+  const isProAccount = Boolean(authUser) && entitlements.plan === "pro";
+
+  const handleOpenSessionSchedule = useCallback(() => {
+    if (!activeSession) return;
+    if (!isProAccount) {
+      showToast(
+        "info",
+        "Tính năng hẹn giờ tự kết thúc phiên chỉ dành cho gói Pro.",
+        2200,
+      );
+      setIsUserMenuVisible(true);
+      return;
+    }
+    setIsScheduleModalVisible(true);
+  }, [activeSession, isProAccount, showToast]);
+
   const isActionBusy =
     uploading || isDeletingPhotos || isSyncingCamera || endingSession || signingOut;
 
@@ -463,6 +483,7 @@ export default function App() {
               sessionsCount={sessions.length}
               maxActiveSessions={entitlements.maxActiveSessions}
               isAuthenticated={Boolean(authUser)}
+              isPro={isProAccount}
               webOrigin={webOrigin}
               pulseAnim={pulseAnim}
               uploading={uploading}
@@ -472,6 +493,7 @@ export default function App() {
               statusMessage={statusMessage}
               onPickPhotos={handlePickUploadPhotos}
               onOpenSessionSwitcher={() => setIsSessionSwitcherVisible(true)}
+              onOpenSchedule={handleOpenSessionSchedule}
               onEndSession={handleEndSession}
             />
 
@@ -726,6 +748,15 @@ export default function App() {
           await endSessionById(id);
         }}
         onClose={() => setIsSessionSwitcherVisible(false)}
+      />
+
+      {/* Pro Custom Auto-End Session Schedule Modal */}
+      <SessionScheduleModal
+        visible={isScheduleModalVisible}
+        session={activeSession}
+        androidBottomInset={androidBottomInset}
+        onSaveSchedule={updateSessionAutoEnd}
+        onClose={() => setIsScheduleModalVisible(false)}
       />
 
       {/* Full-Screen Account, Auth & OTA View */}

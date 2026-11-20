@@ -3,6 +3,7 @@ import {
   ArrowDownToLine,
   ArrowUpFromLine,
   CheckCircle2,
+  Clock,
   FolderOpen,
   ImagePlus,
   Pause,
@@ -23,6 +24,7 @@ import type {
 
 interface SyncWorkspaceProps {
   activeSession: SessionRecord | null;
+  isPro?: boolean;
   photos: PhotoRecord[];
   folders: SyncFoldersStatus;
   ftpStatus: FtpStatus;
@@ -30,6 +32,11 @@ interface SyncWorkspaceProps {
   resizeOnUpload: boolean;
   activities: SyncActivityItem[];
   isUploading: boolean;
+  onUpdateAutoEnd?: (
+    sessionId: string,
+    autoEndAt: string | null
+  ) => Promise<boolean>;
+  onOpenUpgrade?: () => void;
   onPickRootFolder: () => Promise<void>;
   onToggleWatcher: () => Promise<void>;
   onScanOutboxNow: () => Promise<void>;
@@ -68,6 +75,7 @@ const DecodedThumb: React.FC<{ photo: PhotoRecord }> = ({ photo }) => {
 
 export const SyncWorkspace: React.FC<SyncWorkspaceProps> = ({
   activeSession,
+  isPro = false,
   photos,
   folders,
   ftpStatus,
@@ -75,6 +83,8 @@ export const SyncWorkspace: React.FC<SyncWorkspaceProps> = ({
   resizeOnUpload,
   activities,
   isUploading,
+  onUpdateAutoEnd,
+  onOpenUpgrade,
   onPickRootFolder,
   onToggleWatcher,
   onScanOutboxNow,
@@ -91,7 +101,44 @@ export const SyncWorkspace: React.FC<SyncWorkspaceProps> = ({
     'all' | 'mobile' | 'desktop' | 'pending'
   >('all');
   const [isDraggingOver, setIsDraggingOver] = useState(false);
+  const [scheduleOpen, setScheduleOpen] = useState(false);
+  const [customDateTime, setCustomDateTime] = useState('');
+  const [savingSchedule, setSavingSchedule] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    setScheduleOpen(false);
+    if (activeSession?.auto_end_at) {
+      const d = new Date(activeSession.auto_end_at);
+      if (Number.isFinite(d.getTime())) {
+        const pad = (n: number) => String(n).padStart(2, '0');
+        setCustomDateTime(
+          `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(
+            d.getHours()
+          )}:${pad(d.getMinutes())}`
+        );
+        return;
+      }
+    }
+    const def = new Date(Date.now() + 2 * 60 * 60 * 1000);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    setCustomDateTime(
+      `${def.getFullYear()}-${pad(def.getMonth() + 1)}-${pad(def.getDate())}T${pad(
+        def.getHours()
+      )}:${pad(def.getMinutes())}`
+    );
+  }, [activeSession?.id, activeSession?.auto_end_at]);
+
+  const applySchedule = async (iso: string | null) => {
+    if (!activeSession || !onUpdateAutoEnd || savingSchedule) return;
+    setSavingSchedule(true);
+    try {
+      const ok = await onUpdateAutoEnd(activeSession.id, iso);
+      if (ok) setScheduleOpen(false);
+    } finally {
+      setSavingSchedule(false);
+    }
+  };
 
   const filteredPhotos = photos.filter((p) => {
     if (filterTab === 'mobile') return p.source !== 'desktop';
@@ -145,7 +192,111 @@ export const SyncWorkspace: React.FC<SyncWorkspaceProps> = ({
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 relative">
+          {activeSession && onUpdateAutoEnd && (
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => {
+                  if (!isPro) {
+                    onOpenUpgrade?.();
+                    return;
+                  }
+                  setScheduleOpen((prev) => !prev);
+                }}
+                className={`h-8 px-3 rounded-lg border text-[12px] font-semibold transition-colors inline-flex items-center gap-1.5 cursor-pointer ${
+                  isPro && activeSession.auto_end_at
+                    ? 'bg-[#DCFCE7] border-[#86EFAC] text-[#166534]'
+                    : 'bg-white border-[#E4E4E0] text-[#4A4945] hover:bg-[#FAFAF8]'
+                }`}
+              >
+                <Clock className="w-3.5 h-3.5" strokeWidth={2} />
+                {isPro
+                  ? activeSession.auto_end_at
+                    ? `Tự kết thúc: ${new Date(
+                        activeSession.auto_end_at
+                      ).toLocaleTimeString('vi-VN', {
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}`
+                    : 'Hẹn giờ kết thúc'
+                  : 'Hẹn giờ • PRO'}
+              </button>
+
+              {scheduleOpen && isPro && (
+                <div className="absolute right-0 mt-2 w-72 rounded-xl bg-white border border-[#E4E4E0] shadow-xl p-3.5 z-30 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[12.5px] font-extrabold text-[#111110]">
+                      Hẹn giờ tự kết thúc (Pro)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setScheduleOpen(false)}
+                      className="text-[11px] font-semibold text-[#7A7872] hover:text-[#111110] cursor-pointer"
+                    >
+                      Đóng
+                    </button>
+                  </div>
+
+                  <div className="flex flex-wrap gap-1.5">
+                    {[
+                      { label: 'Thủ công', min: null },
+                      { label: '+30p', min: 30 },
+                      { label: '+1g', min: 60 },
+                      { label: '+2g', min: 120 },
+                      { label: '+4g', min: 240 },
+                      { label: '+12g', min: 720 },
+                      { label: '+24g', min: 1440 },
+                      { label: '+3 ngày', min: 4320 },
+                    ].map((p) => (
+                      <button
+                        key={p.label}
+                        type="button"
+                        disabled={savingSchedule}
+                        onClick={() =>
+                          void applySchedule(
+                            p.min == null
+                              ? null
+                              : new Date(Date.now() + p.min * 60000).toISOString()
+                          )
+                        }
+                        className="px-2.5 py-1 rounded-full text-[11.5px] font-bold bg-[#EFEFEC] hover:bg-[#111110] hover:text-white text-[#111110] transition-colors cursor-pointer disabled:opacity-50"
+                      >
+                        {p.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="space-y-1.5 pt-1 border-t border-[#EFEFEC]">
+                    <label className="block text-[11px] font-bold text-[#4A4945]">
+                      Hoặc chọn ngày & giờ cụ thể
+                    </label>
+                    <input
+                      type="datetime-local"
+                      value={customDateTime}
+                      onChange={(e) => setCustomDateTime(e.target.value)}
+                      className="w-full h-9 px-2.5 rounded-lg bg-[#FAFAF8] border border-[#CFCEC8] text-[12px] text-[#111110]"
+                    />
+                    <button
+                      type="button"
+                      disabled={savingSchedule || !customDateTime}
+                      onClick={() => {
+                        const d = new Date(customDateTime);
+                        if (!Number.isFinite(d.getTime()) || d.getTime() <= Date.now()) {
+                          return;
+                        }
+                        void applySchedule(d.toISOString());
+                      }}
+                      className="w-full h-8 rounded-lg bg-[#111110] hover:bg-[#262624] text-white text-[12px] font-bold cursor-pointer disabled:opacity-45"
+                    >
+                      {savingSchedule ? 'Đang lưu...' : 'Lưu giờ kết thúc'}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
           <button
             type="button"
             onClick={onToggleResize}

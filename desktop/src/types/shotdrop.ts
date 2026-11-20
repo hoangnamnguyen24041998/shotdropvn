@@ -29,6 +29,7 @@ export interface SessionRecord {
   created_at: string;
   is_active?: boolean;
   ended_at?: string | null;
+  auto_end_at?: string | null;
   owner_id?: string | null;
   pairing_code?: string | null;
   require_approval?: boolean;

@@ -4,6 +4,7 @@
 
 ### Tính năng mới
 - **Gói Free / Pro:** Quản lý gói sử dụng, nâng cấp Pro (mở tới 20 phiên QR, không giới hạn ảnh, sync Desktop) và hiển thị số phiên đang hoạt động.
+- **Hẹn giờ tự động kết thúc phiên (Pro):** Cho phép chọn nhanh thời lượng (+30p, +1g, +2g, +4g, +12g, +24g, +3 ngày, +7 ngày) hoặc đặt giờ kết thúc cụ thể trên Mobile & Desktop thay vì chỉ kết thúc thủ công.
 - **Đổi ảnh đại diện (Avatar):** Chọn, cắt tròn và cập nhật ảnh đại diện trực tiếp trong mục *Sửa hồ sơ* trên Mobile.
 - **Cập nhật qua Store & OTA:** Hỗ trợ kiểm tra cập nhật ứng dụng trực tiếp từ Store song song với cập nhật nhanh OTA.
 
