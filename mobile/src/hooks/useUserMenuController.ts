@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, BackHandler, Linking, Platform } from 'react-native';
+import { Alert, BackHandler, Platform } from 'react-native';
 import { pickMedia } from 'react-native-media-picker-kit';
 import type { UpdateStatus } from '@nameisjayant/react-native-in-app-update';
 import { normalizePhoneVN } from '../lib/authHelpers';
@@ -21,8 +21,6 @@ export type SheetScreen =
   | 'theme_settings';
 export type AuthView = 'signin' | 'signup' | 'email_otp' | 'reset';
 export type SignInMethod = 'account' | 'phone';
-
-export const WEB_PRO_PORTAL_URL = 'https://web-six-alpha-35.vercel.app/pro';
 
 export interface UseUserMenuControllerParams {
   visible: boolean;
@@ -404,10 +402,6 @@ export function useUserMenuController(params: UseUserMenuControllerParams) {
     });
   }, [onRefreshEntitlements, planRefreshing]);
 
-  const handleOpenProPortal = useCallback(() => {
-    void Linking.openURL(WEB_PRO_PORTAL_URL);
-  }, []);
-
   const handleOtaActionPress = useCallback(() => {
     if (isOtaUpdateReady) {
       onApplyOtaUpdate();
@@ -490,7 +484,6 @@ export function useUserMenuController(params: UseUserMenuControllerParams) {
     handleResetPasswordSubmit,
     handleSaveProfile,
     handleRefreshPlan,
-    handleOpenProPortal,
     handleOtaActionPress,
     handleStoreUpdateActionPress,
   };

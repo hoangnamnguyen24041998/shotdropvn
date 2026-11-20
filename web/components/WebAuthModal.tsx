@@ -358,23 +358,9 @@ export const WebAuthModal: React.FC<WebAuthModalProps> = ({
                   </div>
                   <p className="leading-relaxed">
                     {isPro
-                      ? `Bạn đã mở khóa tối đa 20 phiên QR, không giới hạn ảnh/phiên, Sync Desktop 2 chiều và tắt Watermark.${
-                          entitlements.expiresAt
-                            ? ` Hạn sử dụng đến ${new Date(
-                                entitlements.expiresAt
-                              ).toLocaleDateString('vi-VN')}.`
-                            : ''
-                        }`
-                      : 'Nâng cấp từ Free lên Pro (100.000đ/tháng) qua VietQR SePay để mở 20 phiên QR song song, không giới hạn ảnh và Sync Desktop.'}
+                      ? 'Bạn đã mở khóa tối đa 20 phiên QR, không giới hạn ảnh/phiên, Sync Desktop 2 chiều và tắt Watermark.'
+                      : 'Nâng cấp từ Free lên Pro (100.000đ/tháng) trực tiếp trong ứng dụng Mobile hoặc Desktop.'}
                   </p>
-                  <a
-                    href="/pro"
-                    className="w-full h-9 rounded-xl bg-stone-900 hover:bg-black text-white text-xs font-bold inline-flex items-center justify-center no-underline transition"
-                  >
-                    {isPro
-                      ? 'Gia hạn gói Pro (100.000đ/tháng)'
-                      : 'Thanh toán nâng cấp Pro (100.000đ/tháng)'}
-                  </a>
                 </div>
 
                 <div className="flex gap-2.5">

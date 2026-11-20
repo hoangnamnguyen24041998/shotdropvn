@@ -1299,36 +1299,23 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
                     </Text>
                   </Pressable>
                 ) : (
-                  <>
-                    <Pressable
-                      onPress={ctrl.handleOpenProPortal}
-                      style={({ pressed }) => [
-                        pageStyles.outlineBtn,
-                        pressed && pageStyles.pressed,
-                      ]}
-                    >
-                      <Text style={pageStyles.outlineBtnText}>
-                        Mở trang thanh toán trên Web
-                      </Text>
-                    </Pressable>
-                    <Pressable
-                      onPress={ctrl.handleRefreshPlan}
-                      disabled={planRefreshing}
-                      style={({ pressed }) => [
-                        pageStyles.outlineBtn,
-                        planRefreshing && pageStyles.disabled,
-                        pressed && pageStyles.pressed,
-                      ]}
-                    >
-                      <Text style={pageStyles.outlineBtnText}>
-                        {planRefreshing
-                          ? 'Đang kiểm tra trạng thái...'
-                          : isPro
-                            ? 'Làm mới trạng thái gói Pro'
-                            : 'Đã chuyển khoản? Kiểm tra gói ngay'}
-                      </Text>
-                    </Pressable>
-                  </>
+                  <Pressable
+                    onPress={ctrl.handleRefreshPlan}
+                    disabled={planRefreshing}
+                    style={({ pressed }) => [
+                      pageStyles.outlineBtn,
+                      planRefreshing && pageStyles.disabled,
+                      pressed && pageStyles.pressed,
+                    ]}
+                  >
+                    <Text style={pageStyles.outlineBtnText}>
+                      {planRefreshing
+                        ? 'Đang kiểm tra trạng thái...'
+                        : isPro
+                          ? 'Làm mới trạng thái gói Pro'
+                          : 'Đã chuyển khoản? Kiểm tra gói ngay'}
+                    </Text>
+                  </Pressable>
                 )}
               </View>
             </View>

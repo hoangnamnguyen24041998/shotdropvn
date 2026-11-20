@@ -395,18 +395,8 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                     ))}
                   </ul>
 
-                  <div className="flex flex-wrap gap-2 pt-1">
-                    {!isPro && (
-                      <a
-                        href="https://web-six-alpha-35.vercel.app/pro"
-                        target="_blank"
-                        rel="noreferrer"
-                        className="flex-1 h-9 px-3.5 rounded-lg bg-[#EFEFEC] hover:bg-[#E4E4DF] text-[#111110] text-[12.5px] font-semibold inline-flex items-center justify-center no-underline transition-colors"
-                      >
-                        Mở trang thanh toán Web
-                      </a>
-                    )}
-                    {onRefreshEntitlements && (
+                  {onRefreshEntitlements && (
+                    <div className="flex flex-wrap gap-2 pt-1">
                       <button
                         type="button"
                         disabled={planRefreshing}
@@ -424,8 +414,8 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                         />
                         {planRefreshing ? 'Đang kiểm tra...' : 'Làm mới gói'}
                       </button>
-                    )}
-                  </div>
+                    </div>
+                  )}
                 </div>
 
                 <ProSePayCheckout
