@@ -1203,6 +1203,7 @@ export default function App() {
               : userProfile.displayName
             : null
         }
+        userAvatarUrl={userProfile?.avatarUrl ?? null}
         entitlements={entitlements}
         sessions={sessions}
         activeSession={activeSession}
@@ -1262,6 +1263,9 @@ export default function App() {
         resizeOnUpload={resizeOnUpload}
         activities={activities}
         isUploading={isUploading}
+        creatingSession={creatingSession}
+        onCreateQuickSession={() => handleCreateSession()}
+        onClearActivities={() => setActivities([])}
         onUpdateAutoEnd={handleUpdateSessionAutoEnd}
         onOpenUpgrade={() => setIsAccountOpen(true)}
         onPickRootFolder={async () => {

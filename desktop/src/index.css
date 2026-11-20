@@ -20,6 +20,8 @@
   --warning-soft: #FEF3C7;
   --error: #DC2626;
   --error-soft: #FEE2E2;
+  --shadow-card: 0 1px 2px rgba(17, 17, 16, 0.04), 0 1px 1px rgba(17, 17, 16, 0.02);
+  --shadow-popover: 0 10px 28px -6px rgba(17, 17, 16, 0.14), 0 2px 6px rgba(17, 17, 16, 0.06);
 }
 
 * {
@@ -34,14 +36,14 @@ body,
   padding: 0;
   background-color: var(--canvas);
   color: var(--ink);
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   caret-color: var(--live);
 }
 
 ::selection {
-  background-color: var(--live);
+  background-color: var(--ink);
   color: #FFFFFF;
 }
 
@@ -54,10 +56,22 @@ body,
   font-variant-numeric: tabular-nums;
 }
 
+.studio-card {
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-card);
+}
+
+.studio-popover {
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-popover);
+}
+
 /* Custom subtle themed scrollbars */
 ::-webkit-scrollbar {
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
 }
 
 ::-webkit-scrollbar-track {
@@ -71,4 +85,14 @@ body,
 
 ::-webkit-scrollbar-thumb:hover {
   background: var(--ink-muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

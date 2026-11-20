@@ -1,5 +1,14 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowLeft, CheckCircle2, AlertCircle } from 'lucide-react';
+import {
+  AlertCircle,
+  ArrowLeft,
+  Check,
+  CheckCircle2,
+  LogOut,
+  Pencil,
+  RefreshCw,
+  Sparkles,
+} from 'lucide-react';
 import { GoogleIcon } from './BrandIcons';
 import { normalizePhoneVN } from '../lib/authHelpers';
 import type {
@@ -8,8 +17,7 @@ import type {
   UserEntitlements,
 } from '../types/shotdrop';
 
-type AuthView = 'signin' | 'signup' | 'email_otp' | 'reset';
-type SignInMethod = 'account' | 'phone';
+type AuthView = 'signin' | 'signup' | 'phone_otp' | 'email_otp' | 'reset';
 
 interface AccountModalProps {
   visible: boolean;
@@ -68,7 +76,6 @@ export const AccountModal: React.FC<AccountModalProps> = ({
   onClose,
 }) => {
   const [authView, setAuthView] = useState<AuthView>('signin');
-  const [signInMethod, setSignInMethod] = useState<SignInMethod>('account');
 
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
@@ -122,6 +129,9 @@ export const AccountModal: React.FC<AccountModalProps> = ({
 
   const isPro = entitlements.plan === 'pro';
   const normalizedPhone = normalizePhoneVN(phoneInput);
+  const isSubAuthView =
+    !profile &&
+    (authView === 'phone_otp' || authView === 'email_otp' || authView === 'reset');
 
   const pageTitle = profile
     ? editing
@@ -129,11 +139,13 @@ export const AccountModal: React.FC<AccountModalProps> = ({
       : 'Tài khoản & Gói dịch vụ'
     : authView === 'signup'
       ? 'Đăng ký tài khoản'
-      : authView === 'email_otp'
-        ? 'OTP qua Email'
-        : authView === 'reset'
-          ? 'Khôi phục mật khẩu'
-          : 'Đăng nhập';
+      : authView === 'phone_otp'
+        ? 'Đăng nhập bằng SĐT'
+        : authView === 'email_otp'
+          ? 'Đăng nhập bằng OTP Email'
+          : authView === 'reset'
+            ? 'Khôi phục mật khẩu'
+            : 'Đăng nhập';
 
   const switchAuthView = (next: AuthView) => {
     onClearMessages();
@@ -146,7 +158,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
       setEditing(false);
       return;
     }
-    if (!profile && (authView === 'email_otp' || authView === 'reset')) {
+    if (isSubAuthView) {
       setAuthView('signin');
       return;
     }
@@ -182,28 +194,28 @@ export const AccountModal: React.FC<AccountModalProps> = ({
       className="flex-1 min-w-0 h-full overflow-y-auto bg-[#F7F7F5] flex flex-col"
     >
       {/* Top Workspace Bar */}
-      <header className="px-7 py-4 border-b border-[#E4E4E0] bg-[#F7F7F5]/95 backdrop-blur-xs sticky top-0 z-10 flex items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
+      <header className="h-14 px-6 border-b border-[#E4E4E0] bg-white sticky top-0 z-10 flex items-center justify-between gap-4 shrink-0">
+        <div className="flex items-center gap-3 min-w-0">
           <button
             type="button"
             onClick={handleBack}
-            className="h-9 px-3.5 rounded-full bg-[#EFEFEC] hover:bg-[#E4E4DF] text-[12.5px] font-bold text-[#111110] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+            className="h-8 px-3 rounded-lg bg-[#EFEFEC] hover:bg-[#E4E4DF] text-[12px] font-semibold text-[#111110] inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
           >
             <ArrowLeft className="w-3.5 h-3.5" strokeWidth={2.2} />
             {profile && editing
-              ? 'Quay lại hồ sơ'
-              : !profile && (authView === 'email_otp' || authView === 'reset')
-                ? 'Quay lại đăng nhập'
+              ? 'Hồ sơ'
+              : isSubAuthView
+                ? 'Đăng nhập'
                 : 'Quay lại Sync'}
           </button>
-          <h1 className="text-[19px] font-extrabold tracking-tight text-[#111110]">
+          <h1 className="text-[15.5px] font-bold tracking-tight text-[#111110] truncate">
             {pageTitle}
           </h1>
         </div>
 
         {profile && (
           <span
-            className={`px-3 py-1 rounded-full text-[11px] font-bold uppercase ${
+            className={`px-2.5 py-1 rounded-full text-[11px] font-bold uppercase shrink-0 ${
               isPro
                 ? 'bg-[#DCFCE7] text-[#166534] border border-[#86EFAC]'
                 : 'bg-[#EFEFEC] text-[#4A4945] border border-[#CFCEC8]'
@@ -214,15 +226,14 @@ export const AccountModal: React.FC<AccountModalProps> = ({
         )}
       </header>
 
-      {/* Spacious Single-Column Studio Panel */}
-      <div className="flex-1 px-7 py-8 flex justify-center items-start">
-        <div className="w-full max-w-[460px] space-y-5">
-          {/* In-View Feedback Banner (Always visible right above form/card) */}
+      {/* Single-Column Studio Panel */}
+      <div className="flex-1 px-6 py-8 flex justify-center items-start">
+        <div className="w-full max-w-[440px] space-y-4">
           {errorMsg && (
             <div
               role="alert"
               aria-live="assertive"
-              className="rounded-2xl bg-[#FEE2E2] border border-[#FECACA] px-4 py-3 text-[13px] text-[#DC2626] font-semibold flex items-start gap-2.5 leading-relaxed"
+              className="rounded-xl bg-[#FEE2E2] border border-[#FECACA] px-4 py-3 text-[13px] text-[#DC2626] font-semibold flex items-start gap-2.5 leading-relaxed"
             >
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" strokeWidth={2.2} />
               <span>{errorMsg}</span>
@@ -233,7 +244,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
             <div
               role="status"
               aria-live="polite"
-              className="rounded-2xl bg-[#DCFCE7] border border-[#86EFAC] px-4 py-3 text-[13px] text-[#166534] font-semibold flex items-start gap-2.5 leading-relaxed"
+              className="rounded-xl bg-[#DCFCE7] border border-[#86EFAC] px-4 py-3 text-[13px] text-[#166534] font-semibold flex items-start gap-2.5 leading-relaxed"
             >
               <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" strokeWidth={2.2} />
               <span>{statusMsg}</span>
@@ -242,9 +253,9 @@ export const AccountModal: React.FC<AccountModalProps> = ({
 
           {profile ? (
             editing ? (
-              <div className="rounded-2xl bg-white border border-[#E4E4E0] p-6 space-y-4">
+              <div className="studio-card rounded-2xl p-6 space-y-4">
                 <div className="space-y-1.5">
-                  <label className="block text-[12px] font-bold text-[#4A4945]">
+                  <label className="block text-[12px] font-semibold text-[#4A4945]">
                     Tên hiển thị
                   </label>
                   <input
@@ -252,11 +263,11 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                     value={editName}
                     onChange={(e) => setEditName(e.target.value)}
                     placeholder="Tên hiển thị"
-                    className="w-full h-11 px-3.5 rounded-xl bg-[#FAFAF8] border border-[#CFCEC8] text-[13.5px] text-[#111110]"
+                    className="w-full h-10 px-3.5 rounded-xl bg-[#FAFAF8] border border-[#CFCEC8] text-[13.5px] text-[#111110]"
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <label className="block text-[12px] font-bold text-[#4A4945]">
+                  <label className="block text-[12px] font-semibold text-[#4A4945]">
                     @username
                   </label>
                   <input
@@ -264,11 +275,11 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                     value={editUsername}
                     onChange={(e) => setEditUsername(e.target.value)}
                     placeholder="@username"
-                    className="w-full h-11 px-3.5 rounded-xl bg-[#FAFAF8] border border-[#CFCEC8] text-[13.5px] text-[#111110]"
+                    className="w-full h-10 px-3.5 rounded-xl bg-[#FAFAF8] border border-[#CFCEC8] text-[13.5px] text-[#111110]"
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <label className="block text-[12px] font-bold text-[#4A4945]">
+                  <label className="block text-[12px] font-semibold text-[#4A4945]">
                     Tên Studio
                   </label>
                   <input
@@ -276,11 +287,11 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                     value={editStudio}
                     onChange={(e) => setEditStudio(e.target.value)}
                     placeholder="Tên Studio"
-                    className="w-full h-11 px-3.5 rounded-xl bg-[#FAFAF8] border border-[#CFCEC8] text-[13.5px] text-[#111110]"
+                    className="w-full h-10 px-3.5 rounded-xl bg-[#FAFAF8] border border-[#CFCEC8] text-[13.5px] text-[#111110]"
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <label className="block text-[12px] font-bold text-[#4A4945]">
+                  <label className="block text-[12px] font-semibold text-[#4A4945]">
                     SĐT / Zalo
                   </label>
                   <input
@@ -288,7 +299,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                     value={editPhone}
                     onChange={(e) => setEditPhone(e.target.value)}
                     placeholder="SĐT / Zalo"
-                    className="w-full h-11 px-3.5 rounded-xl bg-[#FAFAF8] border border-[#CFCEC8] text-[13.5px] text-[#111110]"
+                    className="w-full h-10 px-3.5 rounded-xl bg-[#FAFAF8] border border-[#CFCEC8] text-[13.5px] text-[#111110]"
                   />
                 </div>
                 <button
@@ -304,23 +315,31 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                       if (ok) setEditing(false);
                     })
                   }
-                  className="w-full h-11 rounded-xl bg-[#111110] hover:bg-[#262624] text-white text-[13.5px] font-bold cursor-pointer disabled:opacity-50"
+                  className="w-full h-10 rounded-xl bg-[#111110] hover:bg-[#262624] text-white text-[13.5px] font-semibold cursor-pointer disabled:opacity-50 transition-colors"
                 >
                   {loading ? 'Đang lưu...' : 'Lưu hồ sơ'}
                 </button>
               </div>
             ) : (
               <div key="desktop-profile-view" className="space-y-4">
-                <div className="rounded-2xl bg-white border border-[#E4E4E0] p-5 flex items-center justify-between gap-4">
+                <div className="studio-card rounded-2xl p-5 flex items-center justify-between gap-4">
                   <div className="flex items-center gap-3.5 min-w-0">
-                    <div className="w-12 h-12 rounded-full bg-[#111110] text-white flex items-center justify-center font-extrabold text-[17px] shrink-0">
-                      {profile.displayName.charAt(0).toUpperCase()}
-                    </div>
+                    {profile.avatarUrl ? (
+                      <img
+                        src={profile.avatarUrl}
+                        alt={profile.displayName}
+                        className="w-12 h-12 rounded-full object-cover border border-[#E4E4E0] shrink-0"
+                      />
+                    ) : (
+                      <div className="w-12 h-12 rounded-full bg-[#111110] text-white flex items-center justify-center font-extrabold text-[17px] shrink-0">
+                        {profile.displayName.charAt(0).toUpperCase()}
+                      </div>
+                    )}
                     <div className="min-w-0">
-                      <div className="text-[15px] font-extrabold text-[#111110] truncate">
+                      <div className="text-[15.5px] font-bold text-[#111110] truncate">
                         {profile.displayName}
                       </div>
-                      <div className="text-[12.5px] text-[#4A4945] truncate mt-0.5">
+                      <div className="text-[12.5px] text-[#686761] truncate mt-0.5">
                         {[
                           profile.username ? `@${profile.username}` : null,
                           profile.email || profile.phone || null,
@@ -333,9 +352,12 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                   </div>
                 </div>
 
-                <div className="rounded-2xl bg-white border border-[#E4E4E0] p-4 space-y-3 text-[13px] text-[#4A4945]">
+                <div className="studio-card rounded-2xl p-5 space-y-3.5 text-[13px] text-[#4A4945]">
                   <div className="flex items-center justify-between gap-2">
-                    <span>Gói dịch vụ</span>
+                    <span className="font-bold text-[#111110] flex items-center gap-1.5">
+                      <Sparkles className="w-4 h-4 text-[#16A34A]" strokeWidth={2} />
+                      Gói dịch vụ hiện tại
+                    </span>
                     <span
                       className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase ${
                         isPro
@@ -343,23 +365,38 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                           : 'bg-[#EFEFEC] text-[#4A4945] border border-[#D4D3CD]'
                       }`}
                     >
-                      {isPro ? 'PRO' : 'FREE'} • Tối đa {entitlements.maxActiveSessions} phiên
+                      {isPro ? 'PRO' : 'FREE'} • {entitlements.maxActiveSessions} phiên
                     </span>
                   </div>
-                  <div className="text-[12px] text-[#7A7872]">
-                    {isPro
-                      ? 'Đã mở khóa 20 phiên QR, không giới hạn ảnh và Sync Desktop 2 chiều.'
-                      : 'Nâng cấp từ Free lên Pro để mở tới 20 phiên QR, không giới hạn ảnh & tắt Watermark.'}
-                  </div>
-                  <div className="flex flex-wrap gap-2">
+
+                  <ul className="space-y-1.5 text-[12.5px] text-[#4A4945]">
+                    {[
+                      isPro
+                        ? 'Tối đa 20 phiên QR hoạt động cùng lúc'
+                        : 'Gói Free: tối đa 1 phiên QR & 80 ảnh/phiên',
+                      isPro
+                        ? 'Không giới hạn ảnh, hẹn giờ tự kết thúc & Sync Desktop 2 chiều'
+                        : 'Nâng cấp Pro để mở 20 phiên, hẹn giờ tự kết thúc & không giới hạn ảnh',
+                    ].map((line) => (
+                      <li key={line} className="flex items-start gap-2">
+                        <Check
+                          className="w-3.5 h-3.5 text-[#16A34A] shrink-0 mt-0.5"
+                          strokeWidth={2.4}
+                        />
+                        <span>{line}</span>
+                      </li>
+                    ))}
+                  </ul>
+
+                  <div className="flex flex-wrap gap-2 pt-1">
                     {!isPro && (
                       <a
                         href="https://web-six-alpha-35.vercel.app"
                         target="_blank"
                         rel="noreferrer"
-                        className="flex-1 h-9 px-3 rounded-lg bg-[#111110] hover:bg-[#262624] text-white text-[12.5px] font-bold inline-flex items-center justify-center no-underline"
+                        className="flex-1 h-9 px-3.5 rounded-lg bg-[#111110] hover:bg-[#262624] text-white text-[12.5px] font-semibold inline-flex items-center justify-center no-underline transition-colors"
                       >
-                        Đăng ký gói Pro
+                        Nâng cấp gói Pro
                       </a>
                     )}
                     {onRefreshEntitlements && (
@@ -372,8 +409,12 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                             setPlanRefreshing(false)
                           );
                         }}
-                        className="h-9 px-3 rounded-lg bg-[#FAFAF8] border border-[#CFCEC8] hover:bg-[#EFEFEC] text-[#111110] text-[12.5px] font-semibold cursor-pointer disabled:opacity-50"
+                        className="h-9 px-3 rounded-lg bg-[#FAFAF8] border border-[#CFCEC8] hover:bg-[#EFEFEC] text-[#111110] text-[12.5px] font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 transition-colors"
                       >
+                        <RefreshCw
+                          className={`w-3.5 h-3.5 ${planRefreshing ? 'animate-spin' : ''}`}
+                          strokeWidth={2}
+                        />
                         {planRefreshing ? 'Đang kiểm tra...' : 'Làm mới gói'}
                       </button>
                     )}
@@ -387,16 +428,18 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                       onClearMessages();
                       setEditing(true);
                     }}
-                    className="flex-1 h-11 rounded-xl bg-white border border-[#CFCEC8] hover:bg-[#FAFAF8] text-[#111110] text-[13.5px] font-bold cursor-pointer"
+                    className="flex-1 h-10 rounded-xl bg-white border border-[#CFCEC8] hover:bg-[#FAFAF8] text-[#111110] text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
                   >
+                    <Pencil className="w-3.5 h-3.5" strokeWidth={2} />
                     Sửa hồ sơ
                   </button>
                   <button
                     type="button"
                     onClick={() => void onSignOut()}
                     disabled={loading || signingOut}
-                    className="px-5 h-11 rounded-xl bg-[#FEE2E2] border border-[#FECACA] hover:bg-[#FECACA] text-[#DC2626] text-[13.5px] font-bold cursor-pointer disabled:opacity-50"
+                    className="px-4 h-10 rounded-xl bg-[#FEE2E2] border border-[#FECACA] hover:bg-[#FECACA] text-[#DC2626] text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 transition-colors"
                   >
+                    <LogOut className="w-3.5 h-3.5" strokeWidth={2} />
                     Đăng xuất
                   </button>
                 </div>
@@ -406,7 +449,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
             <div key="desktop-auth-view" className="space-y-4">
               {(authView === 'signin' || authView === 'signup') && (
                 <>
-                  {/* Top-Level Mode Switcher: Đăng nhập | Đăng ký */}
+                  {/* Single Top-Level Mode Switcher */}
                   <div
                     role="tablist"
                     className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-[#EFEFEC]"
@@ -416,10 +459,10 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                       role="tab"
                       aria-selected={authView === 'signin'}
                       onClick={() => switchAuthView('signin')}
-                      className={`h-9 rounded-lg text-[13px] font-bold cursor-pointer transition-all ${
+                      className={`h-9 rounded-lg text-[13px] font-semibold cursor-pointer transition-all duration-150 ${
                         authView === 'signin'
-                          ? 'bg-white text-[#111110] shadow-2xs'
-                          : 'text-[#4A4945] hover:text-[#111110]'
+                          ? 'bg-white text-[#111110] shadow-xs'
+                          : 'text-[#686761] hover:text-[#111110]'
                       }`}
                     >
                       Đăng nhập
@@ -429,22 +472,22 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                       role="tab"
                       aria-selected={authView === 'signup'}
                       onClick={() => switchAuthView('signup')}
-                      className={`h-9 rounded-lg text-[13px] font-bold cursor-pointer transition-all ${
+                      className={`h-9 rounded-lg text-[13px] font-semibold cursor-pointer transition-all duration-150 ${
                         authView === 'signup'
-                          ? 'bg-white text-[#111110] shadow-2xs'
-                          : 'text-[#4A4945] hover:text-[#111110]'
+                          ? 'bg-white text-[#111110] shadow-xs'
+                          : 'text-[#686761] hover:text-[#111110]'
                       }`}
                     >
                       Đăng ký
                     </button>
                   </div>
 
-                  {/* Third-party Google OAuth equally available for BOTH Sign In and Sign Up */}
+                  {/* Google OAuth */}
                   <button
                     type="button"
                     disabled={loading}
                     onClick={() => void onSignInOAuth('google')}
-                    className="w-full h-11 rounded-xl bg-white hover:bg-[#EFEFEC] border border-[#CFCEC8] text-[13.5px] font-bold text-[#111110] flex items-center justify-center gap-2.5 cursor-pointer disabled:opacity-50 transition-colors"
+                    className="studio-card w-full h-11 rounded-xl hover:bg-[#FAFAF8] text-[13.5px] font-semibold text-[#111110] flex items-center justify-center gap-2.5 cursor-pointer disabled:opacity-50 transition-colors"
                   >
                     <GoogleIcon className="w-4 h-4" />
                     {authView === 'signup'
@@ -454,10 +497,8 @@ export const AccountModal: React.FC<AccountModalProps> = ({
 
                   <div className="flex items-center gap-3">
                     <div className="flex-1 h-px bg-[#E4E4E0]" />
-                    <span className="text-[11.5px] font-semibold text-[#686761]">
-                      {authView === 'signup'
-                        ? 'hoặc tạo bằng Email'
-                        : 'hoặc'}
+                    <span className="text-[11.5px] font-medium text-[#686761]">
+                      {authView === 'signup' ? 'hoặc tạo bằng Email' : 'hoặc bằng tài khoản'}
                     </span>
                     <div className="flex-1 h-px bg-[#E4E4E0]" />
                   </div>
@@ -465,177 +506,81 @@ export const AccountModal: React.FC<AccountModalProps> = ({
               )}
 
               {authView === 'signin' ? (
-                <div className="space-y-3">
-                  <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-[#EFEFEC]">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onClearMessages();
-                        setSignInMethod('account');
-                      }}
-                      className={`h-8 rounded-lg text-[12px] font-bold cursor-pointer ${
-                        signInMethod === 'account'
-                          ? 'bg-white text-[#111110] shadow-2xs'
-                          : 'text-[#4A4945]'
-                      }`}
-                    >
-                      Email / Tài khoản
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onClearMessages();
-                        setSignInMethod('phone');
-                      }}
-                      className={`h-8 rounded-lg text-[12px] font-bold cursor-pointer ${
-                        signInMethod === 'phone'
-                          ? 'bg-white text-[#111110] shadow-2xs'
-                          : 'text-[#4A4945]'
-                      }`}
-                    >
-                      Số điện thoại
-                    </button>
+                <form
+                  onSubmit={(e) => void handleSignInSubmit(e)}
+                  className="studio-card rounded-2xl p-5 space-y-3.5"
+                >
+                  <div className="space-y-1.5">
+                    <label className="block text-[12px] font-semibold text-[#4A4945]">
+                      Email hoặc @username
+                    </label>
+                    <input
+                      type="text"
+                      autoComplete="username"
+                      value={identifier}
+                      onChange={(e) => setIdentifier(e.target.value)}
+                      placeholder="studio@email.com hoặc @ten_ban"
+                      required
+                      className="w-full h-10 px-3.5 rounded-xl bg-[#FAFAF8] border border-[#CFCEC8] text-[13.5px] text-[#111110]"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="block text-[12px] font-semibold text-[#4A4945]">
+                      Mật khẩu
+                    </label>
+                    <input
+                      type="password"
+                      autoComplete="current-password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="Nhập mật khẩu"
+                      required
+                      minLength={6}
+                      className="w-full h-10 px-3.5 rounded-xl bg-[#FAFAF8] border border-[#CFCEC8] text-[13.5px] text-[#111110]"
+                    />
                   </div>
 
-                  {signInMethod === 'account' ? (
-                    <form
-                      onSubmit={(e) => void handleSignInSubmit(e)}
-                      className="rounded-2xl bg-white border border-[#E4E4E0] p-5 space-y-3.5"
-                    >
-                      <div className="space-y-1.5">
-                        <label className="block text-[12px] font-bold text-[#4A4945]">
-                          Email hoặc @username
-                        </label>
-                        <input
-                          type="text"
-                          autoComplete="username"
-                          value={identifier}
-                          onChange={(e) => setIdentifier(e.target.value)}
-                          placeholder="studio@email.com hoặc @ten_ban"
-                          required
-                          className="w-full h-11 px-3.5 rounded-xl bg-[#FAFAF8] border border-[#CFCEC8] text-[13.5px] text-[#111110]"
-                        />
-                      </div>
-                      <div className="space-y-1.5">
-                        <label className="block text-[12px] font-bold text-[#4A4945]">
-                          Mật khẩu
-                        </label>
-                        <input
-                          type="password"
-                          autoComplete="current-password"
-                          value={password}
-                          onChange={(e) => setPassword(e.target.value)}
-                          placeholder="Mật khẩu"
-                          required
-                          minLength={6}
-                          className="w-full h-11 px-3.5 rounded-xl bg-[#FAFAF8] border border-[#CFCEC8] text-[13.5px] text-[#111110]"
-                        />
-                      </div>
-                      <div className="flex items-center justify-between text-[12px] font-semibold text-[#4A4945] px-0.5">
-                        <button
-                          type="button"
-                          onClick={() => switchAuthView('email_otp')}
-                          className="hover:text-[#111110] cursor-pointer"
-                        >
-                          Dùng OTP Email
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => switchAuthView('reset')}
-                          className="hover:text-[#111110] cursor-pointer"
-                        >
-                          Quên mật khẩu?
-                        </button>
-                      </div>
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    className="w-full h-10 rounded-xl bg-[#111110] hover:bg-[#262624] text-white text-[13.5px] font-semibold cursor-pointer disabled:opacity-50 transition-colors"
+                  >
+                    {loading ? 'Đang đăng nhập...' : 'Đăng nhập'}
+                  </button>
+
+                  <div className="pt-2 border-t border-[#EFEFEC] flex items-center justify-between text-[12px] font-medium text-[#686761]">
+                    <div className="flex items-center gap-3">
                       <button
-                        type="submit"
-                        disabled={loading}
-                        className="w-full h-11 rounded-xl bg-[#111110] hover:bg-[#262624] text-white text-[13.5px] font-bold cursor-pointer disabled:opacity-50"
+                        type="button"
+                        onClick={() => switchAuthView('phone_otp')}
+                        className="hover:text-[#111110] cursor-pointer"
                       >
-                        {loading ? 'Đang đăng nhập...' : 'Đăng nhập'}
+                        OTP SĐT
                       </button>
-                    </form>
-                  ) : (
-                    <div className="rounded-2xl bg-white border border-[#E4E4E0] p-5 space-y-3.5">
-                      <div className="space-y-1.5">
-                        <label className="block text-[12px] font-bold text-[#4A4945]">
-                          Số điện thoại
-                        </label>
-                        <input
-                          type="tel"
-                          autoComplete="tel"
-                          value={phoneInput}
-                          onChange={(e) => setPhoneInput(e.target.value)}
-                          placeholder="09xx xxx xxx"
-                          className="w-full h-11 px-3.5 rounded-xl bg-[#FAFAF8] border border-[#CFCEC8] text-[13.5px] text-[#111110]"
-                        />
-                        {normalizedPhone.length >= 4 && (
-                          <div className="text-[11.5px] font-semibold text-[#166534]">
-                            {normalizedPhone}
-                          </div>
-                        )}
-                      </div>
-                      {phoneOtpSentTo && (
-                        <input
-                          type="text"
-                          inputMode="numeric"
-                          maxLength={6}
-                          value={phoneOtp}
-                          onChange={(e) => setPhoneOtp(e.target.value)}
-                          placeholder="Mã OTP 6 số"
-                          className="w-full h-11 px-3.5 rounded-xl bg-[#FAFAF8] border border-[#CFCEC8] text-[15px] font-bold tracking-[0.25em] text-center tabular-nums text-[#111110]"
-                        />
-                      )}
-                      <div className="flex gap-2">
-                        <button
-                          type="button"
-                          disabled={loading || cooldown > 0}
-                          onClick={() =>
-                            void onSendPhoneOtp(phoneInput).then((res) => {
-                              if (res.ok) {
-                                setPhoneOtpSentTo(res.normalized);
-                                setCooldown(60);
-                              }
-                            })
-                          }
-                          className={`flex-1 h-11 rounded-xl text-[13.5px] font-bold cursor-pointer disabled:opacity-50 ${
-                            phoneOtpSentTo
-                              ? 'bg-[#EFEFEC] text-[#111110]'
-                              : 'bg-[#111110] text-white'
-                          }`}
-                        >
-                          {cooldown > 0
-                            ? `${cooldown}s`
-                            : phoneOtpSentTo
-                              ? 'Gửi lại'
-                              : 'Gửi mã OTP'}
-                        </button>
-                        {phoneOtpSentTo && (
-                          <button
-                            type="button"
-                            disabled={loading}
-                            onClick={() =>
-                              void onVerifyPhoneOtp(
-                                phoneOtpSentTo || phoneInput,
-                                phoneOtp
-                              )
-                            }
-                            className="flex-1 h-11 rounded-xl bg-[#111110] hover:bg-[#262624] text-white text-[13.5px] font-bold cursor-pointer disabled:opacity-50"
-                          >
-                            Xác thực
-                          </button>
-                        )}
-                      </div>
+                      <button
+                        type="button"
+                        onClick={() => switchAuthView('email_otp')}
+                        className="hover:text-[#111110] cursor-pointer"
+                      >
+                        OTP Email
+                      </button>
                     </div>
-                  )}
-                </div>
+                    <button
+                      type="button"
+                      onClick={() => switchAuthView('reset')}
+                      className="hover:text-[#111110] cursor-pointer"
+                    >
+                      Quên mật khẩu?
+                    </button>
+                  </div>
+                </form>
               ) : authView === 'signup' ? (
                 <form
                   onSubmit={(e) => void handleSignUpSubmit(e)}
-                  className="rounded-2xl bg-white border border-[#E4E4E0] p-5 space-y-3.5"
+                  className="studio-card rounded-2xl p-5 space-y-3.5"
                 >
                   <div className="space-y-1.5">
-                    <label className="block text-[12px] font-bold text-[#4A4945]">
+                    <label className="block text-[12px] font-semibold text-[#4A4945]">
                       Tên hiển thị / Studio
                     </label>
                     <input
@@ -643,11 +588,11 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                       value={signUpName}
                       onChange={(e) => setSignUpName(e.target.value)}
                       placeholder="VD: Minh Anh Studio"
-                      className="w-full h-11 px-3.5 rounded-xl bg-[#FAFAF8] border border-[#CFCEC8] text-[13.5px] text-[#111110]"
+                      className="w-full h-10 px-3.5 rounded-xl bg-[#FAFAF8] border border-[#CFCEC8] text-[13.5px] text-[#111110]"
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <label className="block text-[12px] font-bold text-[#4A4945]">
+                    <label className="block text-[12px] font-semibold text-[#4A4945]">
                       @username (tuỳ chọn)
                     </label>
                     <input
@@ -655,11 +600,11 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                       value={signUpUsername}
                       onChange={(e) => setSignUpUsername(e.target.value)}
                       placeholder="@minhanh"
-                      className="w-full h-11 px-3.5 rounded-xl bg-[#FAFAF8] border border-[#CFCEC8] text-[13.5px] text-[#111110]"
+                      className="w-full h-10 px-3.5 rounded-xl bg-[#FAFAF8] border border-[#CFCEC8] text-[13.5px] text-[#111110]"
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <label className="block text-[12px] font-bold text-[#4A4945]">
+                    <label className="block text-[12px] font-semibold text-[#4A4945]">
                       Email *
                     </label>
                     <input
@@ -669,11 +614,11 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                       onChange={(e) => setSignUpEmail(e.target.value)}
                       placeholder="studio@email.com"
                       required
-                      className="w-full h-11 px-3.5 rounded-xl bg-[#FAFAF8] border border-[#CFCEC8] text-[13.5px] text-[#111110]"
+                      className="w-full h-10 px-3.5 rounded-xl bg-[#FAFAF8] border border-[#CFCEC8] text-[13.5px] text-[#111110]"
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <label className="block text-[12px] font-bold text-[#4A4945]">
+                    <label className="block text-[12px] font-semibold text-[#4A4945]">
                       Mật khẩu (tối thiểu 6 ký tự) *
                     </label>
                     <input
@@ -684,21 +629,93 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                       placeholder="••••••"
                       required
                       minLength={6}
-                      className="w-full h-11 px-3.5 rounded-xl bg-[#FAFAF8] border border-[#CFCEC8] text-[13.5px] text-[#111110]"
+                      className="w-full h-10 px-3.5 rounded-xl bg-[#FAFAF8] border border-[#CFCEC8] text-[13.5px] text-[#111110]"
                     />
                   </div>
                   <button
                     type="submit"
                     disabled={loading}
-                    className="w-full h-11 rounded-xl bg-[#111110] hover:bg-[#262624] text-white text-[13.5px] font-bold cursor-pointer disabled:opacity-50"
+                    className="w-full h-10 rounded-xl bg-[#111110] hover:bg-[#262624] text-white text-[13.5px] font-semibold cursor-pointer disabled:opacity-50 transition-colors"
                   >
                     {loading ? 'Đang tạo tài khoản...' : 'Tạo tài khoản Free'}
                   </button>
                 </form>
-              ) : authView === 'email_otp' ? (
-                <div className="rounded-2xl bg-white border border-[#E4E4E0] p-5 space-y-3.5">
+              ) : authView === 'phone_otp' ? (
+                <div className="studio-card rounded-2xl p-5 space-y-3.5">
                   <div className="space-y-1.5">
-                    <label className="block text-[12px] font-bold text-[#4A4945]">
+                    <label className="block text-[12px] font-semibold text-[#4A4945]">
+                      Số điện thoại
+                    </label>
+                    <input
+                      type="tel"
+                      autoComplete="tel"
+                      value={phoneInput}
+                      onChange={(e) => setPhoneInput(e.target.value)}
+                      placeholder="09xx xxx xxx"
+                      className="w-full h-10 px-3.5 rounded-xl bg-[#FAFAF8] border border-[#CFCEC8] text-[13.5px] text-[#111110]"
+                    />
+                    {normalizedPhone.length >= 4 && (
+                      <div className="text-[11.5px] font-semibold text-[#166534]">
+                        {normalizedPhone}
+                      </div>
+                    )}
+                  </div>
+                  {phoneOtpSentTo && (
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={6}
+                      value={phoneOtp}
+                      onChange={(e) => setPhoneOtp(e.target.value)}
+                      placeholder="Mã OTP 6 số"
+                      className="w-full h-10 px-3.5 rounded-xl bg-[#FAFAF8] border border-[#CFCEC8] text-[15px] font-bold tracking-[0.25em] text-center tabular-nums text-[#111110]"
+                    />
+                  )}
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      disabled={loading || cooldown > 0}
+                      onClick={() =>
+                        void onSendPhoneOtp(phoneInput).then((res) => {
+                          if (res.ok) {
+                            setPhoneOtpSentTo(res.normalized);
+                            setCooldown(60);
+                          }
+                        })
+                      }
+                      className={`flex-1 h-10 rounded-xl text-[13px] font-semibold cursor-pointer disabled:opacity-50 transition-colors ${
+                        phoneOtpSentTo
+                          ? 'bg-[#EFEFEC] hover:bg-[#E4E4DF] text-[#111110]'
+                          : 'bg-[#111110] hover:bg-[#262624] text-white'
+                      }`}
+                    >
+                      {cooldown > 0
+                        ? `${cooldown}s`
+                        : phoneOtpSentTo
+                          ? 'Gửi lại'
+                          : 'Gửi mã OTP'}
+                    </button>
+                    {phoneOtpSentTo && (
+                      <button
+                        type="button"
+                        disabled={loading}
+                        onClick={() =>
+                          void onVerifyPhoneOtp(
+                            phoneOtpSentTo || phoneInput,
+                            phoneOtp
+                          )
+                        }
+                        className="flex-1 h-10 rounded-xl bg-[#111110] hover:bg-[#262624] text-white text-[13px] font-semibold cursor-pointer disabled:opacity-50 transition-colors"
+                      >
+                        Xác thực
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ) : authView === 'email_otp' ? (
+                <div className="studio-card rounded-2xl p-5 space-y-3.5">
+                  <div className="space-y-1.5">
+                    <label className="block text-[12px] font-semibold text-[#4A4945]">
                       Email nhận mã OTP
                     </label>
                     <input
@@ -707,7 +724,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                       value={otpEmail}
                       onChange={(e) => setOtpEmail(e.target.value)}
                       placeholder="studio@email.com"
-                      className="w-full h-11 px-3.5 rounded-xl bg-[#FAFAF8] border border-[#CFCEC8] text-[13.5px] text-[#111110]"
+                      className="w-full h-10 px-3.5 rounded-xl bg-[#FAFAF8] border border-[#CFCEC8] text-[13.5px] text-[#111110]"
                     />
                   </div>
                   {emailOtpSent && (
@@ -718,7 +735,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                       value={emailOtp}
                       onChange={(e) => setEmailOtp(e.target.value)}
                       placeholder="Mã OTP 6 số"
-                      className="w-full h-11 px-3.5 rounded-xl bg-[#FAFAF8] border border-[#CFCEC8] text-[15px] font-bold tracking-[0.25em] text-center tabular-nums text-[#111110]"
+                      className="w-full h-10 px-3.5 rounded-xl bg-[#FAFAF8] border border-[#CFCEC8] text-[15px] font-bold tracking-[0.25em] text-center tabular-nums text-[#111110]"
                     />
                   )}
                   <div className="flex gap-2">
@@ -730,10 +747,10 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                           if (ok) setEmailOtpSent(true);
                         })
                       }
-                      className={`flex-1 h-11 rounded-xl text-[13.5px] font-bold cursor-pointer disabled:opacity-50 ${
+                      className={`flex-1 h-10 rounded-xl text-[13px] font-semibold cursor-pointer disabled:opacity-50 transition-colors ${
                         emailOtpSent
-                          ? 'bg-[#EFEFEC] text-[#111110]'
-                          : 'bg-[#111110] text-white'
+                          ? 'bg-[#EFEFEC] hover:bg-[#E4E4DF] text-[#111110]'
+                          : 'bg-[#111110] hover:bg-[#262624] text-white'
                       }`}
                     >
                       {emailOtpSent ? 'Gửi lại' : 'Gửi OTP Email'}
@@ -743,7 +760,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                         type="button"
                         disabled={loading}
                         onClick={() => void onVerifyEmailOtp(otpEmail, emailOtp)}
-                        className="flex-1 h-11 rounded-xl bg-[#111110] hover:bg-[#262624] text-white text-[13.5px] font-bold cursor-pointer disabled:opacity-50"
+                        className="flex-1 h-10 rounded-xl bg-[#111110] hover:bg-[#262624] text-white text-[13px] font-semibold cursor-pointer disabled:opacity-50 transition-colors"
                       >
                         Xác nhận
                       </button>
@@ -751,9 +768,9 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                   </div>
                 </div>
               ) : (
-                <div className="rounded-2xl bg-white border border-[#E4E4E0] p-5 space-y-3.5">
+                <div className="studio-card rounded-2xl p-5 space-y-3.5">
                   <div className="space-y-1.5">
-                    <label className="block text-[12px] font-bold text-[#4A4945]">
+                    <label className="block text-[12px] font-semibold text-[#4A4945]">
                       Email hoặc @username
                     </label>
                     <input
@@ -761,7 +778,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                       value={identifier}
                       onChange={(e) => setIdentifier(e.target.value)}
                       placeholder="studio@email.com hoặc @ten_ban"
-                      className="w-full h-11 px-3.5 rounded-xl bg-[#FAFAF8] border border-[#CFCEC8] text-[13.5px] text-[#111110]"
+                      className="w-full h-10 px-3.5 rounded-xl bg-[#FAFAF8] border border-[#CFCEC8] text-[13.5px] text-[#111110]"
                     />
                   </div>
                   <button
@@ -772,7 +789,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                         if (ok) setAuthView('signin');
                       })
                     }
-                    className="w-full h-11 rounded-xl bg-[#111110] hover:bg-[#262624] text-white text-[13.5px] font-bold cursor-pointer disabled:opacity-50"
+                    className="w-full h-10 rounded-xl bg-[#111110] hover:bg-[#262624] text-white text-[13px] font-semibold cursor-pointer disabled:opacity-50 transition-colors"
                   >
                     Gửi email đặt lại mật khẩu
                   </button>
