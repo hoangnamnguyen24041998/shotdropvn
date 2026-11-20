@@ -20,6 +20,47 @@ export interface WebEntitlements {
   maxPhotosPerSession: number | null;
   allowDesktopSync: boolean;
   allowWatermarkOff: boolean;
+  expiresAt?: string | null;
+}
+
+export interface ProPaymentOrder {
+  id: string;
+  user_id: string;
+  order_code: string;
+  plan: 'pro';
+  months: number;
+  amount_vnd: number;
+  status: 'pending' | 'paid' | 'expired' | 'cancelled';
+  bank_code: string;
+  account_number: string;
+  account_holder: string;
+  sepay_transaction_id?: string | null;
+  paid_amount?: number | null;
+  paid_at?: string | null;
+  expires_at: string;
+  created_at: string;
+}
+
+export const PRO_MONTHLY_PRICE_VND = 100000;
+
+export function formatVnd(amount: number): string {
+  return `${new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 0 }).format(amount)}đ`;
+}
+
+export function buildSePayQrUrl(order: {
+  bank_code: string;
+  account_number: string;
+  amount_vnd: number;
+  order_code: string;
+}): string {
+  const params = new URLSearchParams({
+    acc: order.account_number,
+    bank: order.bank_code,
+    amount: String(order.amount_vnd),
+    des: order.order_code,
+    template: 'compact',
+  });
+  return `https://qr.sepay.vn/img?${params.toString()}`;
 }
 
 export function normalizePhoneVN(raw: string): string {

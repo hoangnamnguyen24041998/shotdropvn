@@ -20,6 +20,21 @@ export interface UserEntitlements {
   maxPhotosPerSession: number | null;
   allowDesktopSync: boolean;
   allowWatermarkOff: boolean;
+  expiresAt?: string | null;
+}
+
+export interface ProPaymentOrder {
+  id: string;
+  user_id: string;
+  order_code: string;
+  plan: 'pro';
+  months: number;
+  amount_vnd: number;
+  status: 'pending' | 'paid' | 'expired' | 'cancelled';
+  bank_code: string;
+  account_number: string;
+  account_holder: string;
+  expires_at: string;
 }
 
 export interface SessionRecord {

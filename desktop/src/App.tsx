@@ -87,6 +87,7 @@ const FREE_DEFAULTS: UserEntitlements = {
   maxPhotosPerSession: 80,
   allowDesktopSync: false,
   allowWatermarkOff: false,
+  expiresAt: null,
 };
 
 function generateQrHash(): string {
@@ -198,6 +199,7 @@ export default function App() {
               : Number(row.max_photos_per_session),
           allowDesktopSync: Boolean(row.allow_desktop_sync),
           allowWatermarkOff: Boolean(row.allow_watermark_off),
+          expiresAt: (row.expires_at as string | null) ?? null,
         });
       } else {
         setEntitlements(FREE_DEFAULTS);
@@ -337,6 +339,29 @@ export default function App() {
       if (unlistenOAuth) unlistenOAuth();
     };
   }, [hydrateUserProfile, loadOwnedSessions, refreshEntitlements]);
+
+  // Realtime listener: immediately reflect Pro activation when SePay webhook completes
+  useEffect(() => {
+    if (!userId) return;
+    const channel = supabase
+      .channel(`desktop_sub_${userId}`)
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'subscriptions',
+          filter: `user_id=eq.${userId}`,
+        },
+        () => {
+          void refreshEntitlements();
+        }
+      )
+      .subscribe();
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [refreshEntitlements, userId]);
 
   // Download photo to Inbox/ if it didn't originate from this desktop device
   const handleInboundSave = useCallback(

@@ -10,6 +10,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { GoogleIcon } from './BrandIcons';
+import { ProSePayCheckout } from './ProSePayCheckout';
 import { normalizePhoneVN } from '../lib/authHelpers';
 import type {
   AuthUserProfile,
@@ -372,11 +373,17 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                   <ul className="space-y-1.5 text-[12.5px] text-[#4A4945]">
                     {[
                       isPro
-                        ? 'Tối đa 20 phiên QR hoạt động cùng lúc'
+                        ? `Tối đa 20 phiên QR hoạt động cùng lúc${
+                            entitlements.expiresAt
+                              ? ` • Hết hạn ${new Date(
+                                  entitlements.expiresAt
+                                ).toLocaleDateString('vi-VN')}`
+                              : ''
+                          }`
                         : 'Gói Free: tối đa 1 phiên QR & 80 ảnh/phiên',
                       isPro
                         ? 'Không giới hạn ảnh, hẹn giờ tự kết thúc & Sync Desktop 2 chiều'
-                        : 'Nâng cấp Pro để mở 20 phiên, hẹn giờ tự kết thúc & không giới hạn ảnh',
+                        : 'Gói Pro (100.000đ/tháng): 20 phiên QR, hẹn giờ tự kết thúc & không giới hạn ảnh',
                     ].map((line) => (
                       <li key={line} className="flex items-start gap-2">
                         <Check
@@ -391,12 +398,12 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                   <div className="flex flex-wrap gap-2 pt-1">
                     {!isPro && (
                       <a
-                        href="https://web-six-alpha-35.vercel.app"
+                        href="https://web-six-alpha-35.vercel.app/pro"
                         target="_blank"
                         rel="noreferrer"
-                        className="flex-1 h-9 px-3.5 rounded-lg bg-[#111110] hover:bg-[#262624] text-white text-[12.5px] font-semibold inline-flex items-center justify-center no-underline transition-colors"
+                        className="flex-1 h-9 px-3.5 rounded-lg bg-[#EFEFEC] hover:bg-[#E4E4DF] text-[#111110] text-[12.5px] font-semibold inline-flex items-center justify-center no-underline transition-colors"
                       >
-                        Nâng cấp gói Pro
+                        Mở trang thanh toán Web
                       </a>
                     )}
                     {onRefreshEntitlements && (
@@ -420,6 +427,12 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                     )}
                   </div>
                 </div>
+
+                <ProSePayCheckout
+                  userId={profile.id}
+                  isPro={isPro}
+                  onUpgraded={onRefreshEntitlements}
+                />
 
                 <div className="flex gap-2.5">
                   <button

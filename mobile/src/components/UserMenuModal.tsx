@@ -22,6 +22,7 @@ import {
   SparklesIcon,
   UserProfileIcon,
 } from './Icons';
+import { ProSePayCheckout } from './ProSePayCheckout';
 import {
   THEME_ACCENT_PRESETS,
   THEME_MODE_PRESETS,
@@ -1256,8 +1257,14 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
                 </View>
                 <Text style={pageStyles.planHeroSub}>
                   {user?.email || user?.phone
-                    ? `Tài khoản: ${user.email || user.phone}`
-                    : 'Bạn đang dùng chế độ khách. Đăng nhập tài khoản để đồng bộ và kích hoạt gói Pro.'}
+                    ? `Tài khoản: ${user.email || user.phone}${
+                        isPro && entitlements.expiresAt
+                          ? ` • Hiệu lực đến ${new Date(
+                              entitlements.expiresAt
+                            ).toLocaleDateString('vi-VN')}`
+                          : ' • Giá 100.000đ / tháng'
+                      }`
+                    : 'Bạn đang dùng chế độ khách. Đăng nhập tài khoản để đồng bộ và kích hoạt gói Pro (100.000đ/tháng).'}
                 </Text>
                 <View style={pageStyles.benefitList}>
                   {PRO_BENEFITS.map((item) => (
@@ -1268,6 +1275,15 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
                   ))}
                 </View>
               </View>
+
+              {user && (
+                <ProSePayCheckout
+                  userId={user.id}
+                  isPro={isPro}
+                  themeVersion={themeVersion}
+                  onUpgraded={onRefreshEntitlements}
+                />
+              )}
 
               <View style={pageStyles.formCard}>
                 {!user ? (
@@ -1282,31 +1298,17 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
                       Đăng nhập để nâng cấp Pro
                     </Text>
                   </Pressable>
-                ) : isPro ? (
-                  <Pressable
-                    onPress={ctrl.handleRefreshPlan}
-                    disabled={planRefreshing}
-                    style={({ pressed }) => [
-                      pageStyles.outlineBtn,
-                      planRefreshing && pageStyles.disabled,
-                      pressed && pageStyles.pressed,
-                    ]}
-                  >
-                    <Text style={pageStyles.outlineBtnText}>
-                      {planRefreshing ? 'Đang kiểm tra gói...' : 'Làm mới trạng thái gói Pro'}
-                    </Text>
-                  </Pressable>
                 ) : (
                   <>
                     <Pressable
                       onPress={ctrl.handleOpenProPortal}
                       style={({ pressed }) => [
-                        pageStyles.primaryBtn,
+                        pageStyles.outlineBtn,
                         pressed && pageStyles.pressed,
                       ]}
                     >
-                      <Text style={pageStyles.primaryBtnText}>
-                        Đăng ký nâng cấp Pro trên Web
+                      <Text style={pageStyles.outlineBtnText}>
+                        Mở trang thanh toán trên Web
                       </Text>
                     </Pressable>
                     <Pressable
@@ -1321,7 +1323,9 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
                       <Text style={pageStyles.outlineBtnText}>
                         {planRefreshing
                           ? 'Đang kiểm tra trạng thái...'
-                          : 'Đã nâng cấp? Làm mới gói ngay'}
+                          : isPro
+                            ? 'Làm mới trạng thái gói Pro'
+                            : 'Đã chuyển khoản? Kiểm tra gói ngay'}
                       </Text>
                     </Pressable>
                   </>

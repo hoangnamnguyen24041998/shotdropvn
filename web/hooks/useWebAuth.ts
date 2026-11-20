@@ -27,6 +27,7 @@ const FREE_DEFAULTS: WebEntitlements = {
   maxPhotosPerSession: 80,
   allowDesktopSync: false,
   allowWatermarkOff: false,
+  expiresAt: null,
 };
 
 function buildFallbackProfile(u: User): WebAuthProfile {
@@ -117,6 +118,7 @@ export function useWebAuth() {
               : Number(row.max_photos_per_session),
           allowDesktopSync: Boolean(row.allow_desktop_sync),
           allowWatermarkOff: Boolean(row.allow_watermark_off),
+          expiresAt: (row.expires_at as string | null) ?? null,
         });
       } else {
         setEntitlements(FREE_DEFAULTS);
@@ -214,6 +216,29 @@ export function useWebAuth() {
       sub.subscription.unsubscribe();
     };
   }, [hydrateUserProfile, loadOwnedSessions, refreshEntitlements]);
+
+  // Realtime listener: auto-upgrade UI the instant SePay webhook activates Pro
+  useEffect(() => {
+    if (!isSupabaseConfigured || !profile?.id) return;
+    const channel = supabase
+      .channel(`web_sub_${profile.id}`)
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'subscriptions',
+          filter: `user_id=eq.${profile.id}`,
+        },
+        () => {
+          void refreshEntitlements();
+        }
+      )
+      .subscribe();
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [profile?.id, refreshEntitlements]);
 
   const signInWithIdentifier = useCallback(
     async (identifier: string, password: string): Promise<boolean> => {

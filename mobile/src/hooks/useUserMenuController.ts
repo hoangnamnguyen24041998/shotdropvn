@@ -22,7 +22,7 @@ export type SheetScreen =
 export type AuthView = 'signin' | 'signup' | 'email_otp' | 'reset';
 export type SignInMethod = 'account' | 'phone';
 
-export const WEB_PRO_PORTAL_URL = 'https://web-six-alpha-35.vercel.app';
+export const WEB_PRO_PORTAL_URL = 'https://web-six-alpha-35.vercel.app/pro';
 
 export interface UseUserMenuControllerParams {
   visible: boolean;

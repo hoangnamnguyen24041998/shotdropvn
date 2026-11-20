@@ -216,20 +216,28 @@ export const WebStudioHome: React.FC = () => {
                 </div>
 
                 <div className="flex gap-2">
+                  {!isPro && (
+                    <Link
+                      href="/pro"
+                      className="flex-1 h-10 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold inline-flex items-center justify-center no-underline transition"
+                    >
+                      Nâng cấp Pro • 100k/tháng
+                    </Link>
+                  )}
                   <button
                     type="button"
                     onClick={() => {
                       clearMessages();
                       setIsAuthOpen(true);
                     }}
-                    className="flex-1 h-10 rounded-xl bg-stone-900 hover:bg-black text-white text-xs font-bold transition cursor-pointer"
+                    className={`${isPro ? 'flex-1 bg-stone-900 hover:bg-black text-white' : 'px-3.5 bg-stone-100 hover:bg-stone-200 text-stone-900'} h-10 rounded-xl text-xs font-bold transition cursor-pointer`}
                   >
-                    Hồ sơ &amp; Bảo mật
+                    Hồ sơ
                   </button>
                   <button
                     type="button"
                     onClick={() => void signOut()}
-                    className="px-4 h-10 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-800 text-xs font-bold transition cursor-pointer"
+                    className="px-3.5 h-10 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-800 text-xs font-bold transition cursor-pointer"
                   >
                     Đăng xuất
                   </button>
@@ -416,29 +424,37 @@ export const WebStudioHome: React.FC = () => {
               </ul>
             </div>
 
-            <div className="rounded-2xl bg-white border border-emerald-200 p-6 space-y-3">
-              <div className="flex items-center justify-between">
-                <h2 className="text-base font-extrabold text-stone-900">
-                  Gói Pro
-                </h2>
-                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
-                  Studio Multi-Device
-                </span>
+            <div className="rounded-2xl bg-white border border-emerald-200 p-6 space-y-3 flex flex-col justify-between">
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-base font-extrabold text-stone-900">
+                    Gói Pro
+                  </h2>
+                  <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 tabular-nums">
+                    100.000đ / tháng
+                  </span>
+                </div>
+                <ul className="space-y-2 text-xs text-stone-700">
+                  <li className="flex items-center gap-2">
+                    <CheckIcon className="w-4 h-4 text-emerald-600 shrink-0" />
+                    Mở tối đa 20 phiên chụp QR song song &amp; không giới hạn ảnh
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <CheckIcon className="w-4 h-4 text-emerald-600 shrink-0" />
+                    App Desktop Tauri Sync 2 chiều (Inbox/Outbox Lightroom)
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <CheckIcon className="w-4 h-4 text-emerald-600 shrink-0" />
+                    Hẹn giờ tự kết thúc phiên &amp; thanh toán VietQR tự động
+                  </li>
+                </ul>
               </div>
-              <ul className="space-y-2 text-xs text-stone-700">
-                <li className="flex items-center gap-2">
-                  <CheckIcon className="w-4 h-4 text-emerald-600 shrink-0" />
-                  Mở nhiều phiên chụp QR song song (Multi-session)
-                </li>
-                <li className="flex items-center gap-2">
-                  <CheckIcon className="w-4 h-4 text-emerald-600 shrink-0" />
-                  App Desktop Tauri Sync 2 chiều (Inbox/Outbox Lightroom)
-                </li>
-                <li className="flex items-center gap-2">
-                  <CheckIcon className="w-4 h-4 text-emerald-600 shrink-0" />
-                  Đồng bộ tài khoản qua Email, @username, SĐT &amp; OAuth
-                </li>
-              </ul>
+              <Link
+                href="/pro"
+                className="w-full h-10 rounded-xl bg-stone-900 hover:bg-black text-white text-xs font-bold inline-flex items-center justify-center no-underline transition"
+              >
+                Nâng cấp Pro ngay (100.000đ/tháng)
+              </Link>
             </div>
           </section>
         )}

@@ -340,6 +340,31 @@ export function useAuthAndPlan(options?: {
     };
   }, [authFilePath]);
 
+  // Realtime subscription listener: instantly reflect Pro upgrade when SePay webhook runs
+  useEffect(() => {
+    if (!user?.id || !isSupabaseReady()) return;
+    const client = getSupabaseClient();
+    const channel = client
+      .channel(`mobile_sub_${user.id}`)
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'subscriptions',
+          filter: `user_id=eq.${user.id}`,
+        },
+        () => {
+          void refreshEntitlements();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      void client.removeChannel(channel);
+    };
+  }, [refreshEntitlements, user?.id]);
+
   // Listen for OAuth deep-link redirects (vn.shotdrop.mobile://auth-callback)
   const handleOAuthDeepLink = useCallback(
     async (rawUrl: string | null) => {
