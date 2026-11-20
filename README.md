@@ -2,14 +2,6 @@
 
 Hệ thống **trả ảnh sự kiện & studio theo thời gian thực (Live Photo Delivery)** giúp nhiếp ảnh gia đồng bộ ảnh từ máy ảnh (qua cáp/Hub USB OTG) hoặc từ thư viện điện thoại lên đám mây và phát hành ngay **mã QR** để khách mời quét xem, tải ảnh trực tiếp trên web.
 
-## Demo
-
-<img width="1545" height="1037" alt="Snapzy_2026-11-13_19-01-37_141" src="https://github.com/user-attachments/assets/65ef0f39-fdb0-4de7-abb6-e8d1e8c9b5c3" />
-<img width="720" height="1612" alt="shotdrop_d7307910-1883-4ff0-86e4-7efffd49b113" src="https://github.com/user-attachments/assets/9cea3a22-89ef-4e8a-95c3-25f3b54f0e07" />
-<video src="https://github.com/user-attachments/assets/" controls width="600"></video>
-
-### Bộ ảnh giao diện Mobile (App Store & Google Play — ShipFrame)
-
 <p align="center">
   <img src="./docs/screenshots/01-qr-live.png" width="31%" alt="01 - Giao ảnh sự kiện qua mã QR tức thì" />
   <img src="./docs/screenshots/02-otg-tether.png" width="31%" alt="02 - Cắm cáp USB OTG chụp là tự đẩy ảnh" />
