@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Animated,
@@ -65,6 +65,10 @@ export const QrStudioDeck: React.FC<QrStudioDeckProps> = ({
   onEndSession,
 }) => {
   const locked = Boolean(busy || uploading || endingSession);
+  const deckLocalStyles = useMemo(
+    () => createDeckLocalStyles(),
+    [colors.canvas, colors.accent, colors.live]
+  );
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   useEffect(() => {
@@ -371,7 +375,8 @@ export const QrStudioDeck: React.FC<QrStudioDeckProps> = ({
   );
 };
 
-const deckLocalStyles = StyleSheet.create({
+function createDeckLocalStyles() {
+  return StyleSheet.create({
   scheduleRow: {
     width: '100%',
     flexDirection: 'row',
@@ -426,3 +431,4 @@ const deckLocalStyles = StyleSheet.create({
     color: colors.textInverse,
   },
 });
+}

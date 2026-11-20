@@ -1,7 +1,8 @@
 import { Platform, StatusBar, StyleSheet } from 'react-native';
 import { colors, radii, spacing } from '../theme/tokens';
 
-export const styles = StyleSheet.create({
+function createAppStyles() {
+  return StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: colors.canvas,
@@ -1651,3 +1652,11 @@ export const styles = StyleSheet.create({
     marginBottom: 4,
   },
 });
+}
+
+export let styles = createAppStyles();
+
+export function rebuildAppStyles() {
+  styles = createAppStyles();
+  return styles;
+}

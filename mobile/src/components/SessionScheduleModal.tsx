@@ -65,6 +65,10 @@ export const SessionScheduleModal: React.FC<SessionScheduleModalProps> = ({
   onSaveSchedule,
   onClose,
 }) => {
+  const modalStyles = useMemo(
+    () => createModalStyles(),
+    [colors.canvas, colors.accent, colors.live]
+  );
   const [mode, setMode] = useState<'manual' | 'preset' | 'custom'>('manual');
   const [selectedPresetId, setSelectedPresetId] = useState<string>('manual');
   const [dayOffset, setDayOffset] = useState<number>(0);
@@ -424,7 +428,8 @@ export const SessionScheduleModal: React.FC<SessionScheduleModalProps> = ({
   );
 };
 
-const modalStyles = StyleSheet.create({
+function createModalStyles() {
+  return StyleSheet.create({
   backdrop: {
     flex: 1,
     backgroundColor: 'rgba(17, 17, 16, 0.5)',
@@ -667,3 +672,4 @@ const modalStyles = StyleSheet.create({
     opacity: 0.45,
   },
 });
+}

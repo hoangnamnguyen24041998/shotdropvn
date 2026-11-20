@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -17,11 +17,23 @@ import {
   CheckIcon,
   CloseIcon,
   GoogleBrandIcon,
+  PaletteIcon,
   RefreshIcon,
   SparklesIcon,
   UserProfileIcon,
 } from './Icons';
-import { colors, radii, spacing } from '../theme/tokens';
+import {
+  THEME_ACCENT_PRESETS,
+  THEME_MODE_PRESETS,
+  colors,
+  formatThemeSummary,
+  normalizeHexColor,
+  radii,
+  spacing,
+  type ThemeAccentId,
+  type ThemeModeId,
+  type ThemePreference,
+} from '../theme/tokens';
 import type {
   ProfileUpdatePayload,
   SignUpAccountPayload,
@@ -62,6 +74,11 @@ interface UserMenuModalProps {
   storeProgress?: number;
   storeAvailableVersion?: string | null;
   androidBottomInset?: number;
+  themePref?: ThemePreference;
+  themeVersion?: number;
+  onSelectThemeMode?: (mode: ThemeModeId) => void;
+  onSelectThemeAccent?: (accentId: ThemeAccentId, customHex?: string) => void;
+  onResetTheme?: () => void;
   onClearFeedback: () => void;
   onSignInIdentifier: (identifier: string, password: string) => Promise<boolean>;
   onSignUpAccount: (payload: SignUpAccountPayload) => Promise<boolean>;
@@ -104,6 +121,11 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
   storeProgress = 0,
   storeAvailableVersion = null,
   androidBottomInset = 0,
+  themePref,
+  themeVersion = 0,
+  onSelectThemeMode,
+  onSelectThemeAccent,
+  onResetTheme,
   onClearFeedback,
   onSignInIdentifier,
   onSignUpAccount,
@@ -150,6 +172,11 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
     onCompleteStoreUpdate,
     onClose,
   });
+
+  const pageStyles = useMemo(() => createPageStyles(), [themeVersion]);
+  const [customHexDraft, setCustomHexDraft] = useState<string>(
+    themePref?.customHex ?? '#059669'
+  );
 
   if (!visible) return null;
 
@@ -485,6 +512,29 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
                     </Pressable>
                   </View>
                 </View>
+              )}
+
+              {themePref && onSelectThemeMode && (
+                <Pressable
+                  onPress={ctrl.openThemeSettings}
+                  accessibilityRole="button"
+                  style={({ pressed }) => [
+                    pageStyles.listItem,
+                    pressed && pageStyles.pressed,
+                  ]}
+                >
+                  <View style={pageStyles.listIconBox}>
+                    <PaletteIcon size={18} color={colors.textPrimary} />
+                  </View>
+                  <View style={pageStyles.listTextCol}>
+                    <Text style={pageStyles.listItemTitle}>
+                      Giao diện & Chủ đề (Theme)
+                    </Text>
+                    <Text style={pageStyles.listItemSub}>
+                      {formatThemeSummary(themePref)}
+                    </Text>
+                  </View>
+                </Pressable>
               )}
 
               <Pressable
@@ -1279,13 +1329,221 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
               </View>
             </View>
           )}
+
+          {/* ==================== VIEW 5: CUSTOM THEME SETTINGS ==================== */}
+          {screen === 'theme_settings' && themePref && onSelectThemeMode && onSelectThemeAccent && (
+            <View style={pageStyles.sectionStack}>
+              {/* Live Mini Preview */}
+              <View style={pageStyles.themePreviewCard}>
+                <View style={pageStyles.themePreviewTop}>
+                  <View style={pageStyles.themePreviewBadge}>
+                    <PaletteIcon size={15} color={colors.textInverse} />
+                  </View>
+                  <View style={pageStyles.listTextCol}>
+                    <Text style={pageStyles.listItemTitle}>
+                      Xem trước trực tiếp
+                    </Text>
+                    <Text style={pageStyles.listItemSub}>
+                      {formatThemeSummary(themePref)}
+                    </Text>
+                  </View>
+                </View>
+                <View style={pageStyles.themePreviewBtnRow}>
+                  <View style={pageStyles.themePreviewPrimaryBtn}>
+                    <Text style={pageStyles.themePreviewPrimaryText}>
+                      Nút chính (QR)
+                    </Text>
+                  </View>
+                  <View style={pageStyles.themePreviewLivePill}>
+                    <Text style={pageStyles.themePreviewLiveText}>LIVE</Text>
+                  </View>
+                </View>
+              </View>
+
+              {/* Base Mode Selector */}
+              <View style={pageStyles.formCard}>
+                <Text style={pageStyles.themeSectionLabel}>Chế độ nền</Text>
+                <View style={pageStyles.themeModeGrid}>
+                  {THEME_MODE_PRESETS.map((preset) => {
+                    const active = themePref.mode === preset.id;
+                    return (
+                      <Pressable
+                        key={preset.id}
+                        onPress={() => onSelectThemeMode(preset.id)}
+                        accessibilityRole="button"
+                        style={({ pressed }) => [
+                          pageStyles.themeModeCard,
+                          active && pageStyles.themeModeCardActive,
+                          pressed && pageStyles.pressed,
+                        ]}
+                      >
+                        <View
+                          style={[
+                            pageStyles.themeSwatchStrip,
+                            { backgroundColor: preset.previewCanvas },
+                          ]}
+                        >
+                          <View
+                            style={[
+                              pageStyles.themeSwatchInner,
+                              { backgroundColor: preset.previewSurface },
+                            ]}
+                          >
+                            <View
+                              style={[
+                                pageStyles.themeSwatchDot,
+                                { backgroundColor: preset.previewText },
+                              ]}
+                            />
+                          </View>
+                        </View>
+                        <View style={pageStyles.themeModeTextRow}>
+                          <View style={{ flex: 1 }}>
+                            <Text
+                              style={pageStyles.themeModeTitle}
+                              numberOfLines={1}
+                            >
+                              {preset.label}
+                            </Text>
+                            <Text
+                              style={pageStyles.themeModeSub}
+                              numberOfLines={1}
+                            >
+                              {preset.subtitle}
+                            </Text>
+                          </View>
+                          {active && (
+                            <View style={pageStyles.themeCheckBadge}>
+                              <CheckIcon size={11} color={colors.textInverse} />
+                            </View>
+                          )}
+                        </View>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+
+              {/* Accent Color Selector */}
+              <View style={pageStyles.formCard}>
+                <Text style={pageStyles.themeSectionLabel}>
+                  Màu nhấn chính (Accent)
+                </Text>
+                <View style={pageStyles.accentGrid}>
+                  {THEME_ACCENT_PRESETS.map((preset) => {
+                    const active = themePref.accentId === preset.id;
+                    const swatchColor =
+                      preset.id === 'ink'
+                        ? themePref.mode === 'dark' || themePref.mode === 'slate'
+                          ? '#F5F5F3'
+                          : '#111110'
+                        : preset.hex;
+                    return (
+                      <Pressable
+                        key={preset.id}
+                        onPress={() => onSelectThemeAccent(preset.id)}
+                        accessibilityRole="button"
+                        style={({ pressed }) => [
+                          pageStyles.accentChip,
+                          active && pageStyles.accentChipActive,
+                          pressed && pageStyles.pressed,
+                        ]}
+                      >
+                        <View
+                          style={[
+                            pageStyles.accentCircle,
+                            { backgroundColor: swatchColor },
+                          ]}
+                        >
+                          {active && (
+                            <CheckIcon
+                              size={11}
+                              color={
+                                swatchColor === '#F5F5F3' ? '#111110' : '#FFFFFF'
+                              }
+                            />
+                          )}
+                        </View>
+                        <Text style={pageStyles.accentLabel}>
+                          {preset.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+
+                {/* Custom Hex Color Input */}
+                <Text style={pageStyles.themeSectionLabel}>
+                  Hoặc nhập mã màu Hex tuỳ chỉnh
+                </Text>
+                <View style={pageStyles.customHexRow}>
+                  <View
+                    style={[
+                      pageStyles.customHexPreview,
+                      {
+                        backgroundColor:
+                          normalizeHexColor(customHexDraft) ?? colors.accent,
+                      },
+                    ]}
+                  />
+                  <TextInput
+                    value={customHexDraft}
+                    onChangeText={setCustomHexDraft}
+                    placeholder="#059669"
+                    placeholderTextColor={colors.textMuted}
+                    autoCapitalize="characters"
+                    autoCorrect={false}
+                    maxLength={7}
+                    style={pageStyles.customHexInput}
+                  />
+                  <Pressable
+                    onPress={() => {
+                      const valid = normalizeHexColor(customHexDraft);
+                      if (valid) {
+                        setCustomHexDraft(valid);
+                        onSelectThemeAccent('custom', valid);
+                      }
+                    }}
+                    disabled={!normalizeHexColor(customHexDraft)}
+                    accessibilityRole="button"
+                    style={({ pressed }) => [
+                      pageStyles.customHexApplyBtn,
+                      !normalizeHexColor(customHexDraft) && pageStyles.disabled,
+                      pressed && pageStyles.pressed,
+                    ]}
+                  >
+                    <Text style={pageStyles.customHexApplyText}>Áp dụng</Text>
+                  </Pressable>
+                </View>
+              </View>
+
+              {onResetTheme && (
+                <Pressable
+                  onPress={() => {
+                    onResetTheme();
+                    setCustomHexDraft('#059669');
+                  }}
+                  accessibilityRole="button"
+                  style={({ pressed }) => [
+                    pageStyles.outlineBtn,
+                    pressed && pageStyles.pressed,
+                  ]}
+                >
+                  <Text style={pageStyles.outlineBtnText}>
+                    Khôi phục giao diện mặc định
+                  </Text>
+                </Pressable>
+              )}
+            </View>
+          )}
         </ScrollView>
       </KeyboardAvoidingView>
     </View>
   );
 };
 
-const pageStyles = StyleSheet.create({
+function createPageStyles() {
+  return StyleSheet.create({
   screenOverlay: {
     position: 'absolute',
     top: 0,
@@ -1816,4 +2074,195 @@ const pageStyles = StyleSheet.create({
   disabled: {
     opacity: 0.55,
   },
+  themePreviewCard: {
+    backgroundColor: colors.surface,
+    borderRadius: radii.lg,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    padding: spacing.md,
+    gap: 12,
+  },
+  themePreviewTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  themePreviewBadge: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    backgroundColor: colors.accent,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  themePreviewBtnRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  themePreviewPrimaryBtn: {
+    flex: 1,
+    height: 36,
+    borderRadius: radii.md,
+    backgroundColor: colors.accent,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  themePreviewPrimaryText: {
+    fontSize: 12.5,
+    fontWeight: '800',
+    color: colors.textInverse,
+  },
+  themePreviewLivePill: {
+    paddingHorizontal: 12,
+    height: 36,
+    borderRadius: radii.md,
+    backgroundColor: colors.liveSoft,
+    borderWidth: 1,
+    borderColor: colors.liveBorder,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  themePreviewLiveText: {
+    fontSize: 11.5,
+    fontWeight: '800',
+    color: colors.liveDark,
+  },
+  themeSectionLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.textSecondary,
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
+  },
+  themeModeGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+  },
+  themeModeCard: {
+    width: '48%',
+    backgroundColor: colors.canvas,
+    borderRadius: radii.md,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+    padding: 8,
+    gap: 8,
+  },
+  themeModeCardActive: {
+    borderColor: colors.accent,
+  },
+  themeSwatchStrip: {
+    height: 44,
+    borderRadius: radii.sm,
+    padding: 6,
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  themeSwatchInner: {
+    flex: 1,
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    justifyContent: 'center',
+  },
+  themeSwatchDot: {
+    width: 18,
+    height: 6,
+    borderRadius: 3,
+  },
+  themeModeTextRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  themeModeTitle: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: colors.textPrimary,
+  },
+  themeModeSub: {
+    fontSize: 11,
+    color: colors.textSecondary,
+  },
+  themeCheckBadge: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: colors.accent,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  accentGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  accentChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: radii.pill,
+    backgroundColor: colors.canvas,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+  },
+  accentChipActive: {
+    borderColor: colors.accent,
+    backgroundColor: colors.subtle,
+  },
+  accentCircle: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+  },
+  accentLabel: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: colors.textPrimary,
+  },
+  customHexRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  customHexPreview: {
+    width: 38,
+    height: 38,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+  },
+  customHexInput: {
+    flex: 1,
+    height: 40,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    backgroundColor: colors.canvas,
+    paddingHorizontal: 12,
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: colors.textPrimary,
+  },
+  customHexApplyBtn: {
+    height: 40,
+    paddingHorizontal: 14,
+    borderRadius: radii.md,
+    backgroundColor: colors.accent,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  customHexApplyText: {
+    fontSize: 12.5,
+    fontWeight: '800',
+    color: colors.textInverse,
+  },
 });
+}

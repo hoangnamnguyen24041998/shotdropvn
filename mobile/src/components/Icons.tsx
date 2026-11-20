@@ -8,6 +8,28 @@ export interface IconProps {
   strokeWidth?: number;
 }
 
+export function PaletteIcon({
+  size = iconSizes.md,
+  color = colors.textPrimary,
+  strokeWidth = 1.9,
+}: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Path
+        d="M12 3a9 9 0 1 0 0 18h1.5a2.5 2.5 0 0 0 2.5-2.5c0-.62-.24-1.2-.65-1.64-.4-.43-.6-.98-.6-1.56A1.8 1.8 0 0 1 16.55 13.5H18a3 3 0 0 0 3-3A7.5 7.5 0 0 0 12 3Z"
+        stroke={color}
+        strokeWidth={strokeWidth}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <Circle cx="7.5" cy="10.5" r="1.1" fill={color} />
+      <Circle cx="10.5" cy="7.5" r="1.1" fill={color} />
+      <Circle cx="14.5" cy="7.5" r="1.1" fill={color} />
+      <Circle cx="16.8" cy="10.2" r="1.1" fill={color} />
+    </Svg>
+  );
+}
+
 export function UsbCableIcon({
   size = iconSizes.md,
   color = colors.textPrimary,

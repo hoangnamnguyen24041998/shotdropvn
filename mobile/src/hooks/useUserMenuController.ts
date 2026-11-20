@@ -13,7 +13,12 @@ import type {
   UserEntitlements,
 } from '../types';
 
-export type SheetScreen = 'menu' | 'auth' | 'profile_edit' | 'pro_upgrade';
+export type SheetScreen =
+  | 'menu'
+  | 'auth'
+  | 'profile_edit'
+  | 'pro_upgrade'
+  | 'theme_settings';
 export type AuthView = 'signin' | 'signup' | 'email_otp' | 'reset';
 export type SignInMethod = 'account' | 'phone';
 
@@ -152,7 +157,11 @@ export function useUserMenuController(params: UseUserMenuControllerParams) {
 
   const handleBackPress = useCallback(() => {
     onClearFeedback();
-    if (screen === 'profile_edit' || screen === 'pro_upgrade') {
+    if (
+      screen === 'profile_edit' ||
+      screen === 'pro_upgrade' ||
+      screen === 'theme_settings'
+    ) {
       setScreen('menu');
       return;
     }
@@ -186,6 +195,7 @@ export function useUserMenuController(params: UseUserMenuControllerParams) {
   const screenTitle = useMemo(() => {
     if (screen === 'profile_edit') return 'Sửa hồ sơ';
     if (screen === 'pro_upgrade') return 'Gói ShotDropVN Pro';
+    if (screen === 'theme_settings') return 'Giao diện & Chủ đề';
     if (screen === 'auth') {
       if (authView === 'signup') return 'Đăng ký tài khoản';
       if (authView === 'email_otp') return 'OTP qua Email';
@@ -247,6 +257,11 @@ export function useUserMenuController(params: UseUserMenuControllerParams) {
   const openProUpgrade = useCallback(() => {
     onClearFeedback();
     setScreen('pro_upgrade');
+  }, [onClearFeedback]);
+
+  const openThemeSettings = useCallback(() => {
+    onClearFeedback();
+    setScreen('theme_settings');
   }, [onClearFeedback]);
 
   const openSessionsFromMenu = useCallback(() => {
@@ -456,6 +471,7 @@ export function useUserMenuController(params: UseUserMenuControllerParams) {
     openSignUp,
     openProfileEdit,
     openProUpgrade,
+    openThemeSettings,
     openSessionsFromMenu,
     selectSignInTab,
     selectSignUpTab,

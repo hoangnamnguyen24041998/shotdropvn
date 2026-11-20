@@ -16,6 +16,7 @@ import {
 import { StatusBar as ExpoStatusBar } from 'expo-status-bar';
 
 // Modular Custom Hooks
+import { useThemeSettings } from './src/hooks/useThemeSettings';
 import { useToast } from './src/hooks/useToast';
 import { useOtaUpdates } from './src/hooks/useOtaUpdates';
 import { useAuthAndPlan } from './src/hooks/useAuthAndPlan';
@@ -59,6 +60,14 @@ export const APP_VERSION = '1.2.30';
 export const APP_BUILD = 33;
 
 export default function App() {
+  const {
+    themePref,
+    themeVersion,
+    isDarkTheme,
+    setThemeMode,
+    setThemeAccent,
+    resetTheme,
+  } = useThemeSettings();
   const { width: windowWidth } = useWindowDimensions();
   const photoTileWidth = Math.max(
     84,
@@ -446,7 +455,7 @@ export default function App() {
 
   return (
     <View style={styles.safeArea}>
-      <ExpoStatusBar style="dark" />
+      <ExpoStatusBar style={isDarkTheme ? "light" : "dark"} />
 
       {/* App Header */}
       <AppHeader
@@ -780,6 +789,11 @@ export default function App() {
         storeProgress={storeProgress}
         storeAvailableVersion={storeUpdateInfo?.availableVersion ?? null}
         androidBottomInset={androidBottomInset}
+        themePref={themePref}
+        themeVersion={themeVersion}
+        onSelectThemeMode={setThemeMode}
+        onSelectThemeAccent={setThemeAccent}
+        onResetTheme={resetTheme}
         onClearFeedback={clearAuthFeedback}
         onSignInIdentifier={signInWithIdentifier}
         onSignUpAccount={signUpAccount}
