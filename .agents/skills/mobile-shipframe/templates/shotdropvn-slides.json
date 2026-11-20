@@ -1,0 +1,70 @@
+{
+  "appName": "ShotDropVN",
+  "theme": "editorial-light",
+  "device": "auto",
+  "showCutout": true,
+  "slides": [
+    {
+      "id": "01-qr-live",
+      "eyebrow": "QR LIVE STUDIO",
+      "eyebrowDot": true,
+      "headline": "Giao ảnh sự kiện qua *mã QR* tức thì",
+      "subtitle": "Khách quét QR tải ảnh gốc ngay trên trình duyệt — không cần cài app.",
+      "badges": ["⚡ < 2 giây lên Web", "100% Ảnh Gốc"],
+      "layout": "hero-center",
+      "screenshot": "01-qr-live.png"
+    },
+    {
+      "id": "02-otg-tether",
+      "eyebrow": "USB OTG TETHER",
+      "eyebrowDot": true,
+      "headline": "Cắm cáp *USB OTG* chụp là tự đẩy ảnh",
+      "subtitle": "Đọc trực tiếp thẻ nhớ Canon qua PTP/MTP, tự động đồng bộ từng tấm mới chụp.",
+      "badges": ["Auto Sync JPEG", "Ổn định sự kiện đông"],
+      "layout": "tilt-left",
+      "screenshot": "02-otg-tether.png"
+    },
+    {
+      "id": "03-wifi-ftp",
+      "eyebrow": "CANON WI-FI FTP",
+      "eyebrowDot": true,
+      "headline": "Đẩy ảnh không dây qua *Wi-Fi FTP*",
+      "subtitle": "Biến điện thoại thành máy chủ FTP nội bộ tốc độ cao cho Canon R6, R5, 5D4.",
+      "badges": ["Port 2121 nội bộ", "Tự thử lại khi rớt mạng"],
+      "layout": "tilt-right",
+      "screenshot": "03-wifi-ftp.png"
+    },
+    {
+      "id": "04-uploaded-grid",
+      "eyebrow": "QUẢN LÝ ALBUM",
+      "eyebrowDot": false,
+      "headline": "Kiểm soát & tách *album QR* trong 1 chạm",
+      "subtitle": "Chọn nhiều ảnh để tách sang mã QR riêng hoặc dọn sạch phiên ngay trên máy.",
+      "badges": ["Tách mã QR riêng", "Realtime Sync"],
+      "layout": "hero-center",
+      "screenshot": "04-uploaded-grid.png"
+    },
+    {
+      "id": "05-connection-guide",
+      "eyebrow": "THIẾT LẬP TRONG 30 GIÂY",
+      "eyebrowDot": false,
+      "headline": "Hướng dẫn chi tiết cho từng *dòng Canon*",
+      "subtitle": "Tối ưu sẵn cấu hình cho DSLR, RP, R8/R10 và R6/R5/5D Mark IV.",
+      "badges": ["DSLR & Mirrorless", "Cáp OTG & Wi-Fi FTP"],
+      "layout": "bottom-caption",
+      "screenshot": "05-connection-guide.png"
+    },
+    {
+      "id": "06-duo-workflow",
+      "eyebrow": "SHOTDROPVN PRO",
+      "eyebrowDot": true,
+      "headline": "Chụp *đa phiên QR* & đồng bộ Desktop",
+      "subtitle": "Mở tối đa 20 phiên song song, hẹn giờ tự đóng và Sync 2 chiều Lightroom.",
+      "badges": ["20 Phiên Song Song", "VietQR Kích Hoạt Ngay"],
+      "layout": "duo-overlap",
+      "theme": "studio-dark",
+      "screenshot": "01-qr-live.png",
+      "secondaryScreenshot": "02-otg-tether.png"
+    }
+  ]
+}

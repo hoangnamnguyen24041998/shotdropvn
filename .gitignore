@@ -17,6 +17,8 @@ ICON_GUIDE.md
 *.xcarchive
 mobile/build/
 ShotDropVN-release.apk
+marketing/screenshots/raw/
+marketing/screenshots/export/
 
 # OS files
 .DS_Store
