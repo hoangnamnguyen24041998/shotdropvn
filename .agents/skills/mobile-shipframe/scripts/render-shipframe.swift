@@ -37,6 +37,8 @@ struct RenderJob: Decodable {
     let badges: [String]?
     let layout: String
     let device: String
+    let browserUrl: String?
+    let windowTitle: String?
     let showCutout: Bool?
     let screenshotPath: String
     let secondaryScreenshotPath: String?
@@ -417,6 +419,163 @@ func resolveDeviceSpec(_ device: String) -> DeviceStyleSpec {
     }
 }
 
+/// Renders a realistic macOS Browser (`browser-light` / `browser-dark`) or Desktop Tauri App (`desktop-macos` / `desktop-macos-dark`) window frame.
+func renderWindowMockupImage(
+    screenshot: CGImage,
+    frameWidth: CGFloat,
+    frameHeight: CGFloat,
+    device: String,
+    browserUrl: String?,
+    windowTitle: String?
+) -> CGImage? {
+    let isBrowser = device.hasPrefix("browser")
+    let isDarkChrome = device.hasSuffix("dark")
+    let pad: CGFloat = 6.0
+    let imgW = Int(ceil(frameWidth + pad * 2))
+    let imgH = Int(ceil(frameHeight + pad * 2))
+
+    guard let ctx = CGContext(
+        data: nil,
+        width: imgW,
+        height: imgH,
+        bitsPerComponent: 8,
+        bytesPerRow: imgW * 4,
+        space: sRGB,
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+    ) else { return nil }
+
+    ctx.interpolationQuality = .high
+    ctx.setAllowsAntialiasing(true)
+    ctx.setShouldAntialias(true)
+
+    let outerRect = CGRect(x: pad, y: pad, width: frameWidth, height: frameHeight)
+    let cornerRadius = max(14.0, frameWidth * 0.015)
+    let outerPath = roundedRectPath(outerRect, radius: cornerRadius)
+
+    ctx.saveGState()
+    ctx.addPath(outerPath)
+    ctx.clip()
+
+    // Window background
+    let chromeBg = isDarkChrome ? hexColor("#16181D") : hexColor("#F3F3F1")
+    ctx.setFillColor(chromeBg)
+    ctx.fill(outerRect)
+
+    let barH = max(34.0, frameHeight * (isBrowser ? 0.056 : 0.046))
+    let barRect = CGRect(x: outerRect.minX, y: outerRect.maxY - barH, width: outerRect.width, height: barH)
+    let contentRect = CGRect(x: outerRect.minX, y: outerRect.minY, width: outerRect.width, height: outerRect.height - barH)
+
+    // Draw top window chrome bar
+    let barGrad = CGGradient(
+        colorsSpace: sRGB,
+        colors: [
+            isDarkChrome ? hexColor("#20232B") : hexColor("#FAFAF8"),
+            isDarkChrome ? hexColor("#181A20") : hexColor("#EFEFEC")
+        ] as CFArray,
+        locations: [0.0, 1.0]
+    )!
+    ctx.drawLinearGradient(
+        barGrad,
+        start: CGPoint(x: barRect.midX, y: barRect.maxY),
+        end: CGPoint(x: barRect.midX, y: barRect.minY),
+        options: []
+    )
+
+    // macOS Traffic Lights
+    let dotD = max(10.0, barH * 0.27)
+    let dotGap = dotD * 0.68
+    let dotY = barRect.midY - dotD / 2.0
+    var dotX = barRect.minX + barH * 0.45
+    let trafficColors = ["#FF5F57", "#FEBC2E", "#28C840"]
+    for cHex in trafficColors {
+        ctx.setFillColor(hexColor(cHex))
+        ctx.fillEllipse(in: CGRect(x: dotX, y: dotY, width: dotD, height: dotD))
+        dotX += dotD + dotGap
+    }
+
+    if isBrowser {
+        // Centered Safari/Chrome URL address bar pill
+        let pillW = min(barRect.width * 0.48, max(240.0, barRect.width * 0.42))
+        let pillH = barH * 0.62
+        let pillRect = CGRect(
+            x: barRect.midX - pillW / 2.0,
+            y: barRect.midY - pillH / 2.0,
+            width: pillW,
+            height: pillH
+        )
+        let pillPath = roundedRectPath(pillRect, radius: pillH / 2.0)
+        ctx.addPath(pillPath)
+        ctx.setFillColor(isDarkChrome ? hexColor("#0F1115") : hexColor("#FFFFFF"))
+        ctx.fillPath()
+        ctx.addPath(pillPath)
+        ctx.setStrokeColor(isDarkChrome ? hexColor("#2E3340") : hexColor("#DCDCD6"))
+        ctx.setLineWidth(1.2)
+        ctx.strokePath()
+
+        let urlText = browserUrl ?? "shotdrop.vn/s/live-qr"
+        let fontSize = max(11.0, pillH * 0.46)
+        let font = systemFont(size: fontSize, weight: 0.25)
+        let textColor = isDarkChrome ? hexColor("#E4E4E7") : hexColor("#27272A")
+        let attr = NSAttributedString(string: "🔒  \(urlText)", attributes: [
+            kCTFontAttributeName as NSAttributedString.Key: font,
+            kCTForegroundColorAttributeName as NSAttributedString.Key: textColor
+        ])
+        let line = CTLineCreateWithAttributedString(attr)
+        var a: CGFloat = 0, d: CGFloat = 0, l: CGFloat = 0
+        let tw = CGFloat(CTLineGetTypographicBounds(line, &a, &d, &l))
+        ctx.textMatrix = .identity
+        ctx.textPosition = CGPoint(x: pillRect.midX - tw / 2.0, y: pillRect.midY - (a - d) / 2.0)
+        CTLineDraw(line, ctx)
+    } else {
+        // Native macOS Tauri Desktop App Titlebar
+        let titleText = windowTitle ?? "ShotDropVN Desktop Studio — Tauri Sync"
+        let fontSize = max(11.0, barH * 0.34)
+        let font = systemFont(size: fontSize, weight: 0.35)
+        let textColor = isDarkChrome ? hexColor("#D4D4D8") : hexColor("#3F3F46")
+        let attr = NSAttributedString(string: titleText, attributes: [
+            kCTFontAttributeName as NSAttributedString.Key: font,
+            kCTForegroundColorAttributeName as NSAttributedString.Key: textColor
+        ])
+        let line = CTLineCreateWithAttributedString(attr)
+        var a: CGFloat = 0, d: CGFloat = 0, l: CGFloat = 0
+        let tw = CGFloat(CTLineGetTypographicBounds(line, &a, &d, &l))
+        ctx.textMatrix = .identity
+        ctx.textPosition = CGPoint(x: barRect.midX - tw / 2.0, y: barRect.midY - (a - d) / 2.0)
+        CTLineDraw(line, ctx)
+    }
+
+    // Bottom divider of titlebar
+    ctx.setFillColor(isDarkChrome ? hexColor("#2A2E39") : hexColor("#E2E2DC"))
+    ctx.fill(CGRect(x: barRect.minX, y: barRect.minY, width: barRect.width, height: 1.2))
+
+    // Draw Screenshot inside contentRect (top-aligned aspectFill)
+    ctx.saveGState()
+    ctx.clip(to: contentRect)
+    ctx.setFillColor(isDarkChrome ? hexColor("#0F1115") : hexColor("#F7F7F5"))
+    ctx.fill(contentRect)
+
+    let srcW = CGFloat(screenshot.width)
+    let srcH = CGFloat(screenshot.height)
+    let scale = max(contentRect.width / srcW, contentRect.height / srcH)
+    let drawW = srcW * scale
+    let drawH = srcH * scale
+    let drawX = contentRect.midX - drawW / 2.0
+    let drawY = contentRect.maxY - drawH
+    ctx.draw(screenshot, in: CGRect(x: drawX, y: drawY, width: drawW, height: drawH))
+    ctx.restoreGState()
+
+    ctx.restoreGState()
+
+    // Outer window border ring
+    ctx.saveGState()
+    ctx.addPath(outerPath)
+    ctx.setStrokeColor(isDarkChrome ? hexColor("#383E4C", alpha: 0.85) : hexColor("#D4D4CE", alpha: 0.95))
+    ctx.setLineWidth(max(1.8, frameWidth * 0.0018))
+    ctx.strokePath()
+    ctx.restoreGState()
+
+    return ctx.makeImage()
+}
 /// Renders a crisp, realistic device mockup (metallic frame + buttons + matte bezel + clipped screenshot + Dynamic Island/punch-hole)
 /// into a standalone RGBA CGImage ready for flat or 3D-tilted compositing.
 func renderDeviceMockupImage(
@@ -424,8 +583,20 @@ func renderDeviceMockupImage(
     frameWidth: CGFloat,
     frameHeight: CGFloat,
     device: String,
-    showCutout: Bool
+    showCutout: Bool,
+    browserUrl: String? = nil,
+    windowTitle: String? = nil
 ) -> CGImage? {
+    if device.hasPrefix("browser") || device.hasPrefix("desktop") {
+        return renderWindowMockupImage(
+            screenshot: screenshot,
+            frameWidth: frameWidth,
+            frameHeight: frameHeight,
+            device: device,
+            browserUrl: browserUrl,
+            windowTitle: windowTitle
+        )
+    }
     let spec = resolveDeviceSpec(device)
     let sideBtnW = max(3.0, frameWidth * 0.011)
     let pad = ceil(sideBtnW + 4.0)
@@ -803,12 +974,15 @@ func renderSlide(_ job: RenderJob) throws {
 
     drawStudioBackground(in: ctx, width: w, height: h, theme: job.theme, layout: job.layout)
 
+    let isLandscapeCanvas = (w > h)
     let isCompactAspect = aspect < 1.50
-    let textMaxW = w * (isCompactAspect ? 0.86 : 0.84)
+    let textMaxW = w * (isLandscapeCanvas ? 0.82 : (isCompactAspect ? 0.86 : 0.84))
     let textLeftX = (w - textMaxW) / 2.0
 
     // Responsive headline font size that adapts gracefully to aspect ratio and length
-    var headlineSize = min(w * 0.072, h * (isCompactAspect ? 0.048 : 0.037))
+    var headlineSize = isLandscapeCanvas
+        ? min(w * 0.039, h * 0.058)
+        : min(w * 0.072, h * (isCompactAspect ? 0.048 : 0.037))
     var headlineAttr = buildHeadlineAttributedString(
         text: job.headline,
         fontSize: headlineSize,
@@ -816,8 +990,9 @@ func renderSlide(_ job: RenderJob) throws {
         accentColor: hexColor(job.theme.accent)
     )
     var headlineMeasured = measureAttributedHeight(headlineAttr, maxWidth: textMaxW)
-    let maxHeadlineH = h * (isCompactAspect ? 0.145 : 0.135)
-    while headlineMeasured.height > maxHeadlineH && headlineSize > w * 0.044 {
+    let maxHeadlineH = h * (isLandscapeCanvas ? 0.125 : (isCompactAspect ? 0.145 : 0.135))
+    let minHeadlineSize = isLandscapeCanvas ? (w * 0.025) : (w * 0.044)
+    while headlineMeasured.height > maxHeadlineH && headlineSize > minHeadlineSize {
         headlineSize *= 0.93
         headlineAttr = buildHeadlineAttributedString(
             text: job.headline,
@@ -828,28 +1003,34 @@ func renderSlide(_ job: RenderJob) throws {
         headlineMeasured = measureAttributedHeight(headlineAttr, maxWidth: textMaxW)
     }
 
-    let subtitleSize = min(w * 0.031, h * (isCompactAspect ? 0.022 : 0.017))
+    let subtitleSize = isLandscapeCanvas
+        ? min(w * 0.0175, h * 0.026)
+        : min(w * 0.031, h * (isCompactAspect ? 0.022 : 0.017))
     let subtitleAttr: NSAttributedString? = (job.subtitle?.isEmpty == false)
         ? buildSubtitleAttributedString(text: job.subtitle!, fontSize: subtitleSize, color: hexColor(job.theme.textSecondary))
         : nil
     let subtitleMeasured = subtitleAttr.map { measureAttributedHeight($0, maxWidth: textMaxW * 0.94) } ?? .zero
 
-    let eyebrowSize = min(w * 0.022, h * (isCompactAspect ? 0.0155 : 0.012))
-    let chipFontSize = min(w * 0.024, h * (isCompactAspect ? 0.0165 : 0.013))
+    let eyebrowSize = isLandscapeCanvas
+        ? min(w * 0.0125, h * 0.019)
+        : min(w * 0.022, h * (isCompactAspect ? 0.0155 : 0.012))
+    let chipFontSize = isLandscapeCanvas
+        ? min(w * 0.0135, h * 0.020)
+        : min(w * 0.024, h * (isCompactAspect ? 0.0165 : 0.013))
     let hasEyebrow = (job.eyebrow?.isEmpty == false)
     let hasBadges = (job.badges?.isEmpty == false)
 
     // Pre-calculate total text block height
     let eyebrowEstH: CGFloat = hasEyebrow ? (eyebrowSize * 2.15) : 0
-    let gapAfterEyebrow: CGFloat = hasEyebrow ? h * 0.016 : 0
-    let gapAfterHeadline: CGFloat = subtitleAttr != nil ? h * 0.014 : 0
+    let gapAfterEyebrow: CGFloat = hasEyebrow ? h * (isLandscapeCanvas ? 0.014 : 0.016) : 0
+    let gapAfterHeadline: CGFloat = subtitleAttr != nil ? h * (isLandscapeCanvas ? 0.011 : 0.014) : 0
     let chipEstH: CGFloat = hasBadges ? (chipFontSize * 2.25) : 0
-    let gapBeforeChips: CGFloat = hasBadges ? h * 0.018 : 0
+    let gapBeforeChips: CGFloat = hasBadges ? h * (isLandscapeCanvas ? 0.014 : 0.018) : 0
     let totalTextBlockH = eyebrowEstH + gapAfterEyebrow + headlineMeasured.height + gapAfterHeadline + subtitleMeasured.height + gapBeforeChips + chipEstH
 
     let isBottomCaption = (job.layout == "bottom-caption")
-    let topPad = h * (isCompactAspect ? 0.048 : 0.056)
-    let textBlockStartY = isBottomCaption ? (h - totalTextBlockH - h * 0.052) : topPad
+    let topPad = h * (isLandscapeCanvas ? 0.044 : (isCompactAspect ? 0.048 : 0.056))
+    let textBlockStartY = isBottomCaption ? (h - totalTextBlockH - h * 0.048) : topPad
 
     // Draw Text Stack (Eyebrow → Headline → Subtitle → Chips)
     var cursorTopY = textBlockStartY
@@ -913,46 +1094,63 @@ func renderSlide(_ job: RenderJob) throws {
     }
 
     // Compute Device Area
-    let deviceGap = h * (isCompactAspect ? 0.032 : 0.038)
+    let deviceGap = h * (isLandscapeCanvas ? 0.032 : (isCompactAspect ? 0.032 : 0.038))
     let deviceAreaTopY: CGFloat = isBottomCaption ? (h * 0.045) : (cursorTopY + deviceGap)
     let deviceAreaBottomY: CGFloat = isBottomCaption ? (textBlockStartY - deviceGap) : h
     let availH = max(200, deviceAreaBottomY - deviceAreaTopY)
 
+    let isWindowDevice = job.device.hasPrefix("browser") || job.device.hasPrefix("desktop")
     let spec = resolveDeviceSpec(job.device)
-    let phoneRatio: CGFloat = spec.isTablet ? 1.38 : 2.08 // height / width
+    let phoneRatio: CGFloat = isWindowDevice ? 0.625 : (spec.isTablet ? 1.38 : 2.08) // height / width
     let showCutout = job.showCutout ?? true
 
     if job.layout == "duo-overlap" {
         let secondaryImg = (job.secondaryScreenshotPath.flatMap { loadCGImage(at: $0) }) ?? primaryImg
 
-        let frontW = min(w * (isCompactAspect ? 0.48 : 0.64), availH * 1.08 / phoneRatio)
+        let frontW = isWindowDevice
+            ? min(w * 0.68, availH * 0.94 / phoneRatio)
+            : min(w * (isCompactAspect ? 0.48 : 0.64), availH * 1.08 / phoneRatio)
         let frontH = frontW * phoneRatio
-        let backW = frontW * 0.90
+        let backW = frontW * (isWindowDevice ? 0.86 : 0.90)
         let backH = backW * phoneRatio
 
-        if let backRaw = renderDeviceMockupImage(screenshot: secondaryImg, frameWidth: backW, frameHeight: backH, device: job.device, showCutout: showCutout),
-           let frontRaw = renderDeviceMockupImage(screenshot: primaryImg, frameWidth: frontW, frameHeight: frontH, device: job.device, showCutout: showCutout) {
+        if let backRaw = renderDeviceMockupImage(screenshot: secondaryImg, frameWidth: backW, frameHeight: backH, device: job.device, showCutout: showCutout, browserUrl: job.browserUrl, windowTitle: job.windowTitle),
+           let frontRaw = renderDeviceMockupImage(screenshot: primaryImg, frameWidth: frontW, frameHeight: frontH, device: job.device, showCutout: showCutout, browserUrl: job.browserUrl, windowTitle: job.windowTitle) {
             let back3D = apply3DPerspective(to: backRaw, tiltDirection: 1.0)
             let backAspect = CGFloat(back3D.height) / CGFloat(back3D.width)
-            let drawBackW = backW * 1.05
+            let drawBackW = backW * 1.04
             let drawBackH = drawBackW * backAspect
 
-            // Position back phone upper-right so both screens remain clearly legible
-            let backTopY = deviceAreaTopY + availH * 0.05
-            let backCgY = h - backTopY - drawBackH
-            let backRect = CGRect(x: w * 0.50 - drawBackW * 0.14, y: backCgY, width: drawBackW, height: drawBackH)
-            drawDeviceWithShadow(back3D, in: ctx, rect: backRect, rotationDeg: -7.5, isDark: job.theme.isDark, shadowScale: 0.85)
+            if isWindowDevice {
+                let backTopY = deviceAreaTopY + availH * 0.02
+                let backCgY = h - backTopY - drawBackH
+                let backRect = CGRect(x: w * 0.50 - drawBackW * 0.22, y: backCgY, width: drawBackW, height: drawBackH)
+                drawDeviceWithShadow(back3D, in: ctx, rect: backRect, rotationDeg: -3.0, isDark: job.theme.isDark, shadowScale: 0.85)
 
-            // Position front phone slightly lower-left in foreground
-            let frontTopY = deviceAreaTopY + availH * 0.01
-            let frontCgY = h - frontTopY - frontH
-            let frontRect = CGRect(x: w * 0.50 - frontW * 0.78, y: frontCgY, width: frontW, height: frontH)
-            drawDeviceWithShadow(frontRaw, in: ctx, rect: frontRect, rotationDeg: 3.0, isDark: job.theme.isDark, shadowScale: 1.08)
+                let frontTopY = deviceAreaTopY + availH * 0.11
+                let frontCgY = h - frontTopY - frontH
+                let frontRect = CGRect(x: w * 0.50 - frontW * 0.66, y: frontCgY, width: frontW, height: frontH)
+                drawDeviceWithShadow(frontRaw, in: ctx, rect: frontRect, rotationDeg: 1.2, isDark: job.theme.isDark, shadowScale: 1.08)
+            } else {
+                // Position back phone upper-right so both screens remain clearly legible
+                let backTopY = deviceAreaTopY + availH * 0.05
+                let backCgY = h - backTopY - drawBackH
+                let backRect = CGRect(x: w * 0.50 - drawBackW * 0.14, y: backCgY, width: drawBackW, height: drawBackH)
+                drawDeviceWithShadow(back3D, in: ctx, rect: backRect, rotationDeg: -7.5, isDark: job.theme.isDark, shadowScale: 0.85)
+
+                // Position front phone slightly lower-left in foreground
+                let frontTopY = deviceAreaTopY + availH * 0.01
+                let frontCgY = h - frontTopY - frontH
+                let frontRect = CGRect(x: w * 0.50 - frontW * 0.78, y: frontCgY, width: frontW, height: frontH)
+                drawDeviceWithShadow(frontRaw, in: ctx, rect: frontRect, rotationDeg: 3.0, isDark: job.theme.isDark, shadowScale: 1.08)
+            }
         }
     } else {
         // Single-device layouts: hero-center, tilt-left, tilt-right, bottom-caption, panoramic-left, panoramic-right
         let widthFactor: CGFloat
-        if isBottomCaption {
+        if isWindowDevice {
+            widthFactor = isBottomCaption ? 0.80 : 0.86
+        } else if isBottomCaption {
             widthFactor = isCompactAspect ? 0.50 : 0.74
         } else if job.layout == "tilt-left" || job.layout == "tilt-right" {
             widthFactor = isCompactAspect ? 0.56 : 0.77
@@ -960,8 +1158,9 @@ func renderSlide(_ job: RenderJob) throws {
             widthFactor = isCompactAspect ? 0.58 : 0.80
         }
 
-        // For bottom-caption, keep entire phone nicely framed above text; for hero/tilt, let bottom emerge cleanly past edge
-        let maxWFromHeight = isBottomCaption ? (availH * 1.04 / phoneRatio) : (availH * 1.18 / phoneRatio)
+        let maxWFromHeight = isWindowDevice
+            ? (availH * 0.94 / phoneRatio)
+            : (isBottomCaption ? (availH * 1.04 / phoneRatio) : (availH * 1.18 / phoneRatio))
         let devW = min(w * widthFactor, maxWFromHeight)
         let devH = devW * phoneRatio
 
@@ -970,7 +1169,9 @@ func renderSlide(_ job: RenderJob) throws {
             frameWidth: devW,
             frameHeight: devH,
             device: job.device,
-            showCutout: showCutout
+            showCutout: showCutout,
+            browserUrl: job.browserUrl,
+            windowTitle: job.windowTitle
         ) {
             let finalMockup: CGImage
             let rotDeg: CGFloat
@@ -979,12 +1180,12 @@ func renderSlide(_ job: RenderJob) throws {
             switch job.layout {
             case "tilt-left":
                 finalMockup = apply3DPerspective(to: baseMockup, tiltDirection: -1.0)
-                rotDeg = 2.8
-                xOffset = -w * 0.015
+                rotDeg = isWindowDevice ? 1.2 : 2.8
+                xOffset = -w * 0.012
             case "tilt-right":
                 finalMockup = apply3DPerspective(to: baseMockup, tiltDirection: 1.0)
-                rotDeg = -2.8
-                xOffset = w * 0.015
+                rotDeg = isWindowDevice ? -1.2 : -2.8
+                xOffset = w * 0.012
             case "panoramic-left":
                 finalMockup = apply3DPerspective(to: baseMockup, tiltDirection: -1.0)
                 rotDeg = 2.0
@@ -998,12 +1199,13 @@ func renderSlide(_ job: RenderJob) throws {
                 rotDeg = 0
             }
 
-            let drawW = devW * 1.04
+            let drawW = devW * (isWindowDevice ? 1.01 : 1.04)
             let drawH = drawW * (CGFloat(finalMockup.height) / CGFloat(finalMockup.width))
 
             let topY: CGFloat
-            if isBottomCaption {
-                // Anchor top of phone slightly cropped or cleanly centered in upper zone
+            if isWindowDevice {
+                topY = deviceAreaTopY + max(0, (availH - drawH) * 0.35)
+            } else if isBottomCaption {
                 topY = deviceAreaTopY + max(-drawH * 0.08, (availH - drawH) * 0.42)
             } else {
                 topY = deviceAreaTopY

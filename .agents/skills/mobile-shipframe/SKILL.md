@@ -62,18 +62,30 @@ Start from the ShotDropVN preset template [shotdropvn-slides.json](./templates/s
 ```bash
 # Export default App Store + Google Play core sizes (iPhone 6.9", iPhone 6.5", Android Phone) + preview.html + ZIP
 node .agents/skills/mobile-shipframe/scripts/shipframe-export.mjs \
-  --config marketing/screenshots/slides.json \
+  --config .agents/skills/mobile-shipframe/templates/shotdropvn-slides.json \
   --out marketing/screenshots/export
 
-# Export ALL 7 store + social sizes at once with theme override
+# Export Web Hero (1920×1200 browser frames) + preview.html + ZIP
 node .agents/skills/mobile-shipframe/scripts/shipframe-export.mjs \
-  --config marketing/screenshots/slides.json \
+  --config .agents/skills/mobile-shipframe/templates/shotdropvn-web-slides.json \
+  --sizes web \
+  --out marketing/screenshots/export-web
+
+# Export Desktop Studio & Mac App Store (1920×1200 + 2880×1800 macOS Tauri window frames) + preview.html + ZIP
+node .agents/skills/mobile-shipframe/scripts/shipframe-export.mjs \
+  --config .agents/skills/mobile-shipframe/templates/shotdropvn-desktop-slides.json \
+  --sizes desktop \
+  --out marketing/screenshots/export-desktop
+
+# Export ALL 7 mobile store + social sizes at once with theme override
+node .agents/skills/mobile-shipframe/scripts/shipframe-export.mjs \
+  --config .agents/skills/mobile-shipframe/templates/shotdropvn-slides.json \
   --sizes all \
   --theme studio-dark \
   --out marketing/screenshots/export
 ```
 
-See [store-sizes.md](./references/store-sizes.md) for all supported store presets (`iphone-6.9`, `iphone-6.5`, `iphone-5.5`, `ipad-13`, `android-phone`, `android-tablet`, `social-carousel`).
+See [store-sizes.md](./references/store-sizes.md) for all supported store presets (`iphone-6.9`, `iphone-6.5`, `iphone-5.5`, `ipad-13`, `android-phone`, `android-tablet`, `social-carousel`, `web-hero`, `desktop-studio`, `mac-app-store`).
 
 ### 4. Verify & Visually Inspect
 

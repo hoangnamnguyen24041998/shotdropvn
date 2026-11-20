@@ -29,12 +29,17 @@ const STORE_SIZES = {
   'android-phone': { label: 'Android Phone (Google Play)', width: 1080, height: 1920, defaultDevice: 'android-obsidian' },
   'android-tablet': { label: 'Android 10″ Tablet (Google Play)', width: 1600, height: 2560, defaultDevice: 'android-tablet' },
   'social-carousel': { label: 'Social Carousel (4:5)', width: 1080, height: 1350, defaultDevice: 'iphone-titanium-black' },
+  'web-hero': { label: 'Web Browser Showcase (16:10)', width: 1920, height: 1200, defaultDevice: 'browser-light' },
+  'desktop-studio': { label: 'Desktop macOS Tauri (16:10)', width: 1920, height: 1200, defaultDevice: 'desktop-macos-dark' },
+  'mac-app-store': { label: 'Mac App Store Retina (16:10)', width: 2880, height: 1800, defaultDevice: 'desktop-macos-dark' },
 };
 
 const SIZE_ALIASES = {
   default: ['iphone-6.9', 'iphone-6.5', 'android-phone'],
   ios: ['iphone-6.9', 'iphone-6.5', 'iphone-5.5', 'ipad-13'],
   android: ['android-phone', 'android-tablet'],
+  web: ['web-hero'],
+  desktop: ['desktop-studio', 'mac-app-store'],
   store: ['iphone-6.9', 'iphone-6.5', 'iphone-5.5', 'ipad-13', 'android-phone', 'android-tablet'],
   all: Object.keys(STORE_SIZES),
 };
@@ -308,6 +313,8 @@ for (let i = 0; i < config.slides.length; i++) {
       badges: Array.isArray(slide.badges) ? slide.badges : [],
       layout: slide.layout || 'hero-center',
       device: resolvedDevice,
+      browserUrl: slide.browserUrl ?? config.browserUrl ?? null,
+      windowTitle: slide.windowTitle ?? config.windowTitle ?? null,
       showCutout:
         slide.showCutout !== undefined
           ? Boolean(slide.showCutout)

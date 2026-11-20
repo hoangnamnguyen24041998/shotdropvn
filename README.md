@@ -13,6 +13,22 @@ Hệ thống **trả ảnh sự kiện & studio theo thời gian thực (Live Ph
   <img src="./docs/screenshots/06-duo-workflow.png" width="31%" alt="06 - Chụp đa phiên QR và đồng bộ Desktop" />
 </p>
 
+### Bộ ảnh giao diện Web (Guest Photo Gallery & Studio Dashboard — ShipFrame)
+
+<p align="center">
+  <img src="./docs/screenshots/web-01-live-gallery.png" width="32%" alt="Web 01 - Album QR trực tiếp trên trình duyệt" />
+  <img src="./docs/screenshots/web-02-lightbox-filter.png" width="32%" alt="Web 02 - Lọc thời gian chụp và Lightbox sắc nét" />
+  <img src="./docs/screenshots/web-03-studio-home.png" width="32%" alt="Web 03 - Quản lý phiên chụp và cài đặt ứng dụng" />
+</p>
+
+### Bộ ảnh giao diện Desktop (Tauri macOS 2-Way Sync & Canon FTP — ShipFrame)
+
+<p align="center">
+  <img src="./docs/screenshots/desktop-01-two-way-sync.png" width="32%" alt="Desktop 01 - Đồng bộ 2 chiều tự động vào thư mục Mac" />
+  <img src="./docs/screenshots/desktop-02-ftp-qr-studio.png" width="32%" alt="Desktop 02 - Máy chủ Canon FTP và mã QR lịch chụp" />
+  <img src="./docs/screenshots/desktop-03-pro-sepay.png" width="32%" alt="Desktop 03 - Nâng cấp ShotDrop Pro tự động qua SePay" />
+</p>
+
 ---
 
 ## 1. Tổng quan, cấu trúc các phần & mục đích sử dụng
@@ -23,22 +39,26 @@ Hệ thống **trả ảnh sự kiện & studio theo thời gian thực (Live Ph
 - Hỗ trợ nối tiếp ảnh liên tục vào cùng phiên QR hiện tại, đồng thời đối chiếu thẻ nhớ để đẩy bù những tấm bị lỡ khi mạng chập chờn.
 
 ### Các phần trong hệ thống
-Dự án được tổ chức thành 4 thành phần chính:
+Dự án được tổ chức thành 5 thành phần chính:
 
-1. **`mobile/` — ShotDropVN Studio (Android App)**
-   - Xây dựng bằng **React Native / Expo** kết hợp module native **Kotlin (`ShotDropUsbOtg`)** giao tiếp **USB OTG** (Canon EOS PTP / MTP / USB Mass Storage SAF).
-   - Nhiệm vụ: kết nối máy ảnh hoặc chọn ảnh trên điện thoại, tự động phát hiện ảnh JPEG mới chụp qua OTG, upload ảnh lên lưu trữ đám mây, sinh mã QR chia sẻ, đối chiếu & sync ảnh còn thiếu từ thẻ nhớ, quản lý/tách QR/xoá ảnh và dọn sạch phiên khi kết thúc.
+1. **`mobile/` — ShotDropVN Studio (Android & iOS App)**
+   - Xây dựng bằng **React Native / Expo** kết hợp module native **Kotlin (`ShotDropUsbOtg`)** giao tiếp **USB OTG** (Canon EOS PTP / MTP / USB Mass Storage SAF) và máy chủ **Wi-Fi FTP** nội bộ.
+   - Nhiệm vụ: kết nối máy ảnh hoặc chọn ảnh trên điện thoại, tự động phát hiện ảnh JPEG mới chụp qua OTG / Wi-Fi FTP, upload ảnh lên lưu trữ đám mây, sinh mã QR chia sẻ, đối chiếu & sync ảnh còn thiếu từ thẻ nhớ, quản lý/tách QR/xoá ảnh, nâng cấp gói Pro tự động qua SePay VietQR và dọn sạch phiên khi kết thúc.
 
-2. **`web/` — Guest Photo Gallery (Web App)**
+2. **`desktop/` — ShotDropVN Desktop (macOS Tauri 2-Way Sync & FTP Studio)**
+   - Xây dựng bằng **Tauri v2 (Rust + React/TypeScript)**.
+   - Nhiệm vụ: đồng bộ 2 chiều (Cloud ↔ thư mục Mac cục bộ) cho phép hậu kỳ trực tiếp trên Lightroom/Capture One, tích hợp máy chủ **Canon Wi-Fi FTP** (`0.0.0.0:2121`), bộ lọc khung giờ chụp, hẹn lịch xuất ảnh tự động và nâng cấp gói Pro qua SePay VietQR.
+
+3. **`web/` — Guest Photo Gallery (Web App)**
    - Xây dựng bằng **Next.js (App Router) + Tailwind CSS**.
-   - Nhiệm vụ: trang web công khai tại đường dẫn `/s/[hash]` (kèm API đồng bộ `/api/sync`) hiển thị album ảnh live khi khách quét mã QR, tự cập nhật khi có ảnh mới được đẩy từ Mobile và xoá trắng dữ liệu hiển thị ngay khi nhiếp ảnh gia kết thúc phiên.
+   - Nhiệm vụ: trang web công khai tại đường dẫn `/s/[hash]` (kèm API đồng bộ `/api/sync`) hiển thị album ảnh live khi khách quét mã QR, lọc ảnh theo khung giờ chụp, xem Lightbox độ phân giải gốc, tải ảnh lẻ hoặc tải trọn bộ `.ZIP`, tự cập nhật khi có ảnh mới từ Mobile/Desktop và xoá trắng dữ liệu hiển thị ngay khi nhiếp ảnh gia kết thúc phiên.
 
-3. **`be/` — Backend & Database Schema (Supabase)**
-   - Sử dụng **Supabase** (PostgreSQL + Storage Bucket `shotdrop_photos` + Supabase Realtime).
-   - Nhiệm vụ: lưu thông tin phiên chụp (`public.sessions`), danh sách ảnh (`public.photos`), file ảnh công khai trên Storage và đẩy sự kiện realtime về Web Gallery.
+4. **`be/` — Backend, Database Schema & Edge Functions (Supabase)**
+   - Sử dụng **Supabase** (PostgreSQL + Storage Bucket `shotdrop_photos` + Supabase Realtime + Edge Function `sepay-webhook`).
+   - Nhiệm vụ: lưu thông tin phiên chụp (`public.sessions`), danh sách ảnh (`public.photos`), gói thuê bao & lịch sử giao dịch SePay (`public.user_subscriptions`, `public.payment_transactions`), file ảnh công khai trên Storage và đẩy sự kiện realtime về Mobile, Desktop & Web Gallery.
 
-4. **`scripts/` & `version.json` — Tiện ích phát hành**
-   - Chứa script đồng bộ số phiên bản (`scripts/bump-version.js`) giữa root, `mobile/`, Android `build.gradle` và `web/`.
+5. **`scripts/` & `version.json` — Tiện ích phát hành**
+   - Chứa script đồng bộ số phiên bản (`scripts/bump-version.js`) giữa root, `mobile/`, Android `build.gradle`, `desktop/` và `web/`.
 
 ---
 

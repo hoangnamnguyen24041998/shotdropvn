@@ -1,0 +1,45 @@
+{
+  "appName": "ShotDropVN Web",
+  "theme": "editorial-light",
+  "device": "browser-light",
+  "browserUrl": "shotdrop.vn/s/wed24",
+  "slides": [
+    {
+      "id": "web-01-live-gallery",
+      "eyebrow": "WEB GUEST GALLERY",
+      "eyebrowDot": true,
+      "headline": "Khách quét QR tải *ảnh gốc* không cần cài app",
+      "subtitle": "Album Web tự động cập nhật realtime từng tấm mới chụp, tối ưu lưu thẳng vào Album Ảnh iPhone & Android.",
+      "badges": ["Realtime < 2 giây", "Lưu nhiều ảnh 1 chạm", "100% Độ phân giải gốc"],
+      "layout": "hero-center",
+      "device": "browser-light",
+      "browserUrl": "shotdrop.vn/s/wed24",
+      "screenshot": "web-01-live-gallery.png"
+    },
+    {
+      "id": "web-02-lightbox-filter",
+      "eyebrow": "BỘ LỌC MÀU STUDIO TRÊN WEB",
+      "eyebrowDot": false,
+      "headline": "Xem phóng to & lọc màu *chân dung* trực tiếp",
+      "subtitle": "Tự nhận diện ảnh có người và mở 7 preset màu Studio (Da mịn, Hàn Quốc, Film ấm, Cinema) trước khi tải.",
+      "badges": ["7 Preset Màu Studio", "Giữ Xem Ảnh Gốc", "iOS Native Share Sheet"],
+      "layout": "tilt-left",
+      "theme": "studio-dark",
+      "device": "browser-dark",
+      "browserUrl": "shotdrop.vn/s/wed24?photo=48",
+      "screenshot": "web-02-lightbox-filter.png"
+    },
+    {
+      "id": "web-03-studio-home",
+      "eyebrow": "WEB STUDIO DASHBOARD",
+      "eyebrowDot": true,
+      "headline": "Tra cứu mã QR & quản lý *phiên chụp* từ trình duyệt",
+      "subtitle": "Mở nhanh bất kỳ album sự kiện nào bằng mã QR 6 ký tự và theo dõi danh sách phiên chụp đang hoạt động.",
+      "badges": ["Tra cứu QR tức thì", "Mã ghép Desktop 6 ký tự", "Đồng bộ đa thiết bị"],
+      "layout": "tilt-right",
+      "device": "browser-light",
+      "browserUrl": "shotdrop.vn",
+      "screenshot": "web-03-studio-home.png"
+    }
+  ]
+}

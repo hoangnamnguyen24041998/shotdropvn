@@ -1,0 +1,48 @@
+{
+  "appName": "ShotDropVN Desktop",
+  "theme": "studio-dark",
+  "device": "desktop-macos-dark",
+  "windowTitle": "ShotDropVN Desktop Studio v1.2.30 — Tauri 2-Way Sync",
+  "slides": [
+    {
+      "id": "desktop-01-two-way-sync",
+      "eyebrow": "DESKTOP TAURI 2-WAY SYNC",
+      "eyebrowDot": true,
+      "headline": "Đồng bộ 2 chiều *Inbox & Outbox* với Lightroom",
+      "subtitle": "Tự tải ảnh gốc từ Mobile về thư mục Inbox trên Mac và tự đẩy ảnh đã retouch từ Outbox lên lại mã QR.",
+      "badges": ["Auto Pull Inbox", "Auto Push Outbox", "Native Rust + Tauri v2"],
+      "layout": "hero-center",
+      "theme": "editorial-light",
+      "device": "desktop-macos",
+      "windowTitle": "ShotDropVN Desktop Studio — Wedding Minh & Lan (#wed24)",
+      "screenshot": "desktop-01-two-way-sync.png"
+    },
+    {
+      "id": "desktop-02-ftp-qr-studio",
+      "eyebrow": "CANON WI-FI FTP & HẸN GIỜ PRO",
+      "eyebrowDot": true,
+      "headline": "Máy chủ *Canon FTP* nội bộ & hẹn giờ tự đóng phiên",
+      "subtitle": "Nhận ảnh JPEG trực tiếp từ máy ảnh Canon qua Wi-Fi FTP Port 2121 trên máy tính và đặt lịch tự kết thúc album.",
+      "badges": ["FTP Server Port 2121", "Ghép phiên qua mã 6 ký tự", "Hẹn giờ tự đóng phiên"],
+      "layout": "tilt-left",
+      "theme": "studio-dark",
+      "device": "desktop-macos-dark",
+      "windowTitle": "ShotDropVN Desktop Studio — Canon Wi-Fi FTP & Lịch đóng phiên",
+      "screenshot": "desktop-02-ftp-qr-studio.png"
+    },
+    {
+      "id": "desktop-03-pro-sepay",
+      "eyebrow": "SHOTDROPVN PRO • VIETQR SEPAY",
+      "eyebrowDot": true,
+      "headline": "Mở khoá *20 phiên QR* & kích hoạt Pro tự động",
+      "subtitle": "Quét mã VietQR SePay (100.000đ/tháng) trên Desktop hoặc Mobile để nâng cấp gói Pro ngay lập tức qua Webhook.",
+      "badges": ["20 Phiên QR Song Song", "Không Giới Hạn Ảnh", "SePay Webhook Tự Động"],
+      "layout": "duo-overlap",
+      "theme": "emerald-pro",
+      "device": "desktop-macos",
+      "windowTitle": "ShotDropVN Desktop Studio — Nâng cấp Gói Pro (VietQR SePay)",
+      "screenshot": "desktop-03-pro-sepay.png",
+      "secondaryScreenshot": "desktop-01-two-way-sync.png"
+    }
+  ]
+}

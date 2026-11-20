@@ -19,6 +19,8 @@ mobile/build/
 ShotDropVN-release.apk
 marketing/screenshots/raw/
 marketing/screenshots/export/
+marketing/screenshots/export-web/
+marketing/screenshots/export-desktop/
 
 # OS files
 .DS_Store
