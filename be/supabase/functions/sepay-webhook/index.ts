@@ -202,11 +202,13 @@ Deno.serve(async (req) => {
     });
   }
 
-  // 3. Look up matching pending/expired order
+  // 3. Look up matching pending/expired order (matches both `SDPROxxxxxx` and `SEVQR SDPROxxxxxx`)
   const { data: order, error: orderLookupError } = await supabase
     .from(ORDERS_TABLE)
     .select("*")
-    .eq("order_code", orderCode)
+    .in("order_code", [orderCode, `SEVQR ${orderCode}`, `SEVQR${orderCode}`])
+    .order("created_at", { ascending: false })
+    .limit(1)
     .maybeSingle();
 
   if (orderLookupError) {
