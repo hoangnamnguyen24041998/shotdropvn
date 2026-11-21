@@ -303,34 +303,28 @@ export const SyncWorkspace: React.FC<SyncWorkspaceProps> = ({
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          {activeSession && onUpdateAutoEnd && (
+          {isPro && activeSession && onUpdateAutoEnd && (
             <div ref={schedulePopoverRef} className="relative">
               <button
                 type="button"
                 aria-haspopup="dialog"
                 aria-expanded={scheduleOpen}
                 onClick={() => {
-                  if (!isPro) {
-                    onOpenUpgrade?.();
-                    return;
-                  }
                   setScheduleError(null);
                   setScheduleOpen((prev) => !prev);
                 }}
                 className={`h-8 px-3 rounded-lg border text-[12px] font-semibold transition-colors duration-150 inline-flex items-center gap-1.5 cursor-pointer ${
-                  isPro && activeSession.auto_end_at
+                  activeSession.auto_end_at
                     ? 'bg-[#DCFCE7] border-[#86EFAC] text-[#166534]'
                     : 'bg-white border-[#CFCEC8] text-[#4A4945] hover:bg-[#FAFAF8] hover:text-[#111110]'
                 }`}
               >
                 <Clock className="w-3.5 h-3.5" strokeWidth={2} />
-                {isPro
-                  ? activeSession.auto_end_at
-                    ? `Kết thúc ${TIME_SHORT_FORMATTER.format(
-                        new Date(activeSession.auto_end_at)
-                      )}`
-                    : 'Hẹn giờ kết thúc'
-                  : 'Hẹn giờ • PRO'}
+                {activeSession.auto_end_at
+                  ? `Kết thúc ${TIME_SHORT_FORMATTER.format(
+                      new Date(activeSession.auto_end_at)
+                    )}`
+                  : 'Hẹn giờ kết thúc'}
               </button>
 
               {scheduleOpen && isPro && (

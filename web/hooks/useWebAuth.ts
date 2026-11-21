@@ -569,11 +569,12 @@ export function useWebAuth() {
         setErrorMsg('Hãy đăng nhập tài khoản để tạo phiên trực tiếp trên Web.');
         return null;
       }
-      if (sessions.length >= entitlements.maxActiveSessions) {
+      if (
+        entitlements.plan === 'pro' &&
+        sessions.length >= entitlements.maxActiveSessions
+      ) {
         setErrorMsg(
-          entitlements.plan === 'free'
-            ? 'Gói Free chỉ hỗ trợ tối đa 1 phiên đang hoạt động. Kết thúc phiên cũ hoặc nâng cấp Pro.'
-            : `Đã đạt giới hạn ${entitlements.maxActiveSessions} phiên đang mở.`
+          `Đã đạt giới hạn ${entitlements.maxActiveSessions} phiên đang mở.`
         );
         return null;
       }

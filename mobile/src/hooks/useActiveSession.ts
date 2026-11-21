@@ -47,11 +47,13 @@ export function useActiveSession(options?: {
   const onSessionEndedRef = useRef(options?.onSessionEnded);
   const onSessionRestoredRef = useRef(options?.onSessionRestored);
   const ownerIdRef = useRef(options?.ownerId ?? null);
+  const planRef = useRef(options?.entitlements?.plan ?? 'free');
   const maxSessionsRef = useRef(options?.entitlements?.maxActiveSessions ?? 1);
   onShowToastRef.current = options?.onShowToast;
   onSessionEndedRef.current = options?.onSessionEnded;
   onSessionRestoredRef.current = options?.onSessionRestored;
   ownerIdRef.current = options?.ownerId ?? null;
+  planRef.current = options?.entitlements?.plan ?? 'free';
   maxSessionsRef.current = options?.entitlements?.maxActiveSessions ?? 1;
 
   const [sessions, setSessions] = useState<ActiveSession[]>([]);
@@ -151,7 +153,7 @@ export function useActiveSession(options?: {
     }
   }, [clearLocalSessions, options?.ownerId]);
 
-  // Load saved anon key and restore any un-ended active sessions verified against Supabase
+  // Load saved anon key and restore any un-ended active sessions verified against Supabase when authenticated
   useEffect(() => {
     async function initKeyAndRestoreSession() {
       try {
@@ -167,6 +169,10 @@ export function useActiveSession(options?: {
         }
       } catch {
         // Ignore read error
+      }
+
+      if (!options?.ownerId) {
+        return;
       }
 
       try {
@@ -246,7 +252,7 @@ export function useActiveSession(options?: {
       }
     }
     void initKeyAndRestoreSession();
-  }, [persistSessionsState]);
+  }, [options?.ownerId, persistSessionsState]);
 
   // Load saved web origin (discarding legacy trycloudflare/localhost/dead render URLs)
   useEffect(() => {
@@ -282,7 +288,7 @@ export function useActiveSession(options?: {
     if (!cleaned.startsWith('http://') && !cleaned.startsWith('https://')) {
       Alert.alert(
         'URL không hợp lệ',
-        'Vui lòng nhập URL bắt đầu bằng https:// (ví dụ: https://web-six-alpha-35.vercel.app)'
+        'Vui lòng nhập URL bắt đầu bằng https:// (ví dụ: https://your-web-domain.vercel.app)'
       );
       return;
     }
@@ -389,13 +395,22 @@ export function useActiveSession(options?: {
 
   const createNewSession = useCallback(
     async (customTitle?: string): Promise<ActiveSession | null> => {
-      const limit = maxSessionsRef.current;
-      if (sessionsRef.current.length >= limit) {
-        Alert.alert(
-          'Giới hạn gói Free (1 phiên)',
-          'Tài khoản Free chỉ mở 1 phiên tại một thời điểm. Hãy kết thúc phiên hiện tại trước hoặc nâng cấp gói Pro để mở nhiều phiên song song và dùng Desktop Tauri Sync.'
+      if (!ownerIdRef.current) {
+        onShowToastRef.current?.(
+          'info',
+          'Vui lòng đăng nhập tài khoản để tạo phiên chụp.'
         );
         return null;
+      }
+      if (planRef.current === 'pro') {
+        const limit = maxSessionsRef.current;
+        if (sessionsRef.current.length >= limit) {
+          Alert.alert(
+            `Đã đạt giới hạn (${limit} phiên)`,
+            `Gói Pro hỗ trợ tối đa ${limit} phiên QR mở song song. Hãy kết thúc bớt một phiên cũ trước khi tạo thêm.`
+          );
+          return null;
+        }
       }
       const created = await ensureActiveSession(true, customTitle);
       onSessionRestoredRef.current?.(created);

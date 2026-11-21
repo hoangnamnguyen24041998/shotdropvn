@@ -131,6 +131,9 @@ export default function App() {
   const [connectionMode, setConnectionMode] = useState<ConnectionMode>("otg");
   const [isGuideVisible, setIsGuideVisible] = useState<boolean>(false);
   const [isUserMenuVisible, setIsUserMenuVisible] = useState<boolean>(false);
+  const [userMenuInitialScreen, setUserMenuInitialScreen] = useState<
+    "menu" | "auth" | "profile_edit" | "pro_upgrade" | "theme_settings"
+  >("menu");
   isUserMenuVisibleRef.current = isUserMenuVisible;
   const [isSessionSwitcherVisible, setIsSessionSwitcherVisible] =
     useState<boolean>(false);
@@ -140,12 +143,23 @@ export default function App() {
     Platform.OS === "android" ? 48 : 0,
   );
 
+  const requireAuth = useCallback(
+    (message = "Vui lòng đăng nhập tài khoản để thực hiện chức năng này."): boolean => {
+      if (authUser) return true;
+      showToast("info", message, 2400);
+      setUserMenuInitialScreen("auth");
+      setIsUserMenuVisible(true);
+      return false;
+    },
+    [authUser, showToast],
+  );
+
   useEffect(() => {
     if (Platform.OS !== "android") return;
     void getAndroidSystemBottomInset().then(setAndroidBottomInset);
   }, []);
 
-  // USB Camera Hook
+  // USB Camera Hook (active only when logged in)
   const {
     usbCameraStatus,
     setUsbCameraStatus,
@@ -155,6 +169,7 @@ export default function App() {
     handleConnectUsbOtgCamera,
     handleSelectOtgFolder,
   } = useUsbCamera({
+    enabled: Boolean(authUser),
     onStatusMessage: (msg) => showToast("info", msg),
   });
 
@@ -267,9 +282,9 @@ export default function App() {
     ensureActiveSession,
     onShowToast: showToast,
     onRequestConfigureSupabase: handleRequestConfigureSupabase,
-    isOtgLiveEnabled,
+    isOtgLiveEnabled: isOtgLiveEnabled && Boolean(authUser),
     otgDirectoryUri,
-    usbCameraConnected: usbCameraStatus.connected,
+    usbCameraConnected: usbCameraStatus.connected && Boolean(authUser),
     setUsbCameraStatus,
   });
 
@@ -282,7 +297,10 @@ export default function App() {
     refreshWifiFtpStatus,
     clearWifiFtpReceiverInbox,
   } = useWifiFtp({
-    onPhotoReceived: handleIncomingWifiFtpPhotos,
+    onPhotoReceived: (incoming) => {
+      if (!authUser) return;
+      handleIncomingWifiFtpPhotos(incoming);
+    },
     onStatusMessage: (msg) => showToast("info", msg),
   });
 
@@ -358,13 +376,14 @@ export default function App() {
 
   const handlePressPhotoTile = useCallback(
     (id: string) => {
+      if (!requireAuth("Vui lòng đăng nhập để chọn và quản lý ảnh.")) return;
       if (longPressedPhotoIdRef.current === id) {
         setLongPressedPhotoId(null);
         return;
       }
       toggleSelectPhoto(id);
     },
-    [setLongPressedPhotoId, toggleSelectPhoto]
+    [requireAuth, setLongPressedPhotoId, toggleSelectPhoto]
   );
 
   const handleCloseTileOverlay = useCallback(() => {
@@ -373,13 +392,27 @@ export default function App() {
 
   const handleDeleteSinglePhoto = useCallback(
     (id: string) => {
+      if (!requireAuth("Vui lòng đăng nhập để xoá ảnh.")) return;
       void executeDeletePhotos([id]);
     },
-    [executeDeletePhotos]
+    [executeDeletePhotos, requireAuth]
   );
+
+  const isProAccount = Boolean(authUser) && entitlements.plan === "pro";
 
   const handleUploadSelected = useCallback(
     async (forceNewSession = false) => {
+      if (!requireAuth("Vui lòng đăng nhập để tải ảnh lên phiên chụp.")) return;
+      if (forceNewSession && !isProAccount) {
+        showToast(
+          "info",
+          "Tính năng tách & tính nhiều phiên QR song song chỉ dành cho gói Pro.",
+          2400
+        );
+        setUserMenuInitialScreen("pro_upgrade");
+        setIsUserMenuVisible(true);
+        return;
+      }
       const selectedItems = recentPhotos.filter((a) =>
         selectedPhotoIdSet.has(a.id)
       );
@@ -390,18 +423,26 @@ export default function App() {
       setIsSelectionMenuExpanded(false);
       await uploadPhotosBatch(selectedItems, { forceNewSession });
     },
-    [handlePickUploadPhotos, recentPhotos, selectedPhotoIdSet, uploadPhotosBatch]
+    [
+      handlePickUploadPhotos,
+      isProAccount,
+      recentPhotos,
+      requireAuth,
+      selectedPhotoIdSet,
+      showToast,
+      uploadPhotosBatch,
+    ]
   );
 
   const handleDeleteSelected = useCallback(() => {
+    if (!requireAuth("Vui lòng đăng nhập để xoá ảnh.")) return;
     if (selectedPhotoIds.length === 0) return;
     setIsSelectionMenuExpanded(false);
     void executeDeletePhotos(selectedPhotoIds);
-  }, [executeDeletePhotos, selectedPhotoIds]);
-
-  const isProAccount = Boolean(authUser) && entitlements.plan === "pro";
+  }, [executeDeletePhotos, requireAuth, selectedPhotoIds]);
 
   const handleOpenSessionSchedule = useCallback(() => {
+    if (!requireAuth("Vui lòng đăng nhập để cài đặt lịch kết thúc phiên.")) return;
     if (!activeSession) return;
     if (!isProAccount) {
       showToast(
@@ -409,11 +450,12 @@ export default function App() {
         "Tính năng hẹn giờ tự kết thúc phiên chỉ dành cho gói Pro.",
         2200,
       );
+      setUserMenuInitialScreen("pro_upgrade");
       setIsUserMenuVisible(true);
       return;
     }
     setIsScheduleModalVisible(true);
-  }, [activeSession, isProAccount, showToast]);
+  }, [activeSession, isProAccount, requireAuth, showToast]);
 
   const isActionBusy =
     uploading || isDeletingPhotos || isSyncingCamera || endingSession || signingOut;
@@ -479,7 +521,10 @@ export default function App() {
         authUser={authUser}
         plan={entitlements.plan}
         busy={isActionBusy}
-        onOpenUserMenu={() => setIsUserMenuVisible(true)}
+        onOpenUserMenu={() => {
+          setUserMenuInitialScreen("menu");
+          setIsUserMenuVisible(true);
+        }}
       />
 
       <FlatList
@@ -505,10 +550,43 @@ export default function App() {
               busy={isActionBusy}
               isOtgConnected={isOtgConnected}
               statusMessage={statusMessage}
-              onPickPhotos={handlePickUploadPhotos}
-              onOpenSessionSwitcher={() => setIsSessionSwitcherVisible(true)}
+              onPickPhotos={() => {
+                if (
+                  !requireAuth(
+                    "Vui lòng đăng nhập tài khoản để chọn ảnh và tạo mã QR.",
+                  )
+                ) {
+                  return;
+                }
+                handlePickUploadPhotos();
+              }}
+              onOpenSessionSwitcher={() => {
+                if (
+                  !requireAuth("Vui lòng đăng nhập để quản lý các phiên chụp.")
+                ) {
+                  return;
+                }
+                if (!isProAccount) {
+                  showToast(
+                    "info",
+                    "Tính năng quản lý & tính phiên chỉ có trên gói Pro.",
+                    2200,
+                  );
+                  setUserMenuInitialScreen("pro_upgrade");
+                  setIsUserMenuVisible(true);
+                  return;
+                }
+                setIsSessionSwitcherVisible(true);
+              }}
               onOpenSchedule={handleOpenSessionSchedule}
-              onEndSession={handleEndSession}
+              onEndSession={() => {
+                if (
+                  !requireAuth("Vui lòng đăng nhập để kết thúc phiên chụp.")
+                ) {
+                  return;
+                }
+                void handleEndSession();
+              }}
             />
 
             {/* 2. Uploaded Photos Section Header (placed right under QR section) */}
@@ -621,30 +699,93 @@ export default function App() {
             <OtgTetherConsole
               visible={connectionMode === "otg"}
               usbCameraStatus={usbCameraStatus}
-              isOtgLiveEnabled={isOtgLiveEnabled}
+              isOtgLiveEnabled={isOtgLiveEnabled && Boolean(authUser)}
               otgDirectoryUri={otgDirectoryUri}
               uploading={uploading}
               statusMessage={statusMessage}
               isSyncingCamera={isSyncingCamera}
               busy={isActionBusy}
-              onToggleOtgLive={() => setIsOtgLiveEnabled((prev) => !prev)}
-              onConnectOtg={handleConnectUsbOtgCamera}
-              onSelectOtgFolder={handleSelectOtgFolder}
-              onSyncCameraPhotos={() => void handleSyncCameraPhotos()}
+              onToggleOtgLive={() => {
+                if (
+                  !requireAuth(
+                    "Vui lòng đăng nhập tài khoản để bật tự động đẩy ảnh USB OTG.",
+                  )
+                ) {
+                  return;
+                }
+                setIsOtgLiveEnabled((prev) => !prev);
+              }}
+              onConnectOtg={async () => {
+                if (
+                  !requireAuth(
+                    "Vui lòng đăng nhập tài khoản để kết nối máy ảnh USB OTG.",
+                  )
+                ) {
+                  return;
+                }
+                await handleConnectUsbOtgCamera();
+              }}
+              onSelectOtgFolder={async () => {
+                if (
+                  !requireAuth(
+                    "Vui lòng đăng nhập tài khoản để chọn thư mục USB OTG.",
+                  )
+                ) {
+                  return;
+                }
+                await handleSelectOtgFolder();
+              }}
+              onSyncCameraPhotos={() => {
+                if (
+                  !requireAuth(
+                    "Vui lòng đăng nhập tài khoản để đồng bộ ảnh từ máy ảnh.",
+                  )
+                ) {
+                  return;
+                }
+                void handleSyncCameraPhotos();
+              }}
               onOpenGuide={() => setIsGuideVisible(true)}
             />
 
             <WifiFtpConsole
               visible={connectionMode === "wifi"}
               wifiFtpStatus={wifiFtpStatus}
-              isWifiFtpEnabled={isWifiFtpEnabled}
+              isWifiFtpEnabled={isWifiFtpEnabled && Boolean(authUser)}
               isAvailable={isNativeWifiFtpAvailable}
               uploading={uploading}
               busy={isActionBusy}
               failedWifiCount={failedWifiCount}
-              onToggleWifiFtp={toggleWifiFtpEnabled}
-              onRefreshStatus={() => void refreshWifiFtpStatus()}
-              onRetryFailed={() => void handleRetryFailedWifiPhotos()}
+              onToggleWifiFtp={() => {
+                if (
+                  !requireAuth(
+                    "Vui lòng đăng nhập tài khoản để bật máy chủ Wi-Fi FTP.",
+                  )
+                ) {
+                  return;
+                }
+                toggleWifiFtpEnabled();
+              }}
+              onRefreshStatus={() => {
+                if (
+                  !requireAuth(
+                    "Vui lòng đăng nhập tài khoản để kiểm tra kết nối Wi-Fi FTP.",
+                  )
+                ) {
+                  return;
+                }
+                void refreshWifiFtpStatus();
+              }}
+              onRetryFailed={() => {
+                if (
+                  !requireAuth(
+                    "Vui lòng đăng nhập tài khoản để đẩy lại ảnh Wi-Fi FTP.",
+                  )
+                ) {
+                  return;
+                }
+                void handleRetryFailedWifiPhotos();
+              }}
               onOpenGuide={() => setIsGuideVisible(true)}
             />
 
@@ -671,6 +812,7 @@ export default function App() {
       {/* Centered Selection Menu Modal */}
       <SelectionMenuModal
         visible={selectedPhotoIds.length > 0 && isSelectionMenuExpanded}
+        isPro={isProAccount}
         selectedPhotoIds={selectedPhotoIds}
         uploadedPhotoIds={uploadedPhotoIds}
         recentPhotos={recentPhotos}
@@ -747,6 +889,7 @@ export default function App() {
       {/* Full-Screen Account, Auth & OTA View */}
       <UserMenuModal
         visible={isUserMenuVisible}
+        initialScreen={userMenuInitialScreen}
         user={authUser}
         entitlements={entitlements}
         sessionsCount={sessions.length}

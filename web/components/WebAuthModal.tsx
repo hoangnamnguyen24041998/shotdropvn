@@ -370,7 +370,7 @@ export const WebAuthModal: React.FC<WebAuthModalProps> = ({
                     <span>
                       {isPro
                         ? `Gói Pro đang bật (${entitlements.maxActiveSessions} phiên QR)`
-                        : 'Gói Free (1 phiên QR)'}
+                        : 'Gói Free đang bật'}
                     </span>
                     {onRefreshEntitlements && (
                       <button

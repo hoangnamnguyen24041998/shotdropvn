@@ -59,6 +59,7 @@ const PRO_BENEFITS = [
 
 interface UserMenuModalProps {
   visible: boolean;
+  initialScreen?: 'menu' | 'auth' | 'profile_edit' | 'pro_upgrade' | 'theme_settings';
   user: AuthUserSummary | null;
   entitlements: UserEntitlements;
   sessionsCount?: number;
@@ -106,6 +107,7 @@ interface UserMenuModalProps {
 
 export const UserMenuModal: React.FC<UserMenuModalProps> = ({
   visible,
+  initialScreen = 'menu',
   user,
   entitlements,
   sessionsCount = 0,
@@ -150,6 +152,7 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
 }) => {
   const ctrl = useUserMenuController({
     visible,
+    initialScreen,
     user,
     entitlements,
     isCheckingOta,
@@ -473,28 +476,28 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
                           isPro && pageStyles.listItemSubHighlight,
                         ]}
                       >
-                        {`Đang có ${sessionsCount}/${entitlements.maxActiveSessions} phiên • ${
-                          isPro
-                            ? 'Không giới hạn ảnh • Desktop Sync'
-                            : 'Hết phiên sẽ xoá khỏi danh sách đang mở'
-                        }`}
+                        {isPro
+                          ? `Đang có ${sessionsCount}/${entitlements.maxActiveSessions} phiên • Không giới hạn ảnh • Desktop Sync`
+                          : 'Tạo mã QR & tải ảnh trực tiếp • Nâng cấp Pro để quản lý & tính phiên'}
                       </Text>
                     </View>
                   </View>
 
                   <View style={pageStyles.actionRowSplit}>
-                    <Pressable
-                      onPress={ctrl.openSessionsFromMenu}
-                      accessibilityRole="button"
-                      style={({ pressed }) => [
-                        pageStyles.outlineBtn,
-                        pressed && pageStyles.pressed,
-                      ]}
-                    >
-                      <Text style={pageStyles.outlineBtnText}>
-                        Phiên chụp ({sessionsCount}/{entitlements.maxActiveSessions})
-                      </Text>
-                    </Pressable>
+                    {isPro && (
+                      <Pressable
+                        onPress={ctrl.openSessionsFromMenu}
+                        accessibilityRole="button"
+                        style={({ pressed }) => [
+                          pageStyles.outlineBtn,
+                          pressed && pageStyles.pressed,
+                        ]}
+                      >
+                        <Text style={pageStyles.outlineBtnText}>
+                          Phiên chụp ({sessionsCount}/{entitlements.maxActiveSessions})
+                        </Text>
+                      </Pressable>
+                    )}
                     <Pressable
                       onPress={ctrl.openProUpgrade}
                       accessibilityRole="button"

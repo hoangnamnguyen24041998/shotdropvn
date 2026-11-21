@@ -394,24 +394,24 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                           : 'bg-[#EFEFEC] text-[#4A4945] border border-[#D4D3CD]'
                       }`}
                     >
-                      {isPro ? 'PRO' : 'FREE'} • {entitlements.maxActiveSessions} phiên
+                      {isPro ? `PRO • ${entitlements.maxActiveSessions} phiên` : 'FREE'}
                     </span>
                   </div>
 
                   <ul className="space-y-1.5 text-[12.5px] text-[#4A4945]">
                     {[
                       isPro
-                        ? `Tối đa 20 phiên QR hoạt động cùng lúc${
+                        ? `Quản lý & tính tới ${entitlements.maxActiveSessions} phiên QR song song${
                             entitlements.expiresAt
                               ? ` • Hết hạn ${new Date(
                                   entitlements.expiresAt
                                 ).toLocaleDateString('vi-VN')}`
                               : ''
                           }`
-                        : 'Gói Free: tối đa 1 phiên QR & 80 ảnh/phiên',
+                        : 'Gói Free: tải ảnh & chia sẻ mã QR trực tiếp (không tính phiên)',
                       isPro
                         ? 'Không giới hạn ảnh, hẹn giờ tự kết thúc & Sync Desktop 2 chiều'
-                        : 'Gói Pro (100.000đ/tháng): 20 phiên QR, hẹn giờ tự kết thúc & không giới hạn ảnh',
+                        : 'Gói Pro (100.000đ/tháng): mở quản lý & tính 20 phiên QR, hẹn giờ tự kết thúc & không giới hạn ảnh',
                     ].map((line) => (
                       <li key={line} className="flex items-start gap-2">
                         <Check

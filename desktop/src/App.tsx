@@ -114,6 +114,8 @@ export default function App() {
   const hydratedUserIdRef = useRef<string | null>(null);
 
   const [userId, setUserId] = useState<string | null>(null);
+  const userIdRef = useRef<string | null>(null);
+  userIdRef.current = userId;
   const [userProfile, setUserProfile] = useState<AuthUserProfile | null>(null);
   const [entitlements, setEntitlements] =
     useState<UserEntitlements>(FREE_DEFAULTS);
@@ -123,6 +125,18 @@ export default function App() {
   const [authStatus, setAuthStatus] = useState<string | null>(null);
   const [isAccountOpen, setIsAccountOpen] = useState(false);
   const signingOutRef = useRef(false);
+
+  const requireDesktopAuth = useCallback(
+    (
+      message = 'Vui lòng đăng nhập tài khoản để thực hiện chức năng này.'
+    ): boolean => {
+      if (userIdRef.current) return true;
+      setAuthError(message);
+      setIsAccountOpen(true);
+      return false;
+    },
+    []
+  );
 
   useEffect(() => {
     if (!authStatus) return;
@@ -381,7 +395,7 @@ export default function App() {
   // Download photo to Inbox/ if it didn't originate from this desktop device
   const handleInboundSave = useCallback(
     async (photo: PhotoRecord) => {
-      if (!isTauriRuntime() || !autoSaveInboxRef.current) return;
+      if (!userIdRef.current || !isTauriRuntime() || !autoSaveInboxRef.current) return;
       if (photo.device_id && photo.device_id === deviceIdRef.current) return;
 
       const label = photo.client_photo_id || `SHOT_${photo.id.slice(0, 8)}`;
@@ -480,7 +494,7 @@ export default function App() {
   const uploadLocalPathToActiveSession = useCallback(
     async (filePath: string) => {
       const sess = activeSessionRef.current;
-      if (!sess || !isTauriRuntime()) return;
+      if (!userIdRef.current || !sess || !isTauriRuntime()) return;
 
       try {
         const candidate = await prepareUploadFile({
@@ -611,9 +625,19 @@ export default function App() {
   }, [pushActivity, uploadLocalPathToActiveSession]);
 
   const handleCreateSession = async (title?: string) => {
-    if (sessions.length >= entitlements.maxActiveSessions) {
+    if (
+      !requireDesktopAuth(
+        'Vui lòng đăng nhập tài khoản để tạo phiên chụp mới.'
+      )
+    ) {
+      return;
+    }
+    if (
+      entitlements.plan === 'pro' &&
+      sessions.length >= entitlements.maxActiveSessions
+    ) {
       setAuthError(
-        `Gói ${entitlements.plan.toUpperCase()} chỉ hỗ trợ tối đa ${entitlements.maxActiveSessions} phiên cùng lúc.`
+        `Gói PRO hỗ trợ tối đa ${entitlements.maxActiveSessions} phiên hoạt động cùng lúc.`
       );
       setIsAccountOpen(true);
       return;
@@ -667,6 +691,14 @@ export default function App() {
   };
 
   const handlePairByCode = async (code: string) => {
+    if (
+      !requireDesktopAuth(
+        'Vui lòng đăng nhập tài khoản để ghép mã phiên từ Mobile.'
+      )
+    ) {
+      return;
+    }
+    if (!code.trim()) return;
     try {
       let matched: SessionRecord | null = null;
       const { data: rpcData } = await supabase.rpc('claim_pairing_session', {
@@ -716,6 +748,13 @@ export default function App() {
 
   const handleEndSession = useCallback(
     async (sess: SessionRecord) => {
+      if (
+        !requireDesktopAuth(
+          'Vui lòng đăng nhập tài khoản để kết thúc phiên chụp.'
+        )
+      ) {
+        return;
+      }
       try {
         const { data: files } = await supabase.storage
           .from(STORAGE_BUCKET)
@@ -758,6 +797,13 @@ export default function App() {
     sessionId: string,
     autoEndAt: string | null
   ): Promise<boolean> => {
+    if (
+      !requireDesktopAuth(
+        'Vui lòng đăng nhập tài khoản để hẹn giờ kết thúc phiên.'
+      )
+    ) {
+      return false;
+    }
     try {
       const { error } = await supabase
         .from('sessions')
@@ -829,6 +875,13 @@ export default function App() {
   }, [handleEndSession, hasScheduledAutoEnd]);
 
   const handleUploadBrowserFiles = async (files: FileList | File[]) => {
+    if (
+      !requireDesktopAuth(
+        'Vui lòng đăng nhập tài khoản để chọn và tải ảnh lên phiên chụp.'
+      )
+    ) {
+      return;
+    }
     const sess = activeSessionRef.current;
     if (!sess) return;
     const arr = Array.from(files);
@@ -1351,6 +1404,13 @@ export default function App() {
         onUpdateAutoEnd={handleUpdateSessionAutoEnd}
         onOpenUpgrade={() => setIsAccountOpen(true)}
         onPickRootFolder={async () => {
+          if (
+            !requireDesktopAuth(
+              'Vui lòng đăng nhập tài khoản để chọn thư mục đồng bộ Inbox / Outbox.'
+            )
+          ) {
+            return;
+          }
           if (!isTauriRuntime()) return;
           try {
             const selected = await openDialog({
@@ -1372,6 +1432,13 @@ export default function App() {
           }
         }}
         onToggleWatcher={async () => {
+          if (
+            !requireDesktopAuth(
+              'Vui lòng đăng nhập tài khoản để bật tự động theo dõi thư mục Outbox.'
+            )
+          ) {
+            return;
+          }
           if (!isTauriRuntime()) return;
           try {
             if (folders.watching) {
@@ -1401,6 +1468,13 @@ export default function App() {
           }
         }}
         onScanOutboxNow={async () => {
+          if (
+            !requireDesktopAuth(
+              'Vui lòng đăng nhập tài khoản để quét và đồng bộ thư mục Outbox.'
+            )
+          ) {
+            return;
+          }
           if (!isTauriRuntime()) return;
           try {
             const list = await scanOutboxNow();
@@ -1424,9 +1498,23 @@ export default function App() {
           }
         }}
         onOpenFolder={(p) => {
+          if (
+            !requireDesktopAuth(
+              'Vui lòng đăng nhập tài khoản để mở thư mục đồng bộ.'
+            )
+          ) {
+            return;
+          }
           if (isTauriRuntime()) void revealInFolder(p);
         }}
         onToggleFtp={async () => {
+          if (
+            !requireDesktopAuth(
+              'Vui lòng đăng nhập tài khoản để bật máy chủ Wi-Fi Camera FTP.'
+            )
+          ) {
+            return;
+          }
           if (!isTauriRuntime()) return;
           try {
             setFtpStatus(
@@ -1442,6 +1530,13 @@ export default function App() {
           }
         }}
         onToggleFtpAutoPush={async () => {
+          if (
+            !requireDesktopAuth(
+              'Vui lòng đăng nhập tài khoản để cấu hình Wi-Fi Camera FTP.'
+            )
+          ) {
+            return;
+          }
           if (!isTauriRuntime()) return;
           try {
             setFtpStatus(await setFtpAutoPush(!ftpStatus.autoPushToQr));
@@ -1454,10 +1549,35 @@ export default function App() {
             });
           }
         }}
-        onToggleAutoSaveInbox={() => setAutoSaveInbox((prev) => !prev)}
-        onToggleResize={() => setResizeOnUpload((prev) => !prev)}
+        onToggleAutoSaveInbox={() => {
+          if (
+            !requireDesktopAuth(
+              'Vui lòng đăng nhập tài khoản để đổi cấu hình tự lưu Inbox.'
+            )
+          ) {
+            return;
+          }
+          setAutoSaveInbox((prev) => !prev);
+        }}
+        onToggleResize={() => {
+          if (
+            !requireDesktopAuth(
+              'Vui lòng đăng nhập tài khoản để đổi cấu hình nén ảnh.'
+            )
+          ) {
+            return;
+          }
+          setResizeOnUpload((prev) => !prev);
+        }}
         onUploadFiles={handleUploadBrowserFiles}
         onDeletePhoto={async (photo) => {
+          if (
+            !requireDesktopAuth(
+              'Vui lòng đăng nhập tài khoản để xoá ảnh khỏi phiên chụp.'
+            )
+          ) {
+            return;
+          }
           try {
             const [storageRes, dbRes] = await Promise.all([
               photo.storage_path
@@ -1481,6 +1601,13 @@ export default function App() {
           }
         }}
         onApprovePhoto={async (photo) => {
+          if (
+            !requireDesktopAuth(
+              'Vui lòng đăng nhập tài khoản để duyệt ảnh trong phiên.'
+            )
+          ) {
+            return;
+          }
           try {
             const { error } = await supabase
               .from('photos')

@@ -62,39 +62,67 @@ Dự án được tổ chức thành 5 thành phần chính:
 
 ---
 
-## 2. Hướng dẫn các bước sử dụng App Mobile (ShotDrop VN)
+## 2. Phân quyền Đăng nhập & Khác biệt giữa Gói Free / Gói Pro
 
-### Bước 1: Chuẩn bị & kết nối thiết bị
-- Mở app **ShotDrop VN** trên điện thoại Android.
-- **Nếu chụp trực tiếp từ máy ảnh qua USB OTG:**
-  1. Cắm cáp Mini-USB/USB từ máy ảnh (hoặc đầu đọc thẻ) qua cáp/Hub Type-C OTG vào điện thoại.
+### 2.1. Yêu cầu Đăng nhập bắt buộc trước khi thao tác
+Trên cả **Mobile (`mobile/`)**, **Desktop (`desktop/`)** và **Web Studio (`web/`)**, mọi chức năng tác nghiệp của nhiếp ảnh gia đều **yêu cầu đăng nhập tài khoản** (Google OAuth, Email/Mật khẩu, `@username`, OTP Email hoặc OTP SĐT):
+- Chọn ảnh upload từ thư viện hoặc thẻ nhớ máy ảnh.
+- Kết nối cáp **USB OTG**, chọn thư mục OTG, bật tự động đẩy ảnh (`AUTO ON`) hoặc bấm **Sync ảnh mới nhất**.
+- Bật máy chủ **Canon Wi-Fi FTP** (`Port 2121`), quét hoặc đẩy lại ảnh FTP.
+- Chọn thư mục đồng bộ 2 chiều (`Inbox/` & `Outbox/`), bật Outbox Watcher trên Desktop.
+- Tạo mã QR, ghép mã Desktop, xoá ảnh hoặc kết thúc phiên chụp.
+- *(Lưu ý: Trang khách mời quét mã QR `/s/[hash]` trên trình duyệt Web vẫn mở công khai để khách xem và tải ảnh ngay mà không cần đăng nhập).*
+
+### 2.2. Gói Free vs Gói Pro (100.000đ/tháng — Thanh toán tự động qua SePay VietQR)
+
+| Tính năng | Gói Free (Miễn phí) | Gói Pro (100.000đ / tháng) |
+| :--- | :--- | :--- |
+| **Đăng nhập & Tạo mã QR chia sẻ ảnh** | Có (Cáp USB OTG, Wi-Fi FTP, Thư viện) | Có (Cáp USB OTG, Wi-Fi FTP, Thư viện, Desktop) |
+| **Quản lý & Tính phiên chụp (`Phiên X/20`)** | **Không tính phiên** (Đã xoá hoàn toàn bộ đếm phiên & danh sách chuyển phiên ở bản Free) | **Có tính phiên & quản lý đa phiên** (Mở tới **20 phiên QR song song**, chuyển phiên, tách ảnh đã chọn sang mã QR mới độc lập) |
+| **Hẹn giờ tự động kết thúc phiên** | Không (Kết thúc thủ công) | **Có** (Đặt lịch tự động đóng link QR & dọn dữ liệu theo giờ cụ thể) |
+| **Giới hạn ảnh & Đồng bộ Desktop 2 chiều** | Tiêu chuẩn | Không giới hạn số lượng ảnh, đồng bộ 2 chiều `Inbox/` ↔ `Outbox/` (Lightroom / Capture One) & tắt Watermark |
+
+---
+
+## 3. Hướng dẫn các bước sử dụng App Mobile & Desktop (ShotDropVN)
+
+### Bước 1: Đăng nhập tài khoản Studio
+- Mở app **ShotDropVN** trên điện thoại (iOS / Android) hoặc **ShotDropVN Desktop** trên macOS / Windows.
+- Chạm vào nút **Tài khoản / Đăng nhập** ở góc phải trên cùng (hoặc bấm vào bất kỳ nút tính năng nào để hệ thống tự mở màn hình Đăng nhập).
+- Đăng nhập nhanh bằng **Google**, **Email / `@username`**, **OTP Email** hoặc **Số điện thoại**.
+
+### Bước 2: Chuẩn bị & kết nối máy ảnh (USB OTG hoặc Wi-Fi FTP)
+- **Nếu chụp trực tiếp từ máy ảnh qua cáp USB OTG:**
+  1. Cắm cáp Mini-USB/Type-C từ máy ảnh (hoặc đầu đọc thẻ) qua cáp/Hub OTG vào điện thoại.
   2. Bật nguồn máy ảnh, thiết lập lưu ảnh **JPEG** và nhớ **tắt Wi-Fi trên máy ảnh** (nhiều máy ảnh Canon sẽ khoá cổng USB nếu đang bật Wi-Fi).
-  3. Khi hộp thoại Android hiện lên, bấm **Cho phép (OK)** để cấp quyền USB cho ứng dụng. Nếu chưa nhận, bấm **Cấp quyền & Kết nối OTG** hoặc **Quét lại OTG** trong khung trạng thái OTG.
+  3. Khi hộp thoại hệ thống hiện lên, bấm **Cho phép (OK)** để cấp quyền USB cho ứng dụng. Nếu chưa nhận, bấm **Cấp quyền & Kết nối OTG** hoặc **Quét lại OTG** trong khung trạng thái OTG.
   4. Trường hợp dùng đầu đọc thẻ / chế độ Mass Storage, bấm **Chọn thư mục OTG** và cấp quyền truy cập thư mục `DCIM` trên thẻ.
+- **Nếu chụp không dây qua Canon Wi-Fi FTP:**
+  1. Chuyển sang tab **Wi-Fi** ở cuối màn hình (hoặc khung **Wi-Fi Camera FTP** trên Desktop) và gạt bật máy chủ FTP (`Port 2121`).
+  2. Nhập địa chỉ `IP`, `Port 2121`, tài khoản `shotdrop` / mật khẩu `1234` vào mục **FTP Transfer** trên máy ảnh Canon để ảnh chụp xong tự bay thẳng vào phiên QR.
 
-### Bước 2: Bắt đầu upload & tạo mã QR phiên chụp
-Bạn có 2 cách để bắt đầu đẩy ảnh:
-- **Cách A — Chụp qua máy ảnh USB OTG (khuyến nghị khi tác nghiệp):**
-  - Đảm bảo công tắc ở góc bảng OTG đang ở trạng thái **AUTO ON**.
-  - Bấm chụp tấm ảnh đầu tiên trên máy ảnh: app tự lấy file JPEG, tạo **1 mã QR mới** (ví dụ `#abc123`) và upload lên web.
+### Bước 3: Bắt đầu upload & tạo mã QR phiên chụp
+Bạn có 2 cách để bắt đầu đẩy ảnh sau khi đã đăng nhập:
+- **Cách A — Chụp tự động qua máy ảnh USB OTG / Wi-Fi FTP (khuyến nghị khi tác nghiệp):**
+  - Đảm bảo công tắc ở góc bảng OTG / Wi-Fi đang ở trạng thái **AUTO ON**.
+  - Bấm chụp tấm ảnh đầu tiên trên máy ảnh: app tự lấy file JPEG, tạo **mã QR** (ví dụ `#abc123`) và upload lên đám mây.
   - Từ tấm thứ 2 trở đi, mỗi ảnh mới chụp sẽ tự động upload nối tiếp vào **chính mã QR & đường link đang mở** (khách không cần quét lại mã mới).
 - **Cách B — Chọn ảnh thủ công:**
-  - Khi chưa có phiên QR: bấm **Chọn ảnh từ thư viện điện thoại** (hoặc **Chọn ảnh từ máy ảnh / thư viện** nếu đang cắm OTG) để chọn ảnh đẩy lên và sinh mã QR ngay.
-  - Khi đã có phiên QR đang mở: bấm **Upload thêm ảnh** để bổ sung ảnh từ thẻ nhớ máy ảnh hoặc chuyển sang **Thư viện điện thoại** chọn ảnh đẩy vào cùng QR hiện tại.
+  - Khi chưa có mã QR: bấm **Chọn ảnh từ thư viện điện thoại** (hoặc **Chọn ảnh từ máy ảnh / thư viện** nếu đang cắm OTG) để chọn ảnh đẩy lên và sinh mã QR ngay.
+  - Khi đã có mã QR đang mở: bấm **Upload thêm ảnh** để bổ sung ảnh từ thẻ nhớ máy ảnh hoặc thư viện điện thoại vào cùng mã QR hiện tại.
 
-### Bước 3: Dùng nút Sync đối chiếu khi rớt mạng hoặc thiếu ảnh
-- Khi mạng chập chờn khiến auto-upload bị trượt tấm mới chụp, hoặc bạn muốn đẩy thêm ảnh cũ từ thẻ nhớ, hãy bấm nút **Sync ảnh mới nhất từ máy ảnh**.
-- App sẽ quét danh sách ảnh hiện có trên thẻ nhớ, **đối chiếu (compare)** với danh sách ảnh đã upload ở phiên hiện tại và chỉ tải + upload bù những tấm chưa lên QR.
+### Bước 4: Dùng nút Sync đối chiếu khi rớt mạng hoặc thiếu ảnh
+- Khi mạng chập chờn khiến auto-upload bị trượt tấm mới chụp, hoặc bạn muốn đẩy thêm ảnh từ thẻ nhớ, hãy bấm nút **Sync ảnh mới nhất từ máy ảnh**.
+- App sẽ quét danh sách ảnh hiện có trên thẻ nhớ, **đối chiếu (compare)** với danh sách ảnh đã upload và chỉ tải + upload bù những tấm chưa lên QR.
 
-### Bước 4: Cho khách quét QR hoặc gửi link
+### Bước 5: Cho khách quét QR, quản lý ảnh & tính phiên (Gói Pro)
 - Đưa mã QR đang hiển thị trên màn hình cho khách quét trực tiếp, hoặc bấm **Chia sẻ Link** để gửi URL album sang Zalo/Messenger/tin nhắn.
-
-### Bước 5: Quản lý danh sách ảnh đã upload
-- Chạm vào ảnh trong lưới bên dưới để chọn (hiện thanh nổi **Đã chọn X ảnh** cùng các nút **Chọn tất cả**, **Bỏ chọn**, **Mở**), hoặc nhấn giữ 1 ảnh để thao tác nhanh.
-- Bấm **Mở** trên thanh chọn để xem danh sách ảnh đã chọn và thực hiện:
-  - **Tạo mã QR mới & Upload riêng ... ảnh**: tách nhóm ảnh đã chọn sang một album QR độc lập.
-  - **Xoá ... ảnh đã chọn khỏi danh sách**: gỡ ảnh khỏi danh sách mobile, Supabase và Web.
+- Chạm vào ảnh trong lưới bên dưới để chọn (hiện thanh nổi **Đã chọn X ảnh** cùng các nút **Chọn tất cả**, **Bỏ chọn**, **Mở**) để xoá ảnh khỏi phiên.
+- **Dành riêng cho Gói Pro (`100.000đ/tháng` qua SePay VietQR):**
+  - Hiển thị bộ đếm **Phiên (`X/20`)** trên thẻ QR Studio Deck, Sidebar Desktop và Web Studio để tạo mới, theo dõi số phiên đang mở và chuyển đổi qua lại giữa tối đa **20 phiên QR song song**.
+  - Trong hộp thoại chọn ảnh, mở khoá tính năng **Tạo mã QR mới & Upload riêng ... ảnh** để tách nhóm ảnh đã chọn sang một album QR độc lập.
+  - Mở khoá tính năng **Hẹn giờ tự kết thúc phiên** để tự động đóng link QR và dọn dữ liệu đúng giờ đã hẹn.
 
 ### Bước 6: Kết thúc phiên & xoá dữ liệu Web
-- Khi buổi chụp kết thúc và muốn đóng link QR, bấm **Kết thúc phiên**.
+- Khi buổi chụp kết thúc và muốn đóng link QR, bấm **Kết thúc phiên** (hoặc để hệ thống tự kết thúc theo lịch hẹn trên gói Pro).
 - App sẽ xoá toàn bộ phiên, danh sách ảnh và file ảnh trên máy chủ lưu trữ để trang Web không còn load lại dữ liệu của phiên cũ trước khi đưa app về trạng thái sẵn sàng cho buổi chụp mới.

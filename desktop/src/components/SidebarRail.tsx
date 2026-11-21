@@ -174,17 +174,22 @@ export const SidebarRail: React.FC<SidebarRailProps> = ({
         <div className="px-3.5 pt-3 pb-2 space-y-2 border-b border-[#E4E4E0]">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-bold uppercase tracking-wider text-[#686761] tabular-nums">
-              Phiên chụp ({sessions.length}
-              {userDisplayName ? `/${entitlements.maxActiveSessions}` : ''})
+              {isPro
+                ? `Phiên chụp (${sessions.length}/${entitlements.maxActiveSessions})`
+                : 'Phiên chụp'}
             </span>
           </div>
 
           <div className="grid grid-cols-2 gap-1.5">
             <button
               type="button"
-              onClick={() =>
-                setActiveAction((prev) => (prev === 'create' ? 'none' : 'create'))
-              }
+              onClick={() => {
+                if (!userDisplayName) {
+                  void onCreateSession();
+                  return;
+                }
+                setActiveAction((prev) => (prev === 'create' ? 'none' : 'create'));
+              }}
               disabled={creatingSession}
               className={`h-8 px-2.5 rounded-lg text-[12px] font-semibold transition-colors duration-150 flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 ${
                 activeAction === 'create'
@@ -198,9 +203,13 @@ export const SidebarRail: React.FC<SidebarRailProps> = ({
 
             <button
               type="button"
-              onClick={() =>
-                setActiveAction((prev) => (prev === 'pair' ? 'none' : 'pair'))
-              }
+              onClick={() => {
+                if (!userDisplayName) {
+                  void onPairByCode('');
+                  return;
+                }
+                setActiveAction((prev) => (prev === 'pair' ? 'none' : 'pair'));
+              }}
               className={`h-8 px-2.5 rounded-lg border text-[12px] font-semibold transition-colors duration-150 flex items-center justify-center gap-1.5 cursor-pointer ${
                 activeAction === 'pair'
                   ? 'bg-[#111110] border-[#111110] text-white'

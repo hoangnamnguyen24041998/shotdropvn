@@ -31,8 +31,12 @@ export function isSameUsbCameraStatus(
 }
 
 export function useUsbCamera(options?: {
+  enabled?: boolean;
   onStatusMessage?: (msg: string) => void;
 }) {
+  const enabled = options?.enabled ?? true;
+  const enabledRef = useRef<boolean>(enabled);
+  enabledRef.current = enabled;
   const onStatusMessageRef = useRef(options?.onStatusMessage);
   onStatusMessageRef.current = options?.onStatusMessage;
 
@@ -46,8 +50,21 @@ export function useUsbCamera(options?: {
   });
   const [otgDirectoryUri, setOtgDirectoryUri] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (!enabled) {
+      setOtgDirectoryUri(null);
+      setUsbCameraStatus({
+        connected: false,
+        usbAttached: false,
+        status: 'NO_USB_DEVICE',
+        deviceName: null,
+        totalPhotosOnCard: 0,
+      });
+    }
+  }, [enabled]);
+
   const refreshUsbStatus = useCallback(async (manualRequest = false) => {
-    if (!isNativeUsbOtgAvailable) return null;
+    if (!isNativeUsbOtgAvailable || !enabledRef.current) return null;
     const status = await scanAndConnectUsbCamera(manualRequest);
     setUsbCameraStatus((prev) =>
       isSameUsbCameraStatus(prev, status) ? prev : status
@@ -57,6 +74,7 @@ export function useUsbCamera(options?: {
 
   // Listen to native USB / OTG change events (Android broadcast & iOS UIDocumentPicker) and app foreground resume
   useEffect(() => {
+    if (!enabled) return;
     void refreshUsbStatus(false);
 
     if (!isNativeUsbOtgAvailable) return;
@@ -83,7 +101,7 @@ export function useUsbCamera(options?: {
       usbSub.remove();
       appStateSub.remove();
     };
-  }, [refreshUsbStatus]);
+  }, [enabled, refreshUsbStatus]);
 
   const handleConnectUsbOtgCamera = useCallback(async () => {
     const status = await scanAndConnectUsbCamera(true);

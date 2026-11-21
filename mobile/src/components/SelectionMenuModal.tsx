@@ -54,6 +54,7 @@ const SelectedThumbItem = memo(function SelectedThumbItem({
 
 interface SelectionMenuModalProps {
   visible: boolean;
+  isPro?: boolean;
   selectedPhotoIds: string[];
   uploadedPhotoIds: string[];
   recentPhotos: LocalPhotoItem[];
@@ -71,6 +72,7 @@ interface SelectionMenuModalProps {
 
 export const SelectionMenuModal: React.FC<SelectionMenuModalProps> = ({
   visible,
+  isPro = false,
   selectedPhotoIds,
   recentPhotos,
   uploading,
@@ -126,7 +128,9 @@ export const SelectionMenuModal: React.FC<SelectionMenuModalProps> = ({
                     Đã chọn {selectedPhotos.length} ảnh
                   </Text>
                   <Text style={styles.centerModalSubtitle} numberOfLines={1}>
-                    Tách sang mã QR mới hoặc xoá khỏi phiên
+                    {isPro
+                      ? 'Tách sang mã QR mới hoặc xoá khỏi phiên'
+                      : 'Quản lý và xoá ảnh đã chọn khỏi phiên'}
                   </Text>
                 </View>
               </View>
@@ -215,27 +219,29 @@ export const SelectionMenuModal: React.FC<SelectionMenuModalProps> = ({
 
             {/* Primary Actions Stack */}
             <View style={styles.centerModalActionsStack}>
-              <Pressable
-                onPress={() => onUploadSelected(true)}
-                disabled={locked}
-                style={({ pressed }) => [
-                  styles.expandedMenuOptionBtn,
-                  locked && styles.btnDisabled,
-                  pressed && styles.subtlePressed,
-                ]}
-              >
-                <View style={styles.expandedOptionIconBox}>
-                  <SparklesIcon size={18} color={colors.liveDark} />
-                </View>
-                <View style={styles.expandedOptionTextCol}>
-                  <Text style={styles.expandedOptionTitle}>
-                    Tạo mã QR mới & Upload riêng {selectedPhotoIds.length} ảnh
-                  </Text>
-                  <Text style={styles.expandedOptionDesc}>
-                    Tách sang một album QR độc lập hoàn toàn
-                  </Text>
-                </View>
-              </Pressable>
+              {isPro && (
+                <Pressable
+                  onPress={() => onUploadSelected(true)}
+                  disabled={locked}
+                  style={({ pressed }) => [
+                    styles.expandedMenuOptionBtn,
+                    locked && styles.btnDisabled,
+                    pressed && styles.subtlePressed,
+                  ]}
+                >
+                  <View style={styles.expandedOptionIconBox}>
+                    <SparklesIcon size={18} color={colors.liveDark} />
+                  </View>
+                  <View style={styles.expandedOptionTextCol}>
+                    <Text style={styles.expandedOptionTitle}>
+                      Tạo mã QR mới & Upload riêng {selectedPhotoIds.length} ảnh
+                    </Text>
+                    <Text style={styles.expandedOptionDesc}>
+                      Tách sang một album QR độc lập hoàn toàn (Pro)
+                    </Text>
+                  </View>
+                </Pressable>
+              )}
 
               <Pressable
                 onPress={onDeleteSelected}

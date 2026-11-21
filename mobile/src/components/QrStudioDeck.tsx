@@ -109,7 +109,7 @@ export const QrStudioDeck: React.FC<QrStudioDeckProps> = ({
                 {activeSession.event_name}
               </Text>
             </View>
-            {isAuthenticated && onOpenSessionSwitcher && (
+            {isPro && onOpenSessionSwitcher && (
               <Pressable
                 onPress={onOpenSessionSwitcher}
                 disabled={locked}
@@ -177,8 +177,8 @@ export const QrStudioDeck: React.FC<QrStudioDeckProps> = ({
             </Text>
           </Animated.View>
 
-          {/* Pro Custom Auto-End Session Schedule Row */}
-          {onOpenSchedule && (
+          {/* Pro Custom Auto-End Session Schedule Row (Only in Pro) */}
+          {isPro && onOpenSchedule && (
             <Pressable
               onPress={onOpenSchedule}
               disabled={locked}
@@ -186,8 +186,7 @@ export const QrStudioDeck: React.FC<QrStudioDeckProps> = ({
               accessibilityLabel="Cài đặt giờ tự động kết thúc phiên chụp"
               style={({ pressed }) => [
                 deckLocalStyles.scheduleRow,
-                isPro &&
-                  Boolean(activeSession.auto_end_at) &&
+                Boolean(activeSession.auto_end_at) &&
                   deckLocalStyles.scheduleRowActive,
                 locked && styles.btnDisabled,
                 pressed && styles.subtlePressed,
@@ -197,7 +196,7 @@ export const QrStudioDeck: React.FC<QrStudioDeckProps> = ({
                 <SparklesIcon
                   size={14}
                   color={
-                    isPro && activeSession.auto_end_at
+                    activeSession.auto_end_at
                       ? colors.liveDark
                       : colors.textSecondary
                   }
@@ -205,42 +204,33 @@ export const QrStudioDeck: React.FC<QrStudioDeckProps> = ({
                 <Text
                   style={[
                     deckLocalStyles.scheduleText,
-                    isPro &&
-                      Boolean(activeSession.auto_end_at) &&
+                    Boolean(activeSession.auto_end_at) &&
                       deckLocalStyles.scheduleTextActive,
                   ]}
                   numberOfLines={1}
                 >
-                  {isPro
-                    ? activeSession.auto_end_at
-                      ? `Tự kết thúc: ${formatAutoEndDateTime(activeSession.auto_end_at)}${
-                          remainingLabel ? ` (${remainingLabel})` : ''
-                        }`
-                      : 'Hẹn giờ tự kết thúc: Thủ công'
-                    : 'Hẹn giờ tự kết thúc phiên'}
+                  {activeSession.auto_end_at
+                    ? `Tự kết thúc: ${formatAutoEndDateTime(activeSession.auto_end_at)}${
+                        remainingLabel ? ` (${remainingLabel})` : ''
+                      }`
+                    : 'Hẹn giờ tự kết thúc: Thủ công'}
                 </Text>
               </View>
               <View
                 style={[
                   deckLocalStyles.scheduleActionPill,
-                  isPro &&
-                    Boolean(activeSession.auto_end_at) &&
+                  Boolean(activeSession.auto_end_at) &&
                     deckLocalStyles.scheduleActionPillActive,
                 ]}
               >
                 <Text
                   style={[
                     deckLocalStyles.scheduleActionText,
-                    isPro &&
-                      Boolean(activeSession.auto_end_at) &&
+                    Boolean(activeSession.auto_end_at) &&
                       deckLocalStyles.scheduleActionTextActive,
                   ]}
                 >
-                  {isPro
-                    ? activeSession.auto_end_at
-                      ? 'Đổi giờ'
-                      : 'Đặt giờ'
-                    : 'PRO'}
+                  {activeSession.auto_end_at ? 'Đổi giờ' : 'Đặt giờ'}
                 </Text>
               </View>
             </Pressable>

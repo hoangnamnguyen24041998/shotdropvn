@@ -244,12 +244,21 @@ export const WebStudioHome: React.FC = () => {
                   </p>
                 </div>
 
-                <div className="rounded-xl bg-stone-50 border border-stone-200 px-3.5 py-3 text-xs text-stone-700 flex items-center justify-between tabular-nums">
-                  <span>Phiên đang mở</span>
-                  <span className="font-extrabold text-stone-900">
-                    {sessions.length} / {entitlements.maxActiveSessions}
-                  </span>
-                </div>
+                {isPro ? (
+                  <div className="rounded-xl bg-stone-50 border border-stone-200 px-3.5 py-3 text-xs text-stone-700 flex items-center justify-between tabular-nums">
+                    <span>Phiên đang mở</span>
+                    <span className="font-extrabold text-stone-900">
+                      {sessions.length} / {entitlements.maxActiveSessions}
+                    </span>
+                  </div>
+                ) : (
+                  <div className="rounded-xl bg-stone-50 border border-stone-200 px-3.5 py-3 text-xs text-stone-700 flex items-center justify-between">
+                    <span>Trạng thái gói dịch vụ</span>
+                    <span className="font-extrabold text-stone-900">
+                      Free • Đang hoạt động
+                    </span>
+                  </div>
+                )}
 
                 <div className="flex gap-2">
                   <button
@@ -323,7 +332,9 @@ export const WebStudioHome: React.FC = () => {
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-stone-200 pb-4">
               <div>
                 <h2 className="text-lg font-extrabold tracking-tight text-stone-900">
-                  Phiên chụp ({sessions.length}/{entitlements.maxActiveSessions})
+                  {isPro
+                    ? `Phiên chụp (${sessions.length}/${entitlements.maxActiveSessions})`
+                    : 'Phiên chụp'}
                 </h2>
                 <p className="text-xs text-stone-600 mt-0.5">
                   Mã QR &amp; mã ghép Desktop Tauri
@@ -447,11 +458,11 @@ export const WebStudioHome: React.FC = () => {
               <ul className="space-y-2 text-xs text-stone-700">
                 <li className="flex items-center gap-2">
                   <CheckIcon className="w-4 h-4 text-emerald-600 shrink-0" />
-                  1 phiên chụp QR hoạt động cùng lúc
+                  Tạo mã QR chia sẻ ảnh trực tiếp (không tính phiên)
                 </li>
                 <li className="flex items-center gap-2">
                   <CheckIcon className="w-4 h-4 text-emerald-600 shrink-0" />
-                  USB OTG &amp; Canon Wi-Fi FTP trên iOS / Android
+                  USB OTG &amp; Canon Wi-Fi FTP trên iOS / Android (yêu cầu đăng nhập)
                 </li>
                 <li className="flex items-center gap-2">
                   <CheckIcon className="w-4 h-4 text-emerald-600 shrink-0" />
@@ -472,7 +483,7 @@ export const WebStudioHome: React.FC = () => {
               <ul className="space-y-2 text-xs text-stone-700">
                 <li className="flex items-center gap-2">
                   <CheckIcon className="w-4 h-4 text-emerald-600 shrink-0" />
-                  Mở tối đa 20 phiên chụp QR song song &amp; không giới hạn ảnh
+                  Mở quản lý &amp; tính phiên chuyên nghiệp (tối đa 20 phiên QR song song)
                 </li>
                 <li className="flex items-center gap-2">
                   <CheckIcon className="w-4 h-4 text-emerald-600 shrink-0" />

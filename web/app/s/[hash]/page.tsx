@@ -82,8 +82,8 @@ async function runWithConcurrency<T, R>(
   return results;
 }
 
-export type Session = SessionRecord;
-export type Photo = PhotoRecord;
+type Session = SessionRecord;
+type Photo = PhotoRecord;
 
 interface PhotoGridCardProps {
   photo: Photo;
@@ -227,7 +227,7 @@ const PhotoGridCard = memo(function PhotoGridCard({
  * Branded ShotDropVN Logo Spinner ("Loading...")
  * Uses the synchronized /icon.png inside an orbital spinning ring.
  */
-export function ShotDropLogoSpinner({
+function ShotDropLogoSpinner({
   label = 'Loading',
   sublabel,
   size = 'md',
@@ -302,7 +302,7 @@ export function ShotDropLogoSpinner({
 /**
  * Full-page Branded Skeleton with Logo Spinner + Shimmering Masonry Cards
  */
-export function ShotDropLoadingSkeleton({ hash }: { hash?: string }) {
+function ShotDropLoadingSkeleton({ hash }: { hash?: string }) {
   const heights = [
     'h-60',
     'h-76',
@@ -393,7 +393,7 @@ function GuestSessionParamReader() {
   return <LivePhotoStream hash={hash} />;
 }
 
-export function LivePhotoStream({ hash }: { hash?: string }) {
+function LivePhotoStream({ hash }: { hash?: string }) {
   const [session, setSession] = useState<Session | null>(null);
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [loading, setLoading] = useState<boolean>(true);

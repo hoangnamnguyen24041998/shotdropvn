@@ -24,6 +24,7 @@ export type SignInMethod = 'account' | 'phone';
 
 export interface UseUserMenuControllerParams {
   visible: boolean;
+  initialScreen?: SheetScreen;
   user: AuthUserSummary | null;
   entitlements: UserEntitlements;
   isCheckingOta: boolean;
@@ -59,6 +60,7 @@ export interface UseUserMenuControllerParams {
 export function useUserMenuController(params: UseUserMenuControllerParams) {
   const {
     visible,
+    initialScreen = 'menu',
     user,
     entitlements,
     isCheckingOta,
@@ -122,8 +124,15 @@ export function useUserMenuController(params: UseUserMenuControllerParams) {
       setAuthView('signin');
       setEditAvatarUri(null);
       onClearFeedback();
+      return;
     }
-  }, [onClearFeedback, visible]);
+    if (initialScreen === 'auth' && !user) {
+      setScreen('auth');
+      setAuthView('signin');
+    } else if (initialScreen === 'pro_upgrade') {
+      setScreen('pro_upgrade');
+    }
+  }, [initialScreen, onClearFeedback, user, visible]);
 
   useEffect(() => {
     const nextId = user?.id ?? null;
