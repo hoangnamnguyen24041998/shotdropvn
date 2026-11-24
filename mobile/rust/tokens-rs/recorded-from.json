@@ -1,0 +1,17 @@
+{
+  "unit": "src/theme/tokens.ts",
+  "files": 1,
+  "fingerprint": "ee4bb13cd518c56e",
+  "coverage": {
+    "lines": 333,
+    "reached": 333,
+    "files": [
+      {
+        "file": "src/theme/tokens.ts",
+        "lines": 333,
+        "reached": 333,
+        "missed": ""
+      }
+    ]
+  }
+}

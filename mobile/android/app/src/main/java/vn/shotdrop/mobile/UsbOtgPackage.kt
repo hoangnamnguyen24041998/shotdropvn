@@ -11,7 +11,8 @@ class UsbOtgPackage : ReactPackage {
   ): List<NativeModule> {
     return listOf(
       UsbOtgModule(reactContext),
-      WifiFtpModule(reactContext)
+      WifiFtpModule(reactContext),
+      ShotDropRustCoreModule(reactContext)
     )
   }
 

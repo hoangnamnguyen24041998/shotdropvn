@@ -1,0 +1,17 @@
+{
+  "unit": "src/lib/sessionSchedule.ts",
+  "files": 1,
+  "fingerprint": "450afa2bcb6ef185",
+  "coverage": {
+    "lines": 53,
+    "reached": 41,
+    "files": [
+      {
+        "file": "src/lib/sessionSchedule.ts",
+        "lines": 53,
+        "reached": 41,
+        "missed": "12-13, 28-29, 31-32, 49-50, 54-57"
+      }
+    ]
+  }
+}
