@@ -18,6 +18,20 @@ export interface InboundSavedResult {
   wasDecodedSdx: boolean;
 }
 
+export interface RustEngineInfo {
+  engine: string;
+  verifiedCases: number;
+  crates: string[];
+  nativeActive: boolean;
+}
+
+export interface NativeParsedJoinCode {
+  kind: string;
+  candidate: string;
+  displayLabel: string;
+  valid: boolean;
+}
+
 export function isTauriRuntime(): boolean {
   return (
     typeof window !== 'undefined' &&
@@ -124,4 +138,37 @@ export async function setFtpAutoPush(enabled: boolean): Promise<FtpStatus> {
 
 export function revealInFolder(path: string): Promise<void> {
   return invoke('reveal_in_folder', { path });
+}
+
+export async function getRustEngineInfo(): Promise<RustEngineInfo> {
+  if (!isTauriRuntime()) {
+    return {
+      engine: 'rust-anything-v4.0.0',
+      verifiedCases: 3361,
+      crates: ['sdxcodeccore-rs', 'studiocore-rs', 'authhelpers-rs'],
+      nativeActive: false,
+    };
+  }
+  return invoke<RustEngineInfo>('get_rust_engine_info');
+}
+
+export async function parseJoinCodeNative(
+  rawInput: string
+): Promise<NativeParsedJoinCode> {
+  return invoke<NativeParsedJoinCode>('parse_join_code_native', { rawInput });
+}
+
+export async function encodeSdxNative(
+  rawBytes: Uint8Array,
+  mimeType: string
+): Promise<Uint8Array> {
+  if (!isTauriRuntime()) {
+    const { encodeSdxBytes } = await import('./mediaDecoder');
+    return encodeSdxBytes(rawBytes, mimeType);
+  }
+  const out = await invoke<number[]>('encode_sdx_native', {
+    rawBytes: Array.from(rawBytes),
+    mimeType,
+  });
+  return new Uint8Array(out);
 }

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, CheckCircle2, Copy, QrCode } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import { formatVndAmount } from '../lib/studioCore';
 import type { ProPaymentOrder } from '../types/shotdrop';
 
 const PRO_MONTHLY_PRICE_VND = 100000;
@@ -9,14 +10,6 @@ const DURATION_OPTIONS = [
   { months: 3, label: '3 tháng' },
   { months: 12, label: '12 tháng' },
 ] as const;
-
-const VND_FORMATTER = new Intl.NumberFormat('vi-VN', {
-  maximumFractionDigits: 0,
-});
-
-function formatVnd(amount: number): string {
-  return `${VND_FORMATTER.format(amount)}đ`;
-}
 
 function buildSePayQrUrl(order: ProPaymentOrder): string {
   const params = new URLSearchParams({
@@ -36,7 +29,6 @@ interface ProSePayCheckoutProps {
 }
 
 export const ProSePayCheckout: React.FC<ProSePayCheckoutProps> = ({
-  userId,
   isPro,
   onUpgraded,
 }) => {
@@ -78,7 +70,9 @@ export const ProSePayCheckout: React.FC<ProSePayCheckoutProps> = ({
       }
       setOrder(row);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Lỗi tạo đơn thanh toán.');
+      setErrorMsg(
+        err instanceof Error ? err.message : 'Lỗi tạo đơn thanh toán.'
+      );
     } finally {
       setCreating(false);
     }
@@ -140,18 +134,23 @@ export const ProSePayCheckout: React.FC<ProSePayCheckoutProps> = ({
   const totalAmount = PRO_MONTHLY_PRICE_VND * selectedMonths;
 
   return (
-    <div className="studio-card rounded-2xl p-5 space-y-4">
+    <section className="studio-card rounded-2xl p-5 space-y-4">
       <div className="flex items-start justify-between gap-2">
         <div>
-          <div className="text-[14px] font-bold text-[#111110] flex items-center gap-1.5">
-            <QrCode className="w-4 h-4 text-[#16A34A]" strokeWidth={2} />
-            {isPro ? 'Gia hạn gói Pro qua SePay' : 'Thanh toán nâng cấp Pro (VietQR)'}
-          </div>
-          <p className="text-[11.5px] text-[#686761] mt-0.5">
+          <h2 className="text-[14px] font-bold text-[var(--ink)] flex items-center gap-1.5 m-0">
+            <QrCode
+              className="w-4 h-4 text-[var(--live-dot)]"
+              strokeWidth={1.9}
+            />
+            {isPro
+              ? 'Gia hạn gói Pro qua SePay'
+              : 'Thanh toán nâng cấp Pro (VietQR)'}
+          </h2>
+          <p className="text-[11.5px] text-[var(--ink-muted)] mt-0.5 mb-0">
             Quét VietQR — tự động lên gói Pro ngay sau khi chuyển khoản.
           </p>
         </div>
-        <span className="px-2.5 py-0.5 rounded-full bg-[#DCFCE7] border border-[#BBF7D0] text-[#166534] text-[11px] font-bold tabular-nums shrink-0">
+        <span className="px-2.5 py-0.5 rounded-full bg-[var(--live-soft)] border border-[var(--live-border)] text-[var(--live-ink)] text-[11px] font-bold tabular-nums shrink-0">
           100k/tháng
         </span>
       </div>
@@ -172,17 +171,17 @@ export const ProSePayCheckout: React.FC<ProSePayCheckoutProps> = ({
               }}
               className={`rounded-xl border px-2.5 py-2 text-center transition-colors cursor-pointer ${
                 active
-                  ? 'bg-[#111110] border-[#111110] text-white'
-                  : 'bg-[#FAFAF8] border-[#E4E4E0] text-[#111110] hover:bg-[#EFEFEC]'
+                  ? 'bg-[var(--cta-bg)] border-[var(--cta-bg)] text-[var(--cta-ink)]'
+                  : 'bg-[var(--canvas)] border-[var(--border)] text-[var(--ink)] hover:bg-[var(--surface-subtle)]'
               }`}
             >
               <div className="text-[12px] font-bold">{opt.label}</div>
               <div
                 className={`text-[11px] tabular-nums ${
-                  active ? 'text-[#D6D6D1]' : 'text-[#686761]'
+                  active ? 'opacity-80' : 'text-[var(--ink-muted)]'
                 }`}
               >
-                {formatVnd(PRO_MONTHLY_PRICE_VND * opt.months)}
+                {formatVndAmount(PRO_MONTHLY_PRICE_VND * opt.months)}
               </div>
             </button>
           );
@@ -192,20 +191,24 @@ export const ProSePayCheckout: React.FC<ProSePayCheckoutProps> = ({
       {errorMsg && (
         <div
           role="alert"
-          className="rounded-xl bg-[#FEE2E2] border border-[#FECACA] px-3.5 py-2.5 text-[12px] font-semibold text-[#DC2626]"
+          className="rounded-xl bg-[var(--error-soft)] border border-[var(--error-border)] px-3.5 py-2.5 text-[12px] font-semibold text-[var(--error)]"
         >
           {errorMsg}
         </div>
       )}
 
       {justPaid || order?.status === 'paid' ? (
-        <div className="rounded-xl bg-[#DCFCE7] border border-[#86EFAC] p-4 text-center space-y-1.5">
-          <CheckCircle2 className="w-7 h-7 text-[#16A34A] mx-auto" strokeWidth={2} />
-          <div className="text-[13.5px] font-bold text-[#166534]">
+        <div className="rounded-xl bg-[var(--live-soft)] border border-[var(--live-border)] p-4 text-center space-y-1.5">
+          <CheckCircle2
+            className="w-7 h-7 text-[var(--live-dot)] mx-auto"
+            strokeWidth={1.9}
+          />
+          <div className="text-[13.5px] font-bold text-[var(--live-ink)]">
             Thanh toán thành công! Đã kích hoạt gói Pro
           </div>
-          <p className="text-[11.5px] text-[#166534]">
-            Tài khoản đã mở tối đa 20 phiên QR, hẹn giờ tự kết thúc và Sync Desktop 2 chiều.
+          <p className="text-[11.5px] text-[var(--live-ink)] m-0">
+            Tài khoản đã mở tối đa 20 phiên QR, hẹn giờ tự kết thúc và Sync
+            Desktop 2 chiều.
           </p>
         </div>
       ) : !order ? (
@@ -213,16 +216,16 @@ export const ProSePayCheckout: React.FC<ProSePayCheckoutProps> = ({
           type="button"
           disabled={creating}
           onClick={() => void handleCreateOrder(selectedMonths)}
-          className="w-full h-10 rounded-xl bg-[#111110] hover:bg-[#262624] text-white text-[13px] font-semibold cursor-pointer disabled:opacity-50 transition-colors"
+          className="w-full h-10 rounded-xl bg-[var(--cta-bg)] hover:bg-[var(--cta-hover)] text-[var(--cta-ink)] text-[13px] font-semibold cursor-pointer disabled:opacity-50 transition-colors tabular-nums"
         >
           {creating
             ? 'Đang tạo mã VietQR...'
-            : `Tạo mã VietQR — ${formatVnd(totalAmount)}`}
+            : `Tạo mã VietQR — ${formatVndAmount(totalAmount)}`}
         </button>
       ) : (
-        <div className="rounded-xl bg-[#FAFAF8] border border-[#E4E4E0] p-4 space-y-3">
+        <div className="rounded-xl bg-[var(--canvas)] border border-[var(--border)] p-4 space-y-3">
           <div className="flex flex-col items-center gap-2">
-            <div className="p-2 rounded-xl bg-white border border-[#E4E4E0]">
+            <div className="p-2 rounded-xl bg-white border border-[var(--border)]">
               <img
                 src={buildSePayQrUrl(order)}
                 alt={`VietQR ${order.order_code}`}
@@ -231,64 +234,78 @@ export const ProSePayCheckout: React.FC<ProSePayCheckoutProps> = ({
                 className="w-48 h-48 object-contain rounded-lg"
               />
             </div>
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#FEF3C7] text-[#92400E] text-[11px] font-bold">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#D97706] animate-pulse" />
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--warning-soft)] border border-[var(--warning-border)] text-[var(--warning)] text-[11px] font-bold">
+              <span className="w-1.5 h-1.5 rounded-full bg-[var(--warning)] animate-pulse" />
               Đang chờ SePay xác nhận tự động...
             </span>
           </div>
 
           <div className="space-y-1.5 text-[12px]">
-            <div className="flex items-center justify-between bg-white rounded-lg border border-[#E4E4E0] px-3 py-2">
-              <span className="text-[#686761]">Ngân hàng</span>
-              <span className="font-bold text-[#111110]">
+            <div className="flex items-center justify-between bg-[var(--surface)] rounded-lg border border-[var(--border)] px-3 py-2">
+              <span className="text-[var(--ink-muted)]">Ngân hàng</span>
+              <span className="font-bold text-[var(--ink)]">
                 {order.bank_code}
                 {order.account_holder ? ` • ${order.account_holder}` : ''}
               </span>
             </div>
 
-            <div className="flex items-center justify-between bg-white rounded-lg border border-[#E4E4E0] px-3 py-2">
-              <span className="text-[#686761]">Số tài khoản</span>
+            <div className="flex items-center justify-between bg-[var(--surface)] rounded-lg border border-[var(--border)] px-3 py-2">
+              <span className="text-[var(--ink-muted)]">Số tài khoản</span>
               <button
                 type="button"
                 aria-label="Sao chép số tài khoản"
                 onClick={() => void handleCopy('acc', order.account_number)}
-                className="inline-flex items-center gap-1.5 font-bold text-[#111110] tabular-nums cursor-pointer"
+                className="inline-flex items-center gap-1.5 font-bold text-[var(--ink)] tabular-nums cursor-pointer"
               >
                 <span>{order.account_number}</span>
                 {copiedKey === 'acc' ? (
-                  <Check className="w-3.5 h-3.5 text-[#16A34A]" strokeWidth={2.2} />
+                  <Check
+                    className="w-3.5 h-3.5 text-[var(--live-dot)]"
+                    strokeWidth={2.1}
+                  />
                 ) : (
-                  <Copy className="w-3.5 h-3.5 text-[#686761]" strokeWidth={1.9} />
+                  <Copy
+                    className="w-3.5 h-3.5 text-[var(--ink-muted)]"
+                    strokeWidth={1.9}
+                  />
                 )}
               </button>
             </div>
 
-            <div className="flex items-center justify-between bg-white rounded-lg border border-[#E4E4E0] px-3 py-2">
-              <span className="text-[#686761]">Số tiền</span>
-              <span className="font-bold text-[#111110] tabular-nums">
-                {formatVnd(order.amount_vnd)}
+            <div className="flex items-center justify-between bg-[var(--surface)] rounded-lg border border-[var(--border)] px-3 py-2">
+              <span className="text-[var(--ink-muted)]">Số tiền</span>
+              <span className="font-bold text-[var(--ink)] tabular-nums">
+                {formatVndAmount(order.amount_vnd)}
               </span>
             </div>
 
-            <div className="flex items-center justify-between bg-[#DCFCE7] rounded-lg border border-[#86EFAC] px-3 py-2">
-              <span className="text-[#166534] font-semibold">Nội dung CK</span>
+            <div className="flex items-center justify-between bg-[var(--live-soft)] rounded-lg border border-[var(--live-border)] px-3 py-2">
+              <span className="text-[var(--live-ink)] font-semibold">
+                Nội dung CK
+              </span>
               <button
                 type="button"
                 aria-label="Sao chép nội dung chuyển khoản"
                 onClick={() => void handleCopy('code', order.order_code)}
-                className="inline-flex items-center gap-1.5 font-extrabold text-[#166534] tracking-wider tabular-nums cursor-pointer"
+                className="inline-flex items-center gap-1.5 font-extrabold text-[var(--live-ink)] tracking-wider tabular-nums cursor-pointer"
               >
                 <span>{order.order_code}</span>
                 {copiedKey === 'code' ? (
-                  <Check className="w-3.5 h-3.5 text-[#16A34A]" strokeWidth={2.4} />
+                  <Check
+                    className="w-3.5 h-3.5 text-[var(--live-dot)]"
+                    strokeWidth={2.2}
+                  />
                 ) : (
-                  <Copy className="w-3.5 h-3.5 text-[#166534]" strokeWidth={2} />
+                  <Copy
+                    className="w-3.5 h-3.5 text-[var(--live-ink)]"
+                    strokeWidth={1.9}
+                  />
                 )}
               </button>
             </div>
           </div>
         </div>
       )}
-    </div>
+    </section>
   );
 };

@@ -1,8 +1,13 @@
 mod ftp_server;
+mod rust_core;
 mod sdx;
 mod sync_engine;
 
 use ftp_server::{FtpServerManager, FtpStatus};
+use rust_core::{
+  encode_sdx_native, get_rust_engine_info, normalize_phone_vn_native, parse_join_code_native,
+  sanitize_username_native,
+};
 use std::path::PathBuf;
 use std::sync::Arc;
 use sync_engine::{
@@ -281,7 +286,12 @@ pub fn run() {
       stop_ftp_server,
       get_ftp_status,
       set_ftp_auto_push,
-      reveal_in_folder
+      reveal_in_folder,
+      get_rust_engine_info,
+      parse_join_code_native,
+      normalize_phone_vn_native,
+      sanitize_username_native,
+      encode_sdx_native
     ])
     .run(tauri::generate_context!())
     .expect("error while running ShotDropVN Desktop");

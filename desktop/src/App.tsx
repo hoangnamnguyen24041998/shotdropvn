@@ -7,7 +7,6 @@ import { SyncWorkspace } from './components/SyncWorkspace';
 import { AccountModal } from './components/AccountModal';
 import {
   clearPhotoObjectUrlCache,
-  encodeSdxBytes,
   revokePhotoObjectUrl,
 } from './lib/mediaDecoder';
 import {
@@ -18,10 +17,13 @@ import {
   supabase,
 } from './lib/supabase';
 import {
+  encodeSdxNative,
   getFtpStatus,
+  getRustEngineInfo,
   getSyncFolders,
   isTauriRuntime,
   markUploadDone,
+  parseJoinCodeNative,
   prepareUploadFile,
   revealInFolder,
   saveInboundPhoto,
@@ -41,8 +43,10 @@ import {
   parseOAuthCallbackUrl,
   sanitizeUsername,
 } from './lib/authHelpers';
-
-const DESKTOP_OAUTH_REDIRECT_URI = 'vn.shotdrop.desktop://auth-callback';
+import {
+  isDesktopCollaboratorSession,
+  parseDesktopJoinCode,
+} from './lib/studioCore';
 import type { User } from '@supabase/supabase-js';
 import type {
   AuthUserProfile,
@@ -54,6 +58,19 @@ import type {
   SyncFoldersStatus,
   UserEntitlements,
 } from './types/shotdrop';
+
+const DESKTOP_OAUTH_REDIRECT_URI = 'vn.shotdrop.desktop://auth-callback';
+const THEME_STORAGE_KEY = 'shotdrop_desktop_theme';
+
+function readInitialTheme(): 'light' | 'dark' {
+  try {
+    const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
+    if (saved === 'dark' || saved === 'light') return saved;
+  } catch {
+    // Ignore storage lookup errors
+  }
+  return 'light';
+}
 
 function buildFallbackProfile(u: User): AuthUserProfile {
   const meta = (u.user_metadata || {}) as Record<string, unknown>;
@@ -113,6 +130,22 @@ export default function App() {
   const deviceIdRef = useRef<string>(DESKTOP_DEVICE_ID);
   const hydratedUserIdRef = useRef<string | null>(null);
 
+  const [theme, setTheme] = useState<'light' | 'dark'>(readInitialTheme);
+  const [rustNativeActive, setRustNativeActive] = useState(false);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    try {
+      window.localStorage.setItem(THEME_STORAGE_KEY, theme);
+    } catch {
+      // Ignore storage persistence failure
+    }
+  }, [theme]);
+
+  const handleToggleTheme = useCallback(() => {
+    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
+  }, []);
+
   const [userId, setUserId] = useState<string | null>(null);
   const userIdRef = useRef<string | null>(null);
   userIdRef.current = userId;
@@ -140,7 +173,7 @@ export default function App() {
 
   useEffect(() => {
     if (!authStatus) return;
-    const t = window.setTimeout(() => setAuthStatus(null), 2000);
+    const t = window.setTimeout(() => setAuthStatus(null), 2200);
     return () => window.clearTimeout(t);
   }, [authStatus]);
 
@@ -150,6 +183,7 @@ export default function App() {
   );
   const activeSessionRef = useRef<SessionRecord | null>(null);
   activeSessionRef.current = activeSession;
+  const [teamMemberCount, setTeamMemberCount] = useState<number>(1);
 
   const [creatingSession, setCreatingSession] = useState(false);
   const [photos, setPhotos] = useState<PhotoRecord[]>([]);
@@ -232,20 +266,64 @@ export default function App() {
     }
   }, []);
 
+  const refreshTeamCount = useCallback(async (sessionId: string) => {
+    try {
+      const { data } = await supabase.rpc('get_session_team_count', {
+        p_session_id: sessionId,
+      });
+      setTeamMemberCount(Math.max(1, Number(data) || 1));
+    } catch {
+      setTeamMemberCount(1);
+    }
+  }, []);
+
   const loadOwnedSessions = useCallback(async (uid: string) => {
     try {
-      const { data } = await supabase
-        .from('sessions')
-        .select('*')
-        .eq('owner_id', uid)
-        .eq('is_active', true)
-        .is('ended_at', null)
-        .order('created_at', { ascending: false })
-        .limit(20);
-      if (data && data.length > 0) {
-        const list = data as SessionRecord[];
-        setSessions(list);
-        setActiveSession((prev) => prev ?? list[0]);
+      const [ownedRes, memberRes] = await Promise.all([
+        supabase
+          .from('sessions')
+          .select('*')
+          .eq('owner_id', uid)
+          .eq('is_active', true)
+          .is('ended_at', null)
+          .order('created_at', { ascending: false })
+          .limit(20),
+        supabase
+          .from('session_members')
+          .select('session_id')
+          .eq('user_id', uid)
+          .limit(20)
+          .then((r) => r, () => ({ data: null })),
+      ]);
+
+      const ownedList = ((ownedRes.data ?? []) as SessionRecord[]).map((s) => ({
+        ...s,
+        joined_via_code: false,
+      }));
+      const ownedIds = new Set(ownedList.map((s) => s.id));
+      const extraIds = ((memberRes.data ?? []) as Array<{ session_id?: string }>)
+        .map((m) => m.session_id || '')
+        .filter((sid) => Boolean(sid) && !ownedIds.has(sid));
+
+      let joinedList: SessionRecord[] = [];
+      if (extraIds.length > 0) {
+        const { data: extraData } = await supabase
+          .from('sessions')
+          .select('*')
+          .in('id', extraIds)
+          .eq('is_active', true)
+          .is('ended_at', null)
+          .order('created_at', { ascending: false });
+        joinedList = ((extraData ?? []) as SessionRecord[]).map((s) => ({
+          ...s,
+          joined_via_code: s.owner_id !== uid,
+        }));
+      }
+
+      const merged = [...ownedList, ...joinedList];
+      if (merged.length > 0) {
+        setSessions(merged);
+        setActiveSession((prev) => prev ?? merged[0]);
       }
     } catch {
       // Ignore query fallback
@@ -283,7 +361,7 @@ export default function App() {
     }
   }, []);
 
-  // Init auth + Tauri folder/FTP status + OAuth deep-link callback listener
+  // Init auth + Tauri folder/FTP/Rust-engine status + OAuth deep-link callback listener
   useEffect(() => {
     let disposed = false;
 
@@ -308,11 +386,12 @@ export default function App() {
     });
 
     if (isTauriRuntime()) {
-      void Promise.all([getSyncFolders(), getFtpStatus()])
-        .then(([f, ftp]) => {
+      void Promise.all([getSyncFolders(), getFtpStatus(), getRustEngineInfo()])
+        .then(([f, ftp, engineInfo]) => {
           if (disposed) return;
           setFolders(f);
           setFtpStatus(ftp);
+          setRustNativeActive(Boolean(engineInfo?.nativeActive));
         })
         .catch(() => undefined);
     }
@@ -430,14 +509,17 @@ export default function App() {
 
   const activeSessionId = activeSession?.id ?? null;
 
-  // Load & subscribe Realtime photos for the active session
+  // Load & subscribe Realtime photos + Team membership + remote Host session lifecycle
   useEffect(() => {
     if (!activeSessionId) {
       setPhotos([]);
+      setTeamMemberCount(1);
       return;
     }
     const sessId = activeSessionId;
     let alive = true;
+
+    void refreshTeamCount(sessId);
 
     void supabase
       .from('photos')
@@ -448,7 +530,6 @@ export default function App() {
         if (!alive || !data) return;
         const rows = data as PhotoRecord[];
         setPhotos(rows);
-        // Save any recent inbound photos to Inbox/ cleanly
         for (const r of rows.slice(0, 20)) {
           void handleInboundSave(r);
         }
@@ -482,13 +563,65 @@ export default function App() {
           }
         }
       )
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'session_members',
+          filter: `session_id=eq.${sessId}`,
+        },
+        () => {
+          if (alive) void refreshTeamCount(sessId);
+        }
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'sessions',
+          filter: `id=eq.${sessId}`,
+        },
+        (payload) => {
+          if (!alive) return;
+          const nextRow = payload.new as Partial<SessionRecord> | undefined;
+          const endedRemotely =
+            payload.eventType === 'DELETE' ||
+            (payload.eventType === 'UPDATE' &&
+              (nextRow?.is_active === false || Boolean(nextRow?.ended_at)));
+          if (endedRemotely) {
+            setSessions((prev) => {
+              const remaining = prev.filter((s) => s.id !== sessId);
+              if (activeSessionRef.current?.id === sessId) {
+                clearPhotoObjectUrlCache();
+                setActiveSession(remaining[0] ?? null);
+              }
+              return remaining;
+            });
+            pushActivity({
+              direction: 'inbound',
+              filename: activeSessionRef.current?.event_name || 'Phiên chụp',
+              status: 'done',
+              detail: 'Phiên chụp đã được kết thúc từ thiết bị Host.',
+            });
+          } else if (payload.eventType === 'UPDATE' && nextRow) {
+            setSessions((prev) =>
+              prev.map((s) => (s.id === sessId ? { ...s, ...nextRow } : s))
+            );
+            setActiveSession((prev) =>
+              prev && prev.id === sessId ? { ...prev, ...nextRow } : prev
+            );
+          }
+        }
+      )
       .subscribe();
 
     return () => {
       alive = false;
       void supabase.removeChannel(channel);
     };
-  }, [activeSessionId, handleInboundSave]);
+  }, [activeSessionId, handleInboundSave, pushActivity, refreshTeamCount]);
 
   // Upload a single file path from Tauri Outbox/
   const uploadLocalPathToActiveSession = useCallback(
@@ -533,6 +666,7 @@ export default function App() {
           storage_path: storagePath,
           source: 'desktop',
           device_id: deviceIdRef.current,
+          uploaded_by: userIdRef.current,
           status: 'approved',
         };
 
@@ -632,9 +766,17 @@ export default function App() {
     ) {
       return;
     }
+    const ownedCount = sessions.filter(
+      (s) =>
+        !isDesktopCollaboratorSession(
+          s.owner_id || '',
+          userId || '',
+          Boolean(s.joined_via_code)
+        )
+    ).length;
     if (
       entitlements.plan === 'pro' &&
-      sessions.length >= entitlements.maxActiveSessions
+      ownedCount >= entitlements.maxActiveSessions
     ) {
       setAuthError(
         `Gói PRO hỗ trợ tối đa ${entitlements.maxActiveSessions} phiên hoạt động cùng lúc.`
@@ -675,7 +817,10 @@ export default function App() {
         error = retry.error;
       }
       if (error || !data) throw error || new Error('Không tạo được phiên');
-      const rec = data as SessionRecord;
+      const rec: SessionRecord = {
+        ...(data as SessionRecord),
+        joined_via_code: false,
+      };
       setSessions((prev) => [rec, ...prev]);
       setActiveSession(rec);
     } catch (err) {
@@ -690,61 +835,138 @@ export default function App() {
     }
   };
 
-  const handlePairByCode = async (code: string) => {
+  const handlePairByCode = async (rawCode: string) => {
     if (
       !requireDesktopAuth(
-        'Vui lòng đăng nhập tài khoản để ghép mã phiên từ Mobile.'
+        'Vui lòng đăng nhập tài khoản để ghép hoặc vào phiên Team.'
       )
     ) {
       return;
     }
-    if (!code.trim()) return;
+    if (!rawCode.trim()) return;
     try {
+      const parsed = isTauriRuntime()
+        ? await parseJoinCodeNative(rawCode)
+        : parseDesktopJoinCode(rawCode);
+      const candidate = parsed.candidate;
+      if (!candidate) return;
+
       let matched: SessionRecord | null = null;
-      const { data: rpcData } = await supabase.rpc('claim_pairing_session', {
-        p_pairing_code: code,
+
+      // 1. Primary path: join_session_by_code (supports Team code, #hash, /s/... without stealing owner_id)
+      const { data: teamRpcData } = await supabase.rpc('join_session_by_code', {
+        p_code: rawCode,
       });
-      if (Array.isArray(rpcData) && rpcData[0]) {
-        matched = rpcData[0] as SessionRecord;
+      if (Array.isArray(teamRpcData) && teamRpcData[0]) {
+        matched = teamRpcData[0] as SessionRecord;
       } else {
-        // Fallback: allow pairing directly by QR hash too
-        const { data: hashMatch } = await supabase
-          .from('sessions')
-          .select('*')
-          .eq('qr_code_hash', code.toLowerCase())
-          .maybeSingle();
-        if (hashMatch) matched = hashMatch as SessionRecord;
+        // 2. Fallback: claim_pairing_session or direct qr_code_hash lookup
+        const { data: rpcData } = await supabase.rpc('claim_pairing_session', {
+          p_pairing_code: candidate,
+        });
+        if (Array.isArray(rpcData) && rpcData[0]) {
+          matched = rpcData[0] as SessionRecord;
+        } else {
+          const { data: hashMatch } = await supabase
+            .from('sessions')
+            .select('*')
+            .eq('qr_code_hash', candidate.toLowerCase())
+            .eq('is_active', true)
+            .is('ended_at', null)
+            .maybeSingle();
+          if (hashMatch) matched = hashMatch as SessionRecord;
+        }
       }
 
       if (!matched) {
         pushActivity({
           direction: 'inbound',
-          filename: code,
+          filename: parsed.displayLabel || rawCode,
           status: 'error',
-          detail: 'Không tìm thấy phiên với mã ghép hoặc QR hash này.',
+          detail: 'Không tìm thấy phiên đang mở với mã Team hoặc QR hash này.',
         });
         return;
       }
 
-      setSessions((prev) =>
-        prev.some((s) => s.id === matched!.id) ? prev : [matched!, ...prev]
+      const isCollab = Boolean(
+        matched.owner_id && userIdRef.current && matched.owner_id !== userIdRef.current
       );
-      setActiveSession(matched);
+      const enriched: SessionRecord = {
+        ...matched,
+        joined_via_code: isCollab,
+      };
+
+      setSessions((prev) => {
+        const idx = prev.findIndex((s) => s.id === enriched.id);
+        if (idx >= 0) {
+          const copy = [...prev];
+          copy[idx] = { ...copy[idx], ...enriched };
+          return copy;
+        }
+        return [enriched, ...prev];
+      });
+      setActiveSession(enriched);
+      void refreshTeamCount(enriched.id);
       pushActivity({
         direction: 'inbound',
-        filename: matched.event_name,
+        filename: enriched.event_name,
         status: 'done',
-        detail: `Đã ghép với phiên #${matched.qr_code_hash}`,
+        detail: isCollab
+          ? `Đã vào phiên Team #${enriched.qr_code_hash} — tải ảnh chung với Host`
+          : `Đã ghép với phiên #${enriched.qr_code_hash}`,
       });
     } catch (err) {
       pushActivity({
         direction: 'inbound',
-        filename: code,
+        filename: rawCode,
         status: 'error',
-        detail: err instanceof Error ? err.message : 'Lỗi ghép phiên',
+        detail: err instanceof Error ? err.message : 'Lỗi ghép phiên Team',
       });
     }
   };
+
+  const sessionsListRef = useRef<SessionRecord[]>([]);
+  sessionsListRef.current = sessions;
+
+  const handleLeaveSession = useCallback(
+    async (sess: SessionRecord) => {
+      if (
+        !requireDesktopAuth(
+          'Vui lòng đăng nhập tài khoản để rời phiên Team.'
+        )
+      ) {
+        return;
+      }
+      try {
+        await supabase
+          .rpc('leave_joined_session', { p_session_id: sess.id })
+          .then(
+            () => undefined,
+            () => undefined
+          );
+        const remaining = sessionsListRef.current.filter((s) => s.id !== sess.id);
+        setSessions(remaining);
+        if (activeSessionRef.current?.id === sess.id) {
+          clearPhotoObjectUrlCache();
+          setActiveSession(remaining[0] ?? null);
+        }
+        pushActivity({
+          direction: 'outbound',
+          filename: sess.event_name,
+          status: 'done',
+          detail: `Đã rời phiên Team #${sess.qr_code_hash} (giữ nguyên ảnh trên QR)`,
+        });
+      } catch (err) {
+        pushActivity({
+          direction: 'outbound',
+          filename: sess.event_name,
+          status: 'error',
+          detail: err instanceof Error ? err.message : 'Không rời được phiên Team',
+        });
+      }
+    },
+    [pushActivity, requireDesktopAuth]
+  );
 
   const handleEndSession = useCallback(
     async (sess: SessionRecord) => {
@@ -753,6 +975,16 @@ export default function App() {
           'Vui lòng đăng nhập tài khoản để kết thúc phiên chụp.'
         )
       ) {
+        return;
+      }
+      if (
+        isDesktopCollaboratorSession(
+          sess.owner_id || '',
+          userIdRef.current || '',
+          Boolean(sess.joined_via_code)
+        )
+      ) {
+        await handleLeaveSession(sess);
         return;
       }
       try {
@@ -790,7 +1022,7 @@ export default function App() {
         });
       }
     },
-    [pushActivity]
+    [handleLeaveSession, pushActivity, requireDesktopAuth]
   );
 
   const handleUpdateSessionAutoEnd = async (
@@ -847,9 +1079,7 @@ export default function App() {
     }
   };
 
-  // Auto-end any desktop session whose Pro custom auto_end_at time has arrived
-  const sessionsListRef = useRef<SessionRecord[]>([]);
-  sessionsListRef.current = sessions;
+  // Auto-end any owned desktop session whose Pro custom auto_end_at time has arrived
   const autoEndingIdsRef = useRef<Set<string>>(new Set());
   const hasScheduledAutoEnd = sessions.some((s) => Boolean(s.auto_end_at));
 
@@ -859,6 +1089,15 @@ export default function App() {
       const nowMs = Date.now();
       for (const s of sessionsListRef.current) {
         if (!s.auto_end_at || autoEndingIdsRef.current.has(s.id)) continue;
+        if (
+          isDesktopCollaboratorSession(
+            s.owner_id || '',
+            userIdRef.current || '',
+            Boolean(s.joined_via_code)
+          )
+        ) {
+          continue;
+        }
         const endMs = new Date(s.auto_end_at).getTime();
         if (Number.isFinite(endMs) && nowMs >= endMs) {
           autoEndingIdsRef.current.add(s.id);
@@ -897,7 +1136,10 @@ export default function App() {
           const file = arr[idx];
           try {
             const raw = new Uint8Array(await file.arrayBuffer());
-            const encoded = encodeSdxBytes(raw, file.type || 'image/jpeg');
+            const encoded = await encodeSdxNative(
+              raw,
+              file.type || 'image/jpeg'
+            );
             const cleanName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
             const storagePath = `${sess.id}/${Date.now()}_${idx}_${cleanName}`;
             const { error: upErr } = await supabase.storage
@@ -922,6 +1164,7 @@ export default function App() {
               storage_path: storagePath,
               source: 'desktop',
               device_id: deviceIdRef.current,
+              uploaded_by: userIdRef.current,
               status: 'approved',
             });
             if (dbErr) {
@@ -937,7 +1180,9 @@ export default function App() {
               direction: 'outbound',
               filename: file.name,
               status: 'done',
-              detail: 'Đã đẩy trực tiếp lên QR',
+              detail: rustNativeActive
+                ? 'Đã mã hoá SDX (Rust Core) & đẩy lên QR'
+                : 'Đã đẩy trực tiếp lên QR',
             });
           } catch (err) {
             pushActivity({
@@ -1316,6 +1561,7 @@ export default function App() {
       setEntitlements(FREE_DEFAULTS);
       setSessions([]);
       setActiveSession(null);
+      setTeamMemberCount(1);
       setAuthError(null);
       setAuthStatus(null);
 
@@ -1328,9 +1574,18 @@ export default function App() {
     }
   };
 
+  const activeIsCollaborator = activeSession
+    ? isDesktopCollaboratorSession(
+        activeSession.owner_id || '',
+        userId || '',
+        Boolean(activeSession.joined_via_code)
+      )
+    : false;
+
   return (
-    <div className="w-screen h-screen flex overflow-hidden bg-[#F7F7F5]">
+    <div className="w-screen h-screen flex overflow-hidden bg-[var(--canvas)] text-[var(--ink)]">
       <SidebarRail
+        currentUserId={userId}
         userDisplayName={
           userProfile
             ? userProfile.username
@@ -1342,8 +1597,11 @@ export default function App() {
         entitlements={entitlements}
         sessions={sessions}
         activeSession={activeSession}
+        teamMemberCount={teamMemberCount}
         creatingSession={creatingSession}
         isAccountOpen={isAccountOpen}
+        isDarkTheme={theme === 'dark'}
+        onToggleTheme={handleToggleTheme}
         onSelectSession={(s) => {
           setIsAccountOpen(false);
           setActiveSession(s);
@@ -1351,6 +1609,7 @@ export default function App() {
         onCreateSession={handleCreateSession}
         onPairByCode={handlePairByCode}
         onEndSession={handleEndSession}
+        onLeaveSession={handleLeaveSession}
         onOpenAccount={() => setIsAccountOpen((prev) => !prev)}
         onOpenUrl={(url) => {
           if (isTauriRuntime()) {
@@ -1389,245 +1648,248 @@ export default function App() {
         />
       ) : (
         <SyncWorkspace
-        activeSession={activeSession}
-        isPro={Boolean(userProfile) && entitlements.plan === 'pro'}
-        photos={photos}
-        folders={folders}
-        ftpStatus={ftpStatus}
-        autoSaveInbox={autoSaveInbox}
-        resizeOnUpload={resizeOnUpload}
-        activities={activities}
-        isUploading={isUploading}
-        creatingSession={creatingSession}
-        onCreateQuickSession={() => handleCreateSession()}
-        onClearActivities={() => setActivities([])}
-        onUpdateAutoEnd={handleUpdateSessionAutoEnd}
-        onOpenUpgrade={() => setIsAccountOpen(true)}
-        onPickRootFolder={async () => {
-          if (
-            !requireDesktopAuth(
-              'Vui lòng đăng nhập tài khoản để chọn thư mục đồng bộ Inbox / Outbox.'
-            )
-          ) {
-            return;
-          }
-          if (!isTauriRuntime()) return;
-          try {
-            const selected = await openDialog({
-              directory: true,
-              multiple: false,
-              title: 'Chọn thư mục gốc chứa Inbox/ và Outbox/',
-            });
-            if (typeof selected === 'string') {
-              const st = await setSyncRootFolder(selected);
-              setFolders(st);
+          activeSession={activeSession}
+          teamMemberCount={teamMemberCount}
+          isCollaborator={activeIsCollaborator}
+          rustNativeActive={rustNativeActive}
+          isPro={Boolean(userProfile) && entitlements.plan === 'pro'}
+          photos={photos}
+          folders={folders}
+          ftpStatus={ftpStatus}
+          autoSaveInbox={autoSaveInbox}
+          resizeOnUpload={resizeOnUpload}
+          activities={activities}
+          isUploading={isUploading}
+          creatingSession={creatingSession}
+          onCreateQuickSession={() => handleCreateSession()}
+          onClearActivities={() => setActivities([])}
+          onUpdateAutoEnd={handleUpdateSessionAutoEnd}
+          onOpenUpgrade={() => setIsAccountOpen(true)}
+          onPickRootFolder={async () => {
+            if (
+              !requireDesktopAuth(
+                'Vui lòng đăng nhập tài khoản để chọn thư mục đồng bộ Inbox / Outbox.'
+              )
+            ) {
+              return;
             }
-          } catch (err) {
-            pushActivity({
-              direction: 'outbound',
-              filename: 'Thư mục Sync',
-              status: 'error',
-              detail: err instanceof Error ? err.message : 'Không chọn được thư mục',
-            });
-          }
-        }}
-        onToggleWatcher={async () => {
-          if (
-            !requireDesktopAuth(
-              'Vui lòng đăng nhập tài khoản để bật tự động theo dõi thư mục Outbox.'
-            )
-          ) {
-            return;
-          }
-          if (!isTauriRuntime()) return;
-          try {
-            if (folders.watching) {
-              setFolders(await stopOutboxWatcher());
-            } else {
-              const st = await startOutboxWatcher();
-              setFolders(st);
-              const existing = await scanOutboxNow();
-              const pool = Math.min(3, existing.length);
+            if (!isTauriRuntime()) return;
+            try {
+              const selected = await openDialog({
+                directory: true,
+                multiple: false,
+                title: 'Chọn thư mục gốc chứa Inbox/ và Outbox/',
+              });
+              if (typeof selected === 'string') {
+                const st = await setSyncRootFolder(selected);
+                setFolders(st);
+              }
+            } catch (err) {
+              pushActivity({
+                direction: 'outbound',
+                filename: 'Thư mục Sync',
+                status: 'error',
+                detail: err instanceof Error ? err.message : 'Không chọn được thư mục',
+              });
+            }
+          }}
+          onToggleWatcher={async () => {
+            if (
+              !requireDesktopAuth(
+                'Vui lòng đăng nhập tài khoản để bật tự động theo dõi thư mục Outbox.'
+              )
+            ) {
+              return;
+            }
+            if (!isTauriRuntime()) return;
+            try {
+              if (folders.watching) {
+                setFolders(await stopOutboxWatcher());
+              } else {
+                const st = await startOutboxWatcher();
+                setFolders(st);
+                const existing = await scanOutboxNow();
+                const pool = Math.min(3, existing.length);
+                let i = 0;
+                await Promise.all(
+                  Array.from({ length: pool }, async () => {
+                    while (i < existing.length) {
+                      const p = existing[i++];
+                      await uploadLocalPathToActiveSession(p);
+                    }
+                  })
+                );
+              }
+            } catch (err) {
+              pushActivity({
+                direction: 'outbound',
+                filename: 'Outbox Watcher',
+                status: 'error',
+                detail: err instanceof Error ? err.message : 'Lỗi bật/tắt theo dõi Outbox',
+              });
+            }
+          }}
+          onScanOutboxNow={async () => {
+            if (
+              !requireDesktopAuth(
+                'Vui lòng đăng nhập tài khoản để quét và đồng bộ thư mục Outbox.'
+              )
+            ) {
+              return;
+            }
+            if (!isTauriRuntime()) return;
+            try {
+              const list = await scanOutboxNow();
+              const pool = Math.min(3, list.length);
               let i = 0;
               await Promise.all(
                 Array.from({ length: pool }, async () => {
-                  while (i < existing.length) {
-                    const p = existing[i++];
+                  while (i < list.length) {
+                    const p = list[i++];
                     await uploadLocalPathToActiveSession(p);
                   }
                 })
               );
+            } catch (err) {
+              pushActivity({
+                direction: 'outbound',
+                filename: 'Quét Outbox',
+                status: 'error',
+                detail: err instanceof Error ? err.message : 'Lỗi quét thư mục Outbox',
+              });
             }
-          } catch (err) {
-            pushActivity({
-              direction: 'outbound',
-              filename: 'Outbox Watcher',
-              status: 'error',
-              detail: err instanceof Error ? err.message : 'Lỗi bật/tắt theo dõi Outbox',
-            });
-          }
-        }}
-        onScanOutboxNow={async () => {
-          if (
-            !requireDesktopAuth(
-              'Vui lòng đăng nhập tài khoản để quét và đồng bộ thư mục Outbox.'
-            )
-          ) {
-            return;
-          }
-          if (!isTauriRuntime()) return;
-          try {
-            const list = await scanOutboxNow();
-            const pool = Math.min(3, list.length);
-            let i = 0;
-            await Promise.all(
-              Array.from({ length: pool }, async () => {
-                while (i < list.length) {
-                  const p = list[i++];
-                  await uploadLocalPathToActiveSession(p);
-                }
-              })
-            );
-          } catch (err) {
-            pushActivity({
-              direction: 'outbound',
-              filename: 'Quét Outbox',
-              status: 'error',
-              detail: err instanceof Error ? err.message : 'Lỗi quét thư mục Outbox',
-            });
-          }
-        }}
-        onOpenFolder={(p) => {
-          if (
-            !requireDesktopAuth(
-              'Vui lòng đăng nhập tài khoản để mở thư mục đồng bộ.'
-            )
-          ) {
-            return;
-          }
-          if (isTauriRuntime()) void revealInFolder(p);
-        }}
-        onToggleFtp={async () => {
-          if (
-            !requireDesktopAuth(
-              'Vui lòng đăng nhập tài khoản để bật máy chủ Wi-Fi Camera FTP.'
-            )
-          ) {
-            return;
-          }
-          if (!isTauriRuntime()) return;
-          try {
-            setFtpStatus(
-              ftpStatus.running ? await stopFtpServer() : await startFtpServer()
-            );
-          } catch (err) {
-            pushActivity({
-              direction: 'ftp',
-              filename: 'Wi-Fi Camera FTP',
-              status: 'error',
-              detail: err instanceof Error ? err.message : 'Không bật/tắt được FTP Server',
-            });
-          }
-        }}
-        onToggleFtpAutoPush={async () => {
-          if (
-            !requireDesktopAuth(
-              'Vui lòng đăng nhập tài khoản để cấu hình Wi-Fi Camera FTP.'
-            )
-          ) {
-            return;
-          }
-          if (!isTauriRuntime()) return;
-          try {
-            setFtpStatus(await setFtpAutoPush(!ftpStatus.autoPushToQr));
-          } catch (err) {
-            pushActivity({
-              direction: 'ftp',
-              filename: 'Wi-Fi Camera FTP',
-              status: 'error',
-              detail: err instanceof Error ? err.message : 'Lỗi đổi chế độ FTP',
-            });
-          }
-        }}
-        onToggleAutoSaveInbox={() => {
-          if (
-            !requireDesktopAuth(
-              'Vui lòng đăng nhập tài khoản để đổi cấu hình tự lưu Inbox.'
-            )
-          ) {
-            return;
-          }
-          setAutoSaveInbox((prev) => !prev);
-        }}
-        onToggleResize={() => {
-          if (
-            !requireDesktopAuth(
-              'Vui lòng đăng nhập tài khoản để đổi cấu hình nén ảnh.'
-            )
-          ) {
-            return;
-          }
-          setResizeOnUpload((prev) => !prev);
-        }}
-        onUploadFiles={handleUploadBrowserFiles}
-        onDeletePhoto={async (photo) => {
-          if (
-            !requireDesktopAuth(
-              'Vui lòng đăng nhập tài khoản để xoá ảnh khỏi phiên chụp.'
-            )
-          ) {
-            return;
-          }
-          try {
-            const [storageRes, dbRes] = await Promise.all([
-              photo.storage_path
-                ? supabase.storage
-                    .from(STORAGE_BUCKET)
-                    .remove([photo.storage_path])
-                : Promise.resolve({ error: null }),
-              supabase.from('photos').delete().eq('id', photo.id),
-            ]);
-            if (storageRes.error) throw storageRes.error;
-            if (dbRes.error) throw dbRes.error;
-            revokePhotoObjectUrl(photo.image_url);
-            setPhotos((prev) => prev.filter((p) => p.id !== photo.id));
-          } catch (err) {
-            pushActivity({
-              direction: 'outbound',
-              filename: photo.client_photo_id || photo.id.slice(0, 8),
-              status: 'error',
-              detail: err instanceof Error ? err.message : 'Không xoá được ảnh',
-            });
-          }
-        }}
-        onApprovePhoto={async (photo) => {
-          if (
-            !requireDesktopAuth(
-              'Vui lòng đăng nhập tài khoản để duyệt ảnh trong phiên.'
-            )
-          ) {
-            return;
-          }
-          try {
-            const { error } = await supabase
-              .from('photos')
-              .update({ status: 'approved' })
-              .eq('id', photo.id);
-            if (error) throw error;
-            setPhotos((prev) =>
-              prev.map((p) =>
-                p.id === photo.id ? { ...p, status: 'approved' } : p
+          }}
+          onOpenFolder={(p) => {
+            if (
+              !requireDesktopAuth(
+                'Vui lòng đăng nhập tài khoản để mở thư mục đồng bộ.'
               )
-            );
-          } catch (err) {
-            pushActivity({
-              direction: 'outbound',
-              filename: photo.client_photo_id || photo.id.slice(0, 8),
-              status: 'error',
-              detail: err instanceof Error ? err.message : 'Không duyệt được ảnh',
-            });
-          }
-        }}
+            ) {
+              return;
+            }
+            if (isTauriRuntime()) void revealInFolder(p);
+          }}
+          onToggleFtp={async () => {
+            if (
+              !requireDesktopAuth(
+                'Vui lòng đăng nhập tài khoản để bật máy chủ Wi-Fi Camera FTP.'
+              )
+            ) {
+              return;
+            }
+            if (!isTauriRuntime()) return;
+            try {
+              setFtpStatus(
+                ftpStatus.running ? await stopFtpServer() : await startFtpServer()
+              );
+            } catch (err) {
+              pushActivity({
+                direction: 'ftp',
+                filename: 'Wi-Fi Camera FTP',
+                status: 'error',
+                detail: err instanceof Error ? err.message : 'Không bật/tắt được FTP Server',
+              });
+            }
+          }}
+          onToggleFtpAutoPush={async () => {
+            if (
+              !requireDesktopAuth(
+                'Vui lòng đăng nhập tài khoản để cấu hình Wi-Fi Camera FTP.'
+              )
+            ) {
+              return;
+            }
+            if (!isTauriRuntime()) return;
+            try {
+              setFtpStatus(await setFtpAutoPush(!ftpStatus.autoPushToQr));
+            } catch (err) {
+              pushActivity({
+                direction: 'ftp',
+                filename: 'Wi-Fi Camera FTP',
+                status: 'error',
+                detail: err instanceof Error ? err.message : 'Lỗi đổi chế độ FTP',
+              });
+            }
+          }}
+          onToggleAutoSaveInbox={() => {
+            if (
+              !requireDesktopAuth(
+                'Vui lòng đăng nhập tài khoản để đổi cấu hình tự lưu Inbox.'
+              )
+            ) {
+              return;
+            }
+            setAutoSaveInbox((prev) => !prev);
+          }}
+          onToggleResize={() => {
+            if (
+              !requireDesktopAuth(
+                'Vui lòng đăng nhập tài khoản để đổi cấu hình nén ảnh.'
+              )
+            ) {
+              return;
+            }
+            setResizeOnUpload((prev) => !prev);
+          }}
+          onUploadFiles={handleUploadBrowserFiles}
+          onDeletePhoto={async (photo) => {
+            if (
+              !requireDesktopAuth(
+                'Vui lòng đăng nhập tài khoản để xoá ảnh khỏi phiên chụp.'
+              )
+            ) {
+              return;
+            }
+            try {
+              const [storageRes, dbRes] = await Promise.all([
+                photo.storage_path
+                  ? supabase.storage
+                      .from(STORAGE_BUCKET)
+                      .remove([photo.storage_path])
+                  : Promise.resolve({ error: null }),
+                supabase.from('photos').delete().eq('id', photo.id),
+              ]);
+              if (storageRes.error) throw storageRes.error;
+              if (dbRes.error) throw dbRes.error;
+              revokePhotoObjectUrl(photo.image_url);
+              setPhotos((prev) => prev.filter((p) => p.id !== photo.id));
+            } catch (err) {
+              pushActivity({
+                direction: 'outbound',
+                filename: photo.client_photo_id || photo.id.slice(0, 8),
+                status: 'error',
+                detail: err instanceof Error ? err.message : 'Không xoá được ảnh',
+              });
+            }
+          }}
+          onApprovePhoto={async (photo) => {
+            if (
+              !requireDesktopAuth(
+                'Vui lòng đăng nhập tài khoản để duyệt ảnh trong phiên.'
+              )
+            ) {
+              return;
+            }
+            try {
+              const { error } = await supabase
+                .from('photos')
+                .update({ status: 'approved' })
+                .eq('id', photo.id);
+              if (error) throw error;
+              setPhotos((prev) =>
+                prev.map((p) =>
+                  p.id === photo.id ? { ...p, status: 'approved' } : p
+                )
+              );
+            } catch (err) {
+              pushActivity({
+                direction: 'outbound',
+                filename: photo.client_photo_id || photo.id.slice(0, 8),
+                status: 'error',
+                detail: err instanceof Error ? err.message : 'Không duyệt được ảnh',
+              });
+            }
+          }}
         />
       )}
 
@@ -1635,14 +1897,14 @@ export default function App() {
         <div
           role="status"
           aria-live="polite"
-          className="fixed inset-0 z-50 bg-black/40 backdrop-blur-[1px] flex items-center justify-center p-6"
+          className="fixed inset-0 z-50 bg-[var(--scrim)] backdrop-blur-[2px] flex items-center justify-center p-6"
         >
-          <div className="bg-white rounded-2xl border border-[#E4E4E0] shadow-xl px-8 py-6 flex flex-col items-center gap-2.5 min-w-[220px]">
-            <div className="w-8 h-8 rounded-full border-3 border-[#E4E4E0] border-t-[#111110] animate-spin" />
-            <div className="text-[15px] font-bold text-[#111110]">
+          <div className="studio-popover rounded-2xl px-8 py-6 flex flex-col items-center gap-2.5 min-w-[220px]">
+            <div className="w-8 h-8 rounded-full border-3 border-[var(--border)] border-t-[var(--ink)] animate-spin" />
+            <div className="text-[15px] font-bold text-[var(--ink)]">
               Đang đăng xuất...
             </div>
-            <div className="text-[12px] text-[#7A7872]">
+            <div className="text-[12px] text-[var(--ink-muted)]">
               Đang cập nhật lại tài khoản
             </div>
           </div>

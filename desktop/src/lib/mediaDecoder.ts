@@ -1,32 +1,15 @@
+import {
+  SDX_DEFAULT_SECRET,
+  codeToMimeType,
+  hashSecretFnv1a,
+  mimeToCode,
+  nextXorState,
+} from './sdxCodecCore';
+
 const MAGIC = [0x53, 0x44, 0x58, 0x31] as const; // "SDX1"
 const FORMAT_VERSION = 1;
 const HEADER_SIZE = 14;
-const DEFAULT_SECRET = 'shotdrop-sdx-v1-2026';
-
-const MIME_TO_CODE: Record<string, number> = {
-  'image/jpeg': 1,
-  'image/png': 2,
-  'image/webp': 3,
-  'image/heic': 4,
-  'image/heif': 5,
-};
-
-const CODE_TO_MIME: Record<number, string> = {
-  1: 'image/jpeg',
-  2: 'image/png',
-  3: 'image/webp',
-  4: 'image/heic',
-  5: 'image/heif',
-};
-
-function hashSecretFnv1a(secret: string): number {
-  let hash = 0x811c9dc5;
-  for (let i = 0; i < secret.length; i++) {
-    hash ^= secret.charCodeAt(i);
-    hash = Math.imul(hash, 0x01000193) >>> 0;
-  }
-  return hash || 0x9e3779b9;
-}
+const DEFAULT_SECRET = SDX_DEFAULT_SECRET;
 
 function xorKeystream(
   src: Uint8Array,
@@ -46,10 +29,7 @@ function xorKeystream(
 
   let i = 0;
   while (i + 3 < len) {
-    state ^= (state << 13) >>> 0;
-    state ^= state >>> 17;
-    state ^= (state << 5) >>> 0;
-    state = state >>> 0;
+    state = nextXorState(state);
     dst[dstOffset + i] = src[srcOffset + i] ^ (state & 0xff);
     dst[dstOffset + i + 1] = src[srcOffset + i + 1] ^ ((state >>> 8) & 0xff);
     dst[dstOffset + i + 2] = src[srcOffset + i + 2] ^ ((state >>> 16) & 0xff);
@@ -57,10 +37,7 @@ function xorKeystream(
     i += 4;
   }
   if (i < len) {
-    state ^= (state << 13) >>> 0;
-    state ^= state >>> 17;
-    state ^= (state << 5) >>> 0;
-    state = state >>> 0;
+    state = nextXorState(state);
     let shift = 0;
     while (i < len) {
       dst[dstOffset + i] = src[srcOffset + i] ^ ((state >>> shift) & 0xff);
@@ -92,7 +69,7 @@ export function encodeSdxBytes(rawBytes: Uint8Array, mimeType: string): Uint8Arr
   out[2] = MAGIC[2];
   out[3] = MAGIC[3];
   out[4] = FORMAT_VERSION;
-  out[5] = MIME_TO_CODE[mimeType] ?? 1;
+  out[5] = mimeToCode(mimeType);
   out[6] = s0;
   out[7] = s1;
   out[8] = s2;
@@ -176,7 +153,7 @@ export async function resolvePhotoObjectUrl(imageUrl: string): Promise<string> {
         return imageUrl;
       }
 
-      const mime = CODE_TO_MIME[buf[5]] ?? 'image/jpeg';
+      const mime = codeToMimeType(buf[5]);
       const expectedLen =
         (buf[10] | (buf[11] << 8) | (buf[12] << 16) | (buf[13] << 24)) >>> 0;
       const payloadLen = Math.min(expectedLen, buf.length - HEADER_SIZE);

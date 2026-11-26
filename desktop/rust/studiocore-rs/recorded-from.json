@@ -1,0 +1,17 @@
+{
+  "unit": "src/lib/studioCore.ts",
+  "files": 1,
+  "fingerprint": "541a186e849af0d9",
+  "coverage": {
+    "lines": 130,
+    "reached": 130,
+    "files": [
+      {
+        "file": "src/lib/studioCore.ts",
+        "lines": 130,
+        "reached": 130,
+        "missed": ""
+      }
+    ]
+  }
+}
