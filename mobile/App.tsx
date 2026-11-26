@@ -55,7 +55,6 @@ import { DeletingSpinnerModal } from './src/components/DeletingSpinnerModal';
 import { JoinSessionModal } from './src/components/JoinSessionModal';
 import { SessionSwitcherModal } from './src/components/SessionSwitcherModal';
 import { SessionScheduleModal } from './src/components/SessionScheduleModal';
-import { UrlConfigModal } from './src/components/UrlConfigModal';
 import { ToastBanner } from './src/components/ToastBanner';
 
 // Styles & Tokens
@@ -262,14 +261,6 @@ export default function App() {
     teamMemberCount,
     webOrigin,
     webOriginRef,
-    isUrlModalVisible,
-    setIsUrlModalVisible,
-    draftWebOrigin,
-    setDraftWebOrigin,
-    supabaseReady,
-    draftAnonKey,
-    setDraftAnonKey,
-    handleSaveWebOrigin,
     ensureActiveSession,
     switchSession,
     createNewSession,
@@ -292,11 +283,6 @@ export default function App() {
     },
   });
   clearLocalSessionsRef.current = clearLocalSessions;
-
-  const handleRequestConfigureSupabase = useCallback(() => {
-    setDraftWebOrigin(webOriginRef.current);
-    setIsUrlModalVisible(true);
-  }, [setDraftWebOrigin, setIsUrlModalVisible, webOriginRef]);
 
   // Photo Sync Hook
   const {
@@ -341,7 +327,6 @@ export default function App() {
     webOriginRef,
     ensureActiveSession,
     onShowToast: showToast,
-    onRequestConfigureSupabase: handleRequestConfigureSupabase,
     isOtgLiveEnabled: isOtgLiveEnabled && Boolean(authUser),
     otgDirectoryUri,
     usbCameraConnected: usbCameraStatus.connected && Boolean(authUser),
@@ -896,7 +881,6 @@ export default function App() {
             themePref={themePref}
             themeVersion={themeVersion}
             webOrigin={webOrigin}
-            supabaseReady={supabaseReady}
             statusWidgetPrefs={statusWidgetPrefs}
             statusWidgetCaps={statusWidgetCaps}
             liveWidgetPayload={liveWidgetPayload}
@@ -906,7 +890,6 @@ export default function App() {
             onSyncWidgetNow={syncWidgetNow}
             onRequestNotificationAccess={requestNotificationAccess}
             onPinHomeWidget={pinHomeWidget}
-            onOpenServerConfig={handleRequestConfigureSupabase}
             onSelectThemeMode={setThemeMode}
             onSelectThemeAccent={setThemeAccent}
             onResetTheme={resetTheme}
@@ -1097,18 +1080,6 @@ export default function App() {
         androidBottomInset={androidBottomInset}
         onSaveSchedule={updateSessionAutoEnd}
         onClose={() => setIsScheduleModalVisible(false)}
-      />
-
-      {/* Server & Web Origin Configuration Sheet */}
-      <UrlConfigModal
-        visible={isUrlModalVisible}
-        draftWebOrigin={draftWebOrigin}
-        draftAnonKey={draftAnonKey}
-        supabaseReady={supabaseReady}
-        onChangeDraftWebOrigin={setDraftWebOrigin}
-        onChangeDraftAnonKey={setDraftAnonKey}
-        onSave={() => void handleSaveWebOrigin()}
-        onClose={() => setIsUrlModalVisible(false)}
       />
 
       {/* Deleting Spinner Modal */}

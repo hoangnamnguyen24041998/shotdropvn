@@ -4,12 +4,8 @@ import * as FileSystem from 'expo-file-system/legacy';
 import type { ActiveSession, UserEntitlements } from '../types';
 import {
   GUEST_WEB_ORIGIN,
-  getRuntimeSupabaseAnonKey,
   getSupabaseClient,
   isSupabaseReady,
-  isUsablePublicWebOrigin,
-  isValidAnonKey,
-  setRuntimeSupabaseAnonKey,
 } from '../lib/supabase';
 import { getBackendConfig, updateBackendConfig } from '../config/backendConfig';
 import {
@@ -19,7 +15,6 @@ import {
 import { formatAutoEndDateTime } from '../lib/sessionSchedule';
 import { isTeamCollaboratorSession } from '../lib/teamCodeHelpers';
 
-const SUPABASE_KEY_FILE = 'shotdrop_supabase_anon_key.txt';
 const ACTIVE_SESSION_FILE = 'shotdrop_active_session.json';
 const SESSIONS_V2_FILE = 'shotdrop_sessions_v2.json';
 
@@ -70,19 +65,9 @@ export function useActiveSession(options?: {
   const [leavingSession, setLeavingSession] = useState<boolean>(false);
   const [teamMemberCount, setTeamMemberCount] = useState<number>(1);
 
-  // Web Origin Configuration
-  const [webOrigin, setWebOrigin] = useState<string>(GUEST_WEB_ORIGIN);
-  const [isUrlModalVisible, setIsUrlModalVisible] = useState<boolean>(false);
-  const [draftWebOrigin, setDraftWebOrigin] = useState<string>(GUEST_WEB_ORIGIN);
+  // Fixed build-time Guest Web Origin (never user-editable in app UI)
+  const webOrigin = GUEST_WEB_ORIGIN;
   const webOriginRef = useRef<string>(GUEST_WEB_ORIGIN);
-
-  // Supabase Anon Key
-  const [supabaseReady, setSupabaseReady] = useState<boolean>(() =>
-    isSupabaseReady()
-  );
-  const [draftAnonKey, setDraftAnonKey] = useState<string>(() =>
-    getRuntimeSupabaseAnonKey()
-  );
 
   useEffect(() => {
     activeSessionRef.current = activeSession;
@@ -158,24 +143,9 @@ export function useActiveSession(options?: {
     }
   }, [clearLocalSessions, options?.ownerId]);
 
-  // Load saved anon key and restore any un-ended active sessions verified against Supabase when authenticated
+  // Restore any un-ended active sessions verified against Supabase when authenticated
   useEffect(() => {
-    async function initKeyAndRestoreSession() {
-      try {
-        const keyPath = `${FileSystem.documentDirectory ?? ''}${SUPABASE_KEY_FILE}`;
-        const info = await FileSystem.getInfoAsync(keyPath);
-        if (info.exists) {
-          const saved = (await FileSystem.readAsStringAsync(keyPath)).trim();
-          if (isValidAnonKey(saved)) {
-            setRuntimeSupabaseAnonKey(saved);
-            setDraftAnonKey(saved);
-            setSupabaseReady(isSupabaseReady());
-          }
-        }
-      } catch {
-        // Ignore read error
-      }
-
+    async function restoreSessions() {
       if (!options?.ownerId) {
         return;
       }
@@ -272,82 +242,8 @@ export function useActiveSession(options?: {
         // Keep clean standby state if restore check fails
       }
     }
-    void initKeyAndRestoreSession();
+    void restoreSessions();
   }, [options?.ownerId, persistSessionsState]);
-
-  // Load saved web origin (discarding legacy trycloudflare/localhost/dead render URLs)
-  useEffect(() => {
-    async function loadSavedWebOrigin() {
-      try {
-        const configPath = `${FileSystem.documentDirectory ?? ''}shotdrop_web_origin.txt`;
-        const info = await FileSystem.getInfoAsync(configPath);
-        if (info.exists) {
-          const saved = (await FileSystem.readAsStringAsync(configPath))
-            .trim()
-            .replace(/\/$/, '');
-          if (isUsablePublicWebOrigin(saved)) {
-            setWebOrigin(saved);
-            setDraftWebOrigin(saved);
-            webOriginRef.current = saved;
-            return;
-          }
-          await FileSystem.deleteAsync(configPath, { idempotent: true });
-        }
-      } catch {
-        // Ignore read/delete error and keep production default
-      }
-
-      setWebOrigin(GUEST_WEB_ORIGIN);
-      setDraftWebOrigin(GUEST_WEB_ORIGIN);
-      webOriginRef.current = GUEST_WEB_ORIGIN;
-    }
-    void loadSavedWebOrigin();
-  }, []);
-
-  const handleSaveWebOrigin = async () => {
-    const cleaned = draftWebOrigin.trim().replace(/\/$/, '');
-    if (!cleaned.startsWith('http://') && !cleaned.startsWith('https://')) {
-      Alert.alert(
-        'URL không hợp lệ',
-        'Vui lòng nhập URL bắt đầu bằng https:// (ví dụ: https://your-web-domain.vercel.app)'
-      );
-      return;
-    }
-
-    const cleanedKey = draftAnonKey.trim();
-    if (cleanedKey && !isValidAnonKey(cleanedKey)) {
-      Alert.alert(
-        'Anon Key không hợp lệ',
-        'Vui lòng dán đúng khoá "anon public" (bắt đầu bằng eyJ...) hoặc "Publishable key" (sb_publishable_...) từ Supabase Dashboard.'
-      );
-      return;
-    }
-
-    if (cleanedKey) {
-      setRuntimeSupabaseAnonKey(cleanedKey);
-      setSupabaseReady(isSupabaseReady());
-      try {
-        const keyPath = `${FileSystem.documentDirectory ?? ''}${SUPABASE_KEY_FILE}`;
-        await FileSystem.writeAsStringAsync(keyPath, cleanedKey);
-      } catch {
-        // Ignore write error
-      }
-    }
-
-    setWebOrigin(cleaned);
-    setDraftWebOrigin(cleaned);
-    webOriginRef.current = cleaned;
-    setIsUrlModalVisible(false);
-
-    try {
-      const configPath = `${FileSystem.documentDirectory ?? ''}shotdrop_web_origin.txt`;
-      await FileSystem.writeAsStringAsync(configPath, cleaned);
-    } catch {
-      // Ignore write error
-    }
-
-    options?.onShowToast?.('success', `Đã cập nhật URL Web: ${cleaned}`);
-  };
 
   const ensureActiveSession = useCallback(
     async (forceNew = false, customTitle?: string): Promise<ActiveSession> => {
@@ -842,14 +738,6 @@ export function useActiveSession(options?: {
     teamMemberCount,
     webOrigin,
     webOriginRef,
-    isUrlModalVisible,
-    setIsUrlModalVisible,
-    draftWebOrigin,
-    setDraftWebOrigin,
-    supabaseReady,
-    draftAnonKey,
-    setDraftAnonKey,
-    handleSaveWebOrigin,
     ensureActiveSession,
     switchSession,
     createNewSession,

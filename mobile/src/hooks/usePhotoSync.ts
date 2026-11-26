@@ -132,7 +132,6 @@ interface UsePhotoSyncOptions {
   webOriginRef: React.MutableRefObject<string>;
   ensureActiveSession: (forceNew?: boolean) => Promise<ActiveSession>;
   onShowToast: (type: 'success' | 'error' | 'info', message: string) => void;
-  onRequestConfigureSupabase: () => void;
   isOtgLiveEnabled: boolean;
   otgDirectoryUri: string | null;
   usbCameraConnected: boolean;
@@ -145,7 +144,6 @@ export function usePhotoSync({
   webOriginRef,
   ensureActiveSession,
   onShowToast,
-  onRequestConfigureSupabase,
   isOtgLiveEnabled,
   otgDirectoryUri,
   usbCameraConnected,
@@ -153,8 +151,6 @@ export function usePhotoSync({
 }: UsePhotoSyncOptions) {
   const onShowToastRef = useRef(onShowToast);
   onShowToastRef.current = onShowToast;
-  const onRequestConfigureSupabaseRef = useRef(onRequestConfigureSupabase);
-  onRequestConfigureSupabaseRef.current = onRequestConfigureSupabase;
 
   // Strictly contains ONLY photos verified as uploaded in the current session
   const [recentPhotos, setRecentPhotos] = useState<LocalPhotoItem[]>([]);
@@ -695,13 +691,10 @@ export function usePhotoSync({
         console.error('[ShotDropVN] Upload to Supabase failed:', err);
         setStatusMessage(`Lỗi: ${msg}`);
         if (err instanceof SupabaseNotConfiguredError) {
-          Alert.alert('Chưa cấu hình Supabase', msg, [
-            { text: 'Để sau', style: 'cancel' },
-            {
-              text: 'Nhập Anon Key',
-              onPress: () => onRequestConfigureSupabaseRef.current(),
-            },
-          ]);
+          onShowToastRef.current(
+            'error',
+            'Không thể kết nối máy chủ lưu trữ. Vui lòng thử lại sau.'
+          );
         } else {
           onShowToastRef.current('error', `Lỗi tạo phiên/upload: ${msg}`);
         }

@@ -23,7 +23,6 @@ import {
   PaletteIcon,
   QrViewfinderIcon,
   RefreshIcon,
-  ServerLinkIcon,
   ShieldCheckIcon,
   SparklesIcon,
   UserProfileIcon,
@@ -97,7 +96,6 @@ interface SettingsTabScreenProps {
   themePref: ThemePreference;
   themeVersion: number;
   webOrigin: string;
-  supabaseReady: boolean;
   statusWidgetPrefs: StatusWidgetPreferences;
   statusWidgetCaps: LiveSessionWidgetCapabilities;
   liveWidgetPayload: LiveSessionWidgetPayload;
@@ -107,7 +105,6 @@ interface SettingsTabScreenProps {
   onSyncWidgetNow: () => Promise<void>;
   onRequestNotificationAccess: () => Promise<boolean>;
   onPinHomeWidget: () => Promise<boolean>;
-  onOpenServerConfig: () => void;
   onSelectThemeMode: (mode: ThemeModeId) => void;
   onSelectThemeAccent: (accentId: ThemeAccentId, customHex?: string) => void;
   onResetTheme: () => void;
@@ -158,7 +155,6 @@ export const SettingsTabScreen: React.FC<SettingsTabScreenProps> = ({
   themePref,
   themeVersion,
   webOrigin,
-  supabaseReady,
   statusWidgetPrefs,
   statusWidgetCaps,
   liveWidgetPayload,
@@ -168,7 +164,6 @@ export const SettingsTabScreen: React.FC<SettingsTabScreenProps> = ({
   onSyncWidgetNow,
   onRequestNotificationAccess,
   onPinHomeWidget,
-  onOpenServerConfig,
   onSelectThemeMode,
   onSelectThemeAccent,
   onResetTheme,
@@ -330,10 +325,6 @@ export const SettingsTabScreen: React.FC<SettingsTabScreenProps> = ({
       </View>
     );
   };
-
-  const cleanWebHost = (webOrigin || '')
-    .replace(/^https?:\/\//, '')
-    .replace(/\/+$/, '');
 
   return (
     <KeyboardAvoidingView
@@ -630,30 +621,10 @@ export const SettingsTabScreen: React.FC<SettingsTabScreenProps> = ({
               </View>
             </View>
 
-            {/* Section 5: System, Server & Updates */}
+            {/* Section 5: System & Updates */}
             <View style={s.groupBlock}>
               <Text style={s.sectionTitle}>Hệ thống & Cập nhật</Text>
               <View style={s.insetGroup}>
-                <Pressable
-                  onPress={onOpenServerConfig}
-                  accessibilityRole="button"
-                  style={({ pressed }) => [s.rowItem, pressed && s.rowPressed]}
-                >
-                  <View style={s.rowIconWrap}>
-                    <ServerLinkIcon size={17} color={colors.textPrimary} />
-                  </View>
-                  <View style={s.rowTextCol}>
-                    <Text style={s.rowTitle}>Máy chủ & Địa chỉ Web QR</Text>
-                    <Text style={s.rowSubtitle} numberOfLines={1}>
-                      {cleanWebHost || 'Chưa cấu hình'} •{' '}
-                      {supabaseReady ? 'Supabase OK' : 'Thiếu Key'}
-                    </Text>
-                  </View>
-                  <ChevronRightIcon size={16} color={colors.textMuted} />
-                </Pressable>
-
-                <View style={s.insetDivider} />
-
                 <Pressable
                   onPress={ctrl.handleOtaActionPress}
                   disabled={otaBusy}
