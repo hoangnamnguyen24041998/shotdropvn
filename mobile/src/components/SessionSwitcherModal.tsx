@@ -9,9 +9,10 @@ import {
   View,
 } from 'react-native';
 import { AppDragSheet } from './AppDragSheet';
-import { CloseIcon } from './Icons';
+import { CloseIcon, TeamUsersIcon } from './Icons';
 import { colors, radii, spacing } from '../theme/tokens';
 import { formatAutoEndDateTime } from '../lib/sessionSchedule';
+import { isTeamCollaboratorSession } from '../lib/teamCodeHelpers';
 import type { ActiveSession, UserEntitlements } from '../types';
 
 const SESSION_SNAP_POINTS = [0.72, 0.88];
@@ -20,6 +21,7 @@ interface SessionSwitcherModalProps {
   visible: boolean;
   sessions: ActiveSession[];
   activeSessionId: string | null;
+  currentUserId?: string | null;
   entitlements: UserEntitlements;
   isAuthenticated?: boolean;
   busy?: boolean;
@@ -27,6 +29,7 @@ interface SessionSwitcherModalProps {
   themeVersion?: number;
   onSelectSession: (sessionId: string) => void;
   onCreateSession: (eventName?: string) => Promise<void>;
+  onOpenJoinModal?: () => void;
   onEndSession?: (sessionId: string) => Promise<void>;
   onClose: () => void;
 }
@@ -35,6 +38,7 @@ export const SessionSwitcherModal: React.FC<SessionSwitcherModalProps> = ({
   visible,
   sessions,
   activeSessionId,
+  currentUserId = null,
   entitlements,
   isAuthenticated = false,
   busy = false,
@@ -42,6 +46,7 @@ export const SessionSwitcherModal: React.FC<SessionSwitcherModalProps> = ({
   themeVersion = 0,
   onSelectSession,
   onCreateSession,
+  onOpenJoinModal,
   onEndSession,
   onClose,
 }) => {
@@ -137,6 +142,28 @@ export const SessionSwitcherModal: React.FC<SessionSwitcherModalProps> = ({
             </Pressable>
           </View>
 
+          {onOpenJoinModal && (
+            <Pressable
+              onPress={() => {
+                onClose();
+                setTimeout(() => onOpenJoinModal(), 120);
+              }}
+              disabled={busy || creating}
+              accessibilityRole="button"
+              accessibilityLabel="Nhập mã tham gia phiên chụp chung của đồng đội"
+              style={({ pressed }) => [
+                sheetStyles.joinTeamBannerBtn,
+                (busy || creating) && sheetStyles.disabled,
+                pressed && sheetStyles.pressed,
+              ]}
+            >
+              <TeamUsersIcon size={16} color={colors.liveDark} />
+              <Text style={sheetStyles.joinTeamBannerText}>
+                Tham gia phiên của đồng đội bằng mã Team
+              </Text>
+            </Pressable>
+          )}
+
           <ScrollView
             style={sheetStyles.listScroll}
             contentContainerStyle={sheetStyles.listContent}
@@ -149,6 +176,10 @@ export const SessionSwitcherModal: React.FC<SessionSwitcherModalProps> = ({
             ) : (
               sessions.map((item) => {
                 const isSelected = item.id === activeSessionId;
+                const isCollaborator = isTeamCollaboratorSession(
+                  item,
+                  currentUserId
+                );
                 return (
                   <Pressable
                     key={item.id}
@@ -183,8 +214,9 @@ export const SessionSwitcherModal: React.FC<SessionSwitcherModalProps> = ({
                         ]}
                       >
                         #{item.qr_code_hash}
+                        {isCollaborator ? ' • Chụp chung Team' : ''}
                         {item.pairing_code
-                          ? ` • Mã Desktop: ${item.pairing_code}`
+                          ? ` • Mã: ${item.pairing_code}`
                           : ''}
                         {item.auto_end_at
                           ? ` • Tự kết thúc ${formatAutoEndDateTime(item.auto_end_at)}`
@@ -205,7 +237,11 @@ export const SessionSwitcherModal: React.FC<SessionSwitcherModalProps> = ({
                         disabled={busy || endingId === item.id}
                         hitSlop={6}
                         accessibilityRole="button"
-                        accessibilityLabel={`Kết thúc ${item.event_name}`}
+                        accessibilityLabel={
+                          isCollaborator
+                            ? `Rời phiên ${item.event_name}`
+                            : `Kết thúc ${item.event_name}`
+                        }
                         style={({ pressed }) => [
                           sheetStyles.endItemBtn,
                           isSelected && sheetStyles.endItemBtnOnDark,
@@ -219,7 +255,11 @@ export const SessionSwitcherModal: React.FC<SessionSwitcherModalProps> = ({
                             isSelected && sheetStyles.endItemBtnTextOnDark,
                           ]}
                         >
-                          {endingId === item.id ? '...' : 'Kết thúc'}
+                          {endingId === item.id
+                            ? '...'
+                            : isCollaborator
+                              ? 'Rời phiên'
+                              : 'Kết thúc'}
                         </Text>
                       </Pressable>
                     )}
@@ -310,6 +350,24 @@ function createSheetStyles() {
     fontSize: 13,
     fontWeight: '700',
     color: colors.textInverse,
+  },
+  joinTeamBannerBtn: {
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: radii.md,
+    backgroundColor: colors.liveSoft,
+    borderWidth: 1,
+    borderColor: colors.liveBorder,
+  },
+  joinTeamBannerText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: colors.liveDark,
   },
   listScroll: {
     maxHeight: 280,

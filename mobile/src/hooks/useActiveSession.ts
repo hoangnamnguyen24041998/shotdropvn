@@ -5,17 +5,19 @@ import type { ActiveSession, UserEntitlements } from '../types';
 import {
   GUEST_WEB_ORIGIN,
   getRuntimeSupabaseAnonKey,
+  getSupabaseClient,
   isSupabaseReady,
   isUsablePublicWebOrigin,
   isValidAnonKey,
   setRuntimeSupabaseAnonKey,
 } from '../lib/supabase';
-import { updateBackendConfig } from '../config/backendConfig';
+import { getBackendConfig, updateBackendConfig } from '../config/backendConfig';
 import {
   SupabaseNotConfiguredError,
   getStorageAdapter,
 } from '../services/storageRepository';
 import { formatAutoEndDateTime } from '../lib/sessionSchedule';
+import { isTeamCollaboratorSession } from '../lib/teamCodeHelpers';
 
 const SUPABASE_KEY_FILE = 'shotdrop_supabase_anon_key.txt';
 const ACTIVE_SESSION_FILE = 'shotdrop_active_session.json';
@@ -64,6 +66,9 @@ export function useActiveSession(options?: {
   const prevOwnerIdRef = useRef<string | null>(options?.ownerId ?? null);
   const [endingSession, setEndingSession] = useState<boolean>(false);
   const endingSessionRef = useRef<boolean>(false);
+  const [joiningSession, setJoiningSession] = useState<boolean>(false);
+  const [leavingSession, setLeavingSession] = useState<boolean>(false);
+  const [teamMemberCount, setTeamMemberCount] = useState<number>(1);
 
   // Web Origin Configuration
   const [webOrigin, setWebOrigin] = useState<string>(GUEST_WEB_ORIGIN);
@@ -200,6 +205,12 @@ export function useActiveSession(options?: {
               return {
                 ...live,
                 pairing_code: live.pairing_code ?? item.pairing_code ?? null,
+                joined_via_code: Boolean(
+                  item.joined_via_code ||
+                    (live.owner_id &&
+                      options?.ownerId &&
+                      live.owner_id !== options.ownerId)
+                ),
               };
             })
           );
@@ -238,12 +249,22 @@ export function useActiveSession(options?: {
 
         const restored = await getStorageAdapter().getSessionById(parsed.id);
         if (restored) {
-          sessionsRef.current = [restored];
-          setSessions([restored]);
-          activeSessionRef.current = restored;
-          setActiveSession(restored);
-          await persistSessionsState([restored], restored.id);
-          onSessionRestoredRef.current?.(restored);
+          const hydrated: ActiveSession = {
+            ...restored,
+            pairing_code: restored.pairing_code ?? parsed.pairing_code ?? null,
+            joined_via_code: Boolean(
+              parsed.joined_via_code ||
+                (restored.owner_id &&
+                  options?.ownerId &&
+                  restored.owner_id !== options.ownerId)
+            ),
+          };
+          sessionsRef.current = [hydrated];
+          setSessions([hydrated]);
+          activeSessionRef.current = hydrated;
+          setActiveSession(hydrated);
+          await persistSessionsState([hydrated], hydrated.id);
+          onSessionRestoredRef.current?.(hydrated);
         } else {
           await FileSystem.deleteAsync(sessionPath, { idempotent: true });
         }
@@ -423,12 +444,122 @@ export function useActiveSession(options?: {
     [ensureActiveSession]
   );
 
+  const leaveTeamSession = useCallback(
+    async (targetSessionId?: string) => {
+      const target = targetSessionId
+        ? sessionsRef.current.find((s) => s.id === targetSessionId) ?? null
+        : activeSessionRef.current;
+      if (!target || endingSessionRef.current) return;
+
+      endingSessionRef.current = true;
+      setLeavingSession(true);
+      try {
+        await getStorageAdapter().leaveJoinedSession(target.id);
+
+        const remaining = sessionsRef.current.filter((s) => s.id !== target.id);
+        const currentActive = activeSessionRef.current;
+        const leftWasActive = currentActive?.id === target.id;
+        const nextActive = leftWasActive ? remaining[0] ?? null : currentActive;
+
+        sessionsRef.current = remaining;
+        setSessions(remaining);
+        activeSessionRef.current = nextActive;
+        setActiveSession(nextActive);
+        await persistSessionsState(remaining, nextActive?.id ?? null);
+
+        if (!nextActive) {
+          setTeamMemberCount(1);
+          onSessionEndedRef.current?.();
+        } else if (leftWasActive) {
+          onSessionRestoredRef.current?.(nextActive);
+        }
+
+        onShowToastRef.current?.(
+          'info',
+          `Đã rời phiên chụp chung #${target.qr_code_hash} (QR của chủ phòng vẫn giữ nguyên).`
+        );
+      } finally {
+        endingSessionRef.current = false;
+        setLeavingSession(false);
+      }
+    },
+    [persistSessionsState]
+  );
+
+  const joinSessionByCode = useCallback(
+    async (rawCode: string): Promise<ActiveSession> => {
+      if (!ownerIdRef.current) {
+        throw new Error(
+          'Vui lòng đăng nhập tài khoản để tham gia phiên chụp chung.'
+        );
+      }
+      setJoiningSession(true);
+      try {
+        const matched = await getStorageAdapter().joinSessionByCode(rawCode);
+        const existingLocal = sessionsRef.current.find(
+          (s) => s.id === matched.id
+        );
+        const keepAsHost = Boolean(
+          existingLocal &&
+            !existingLocal.joined_via_code &&
+            matched.owner_id &&
+            matched.owner_id === ownerIdRef.current
+        );
+
+        const joinedSession: ActiveSession = {
+          ...matched,
+          joined_via_code: !keepAsHost,
+        };
+
+        const isPro = planRef.current === 'pro';
+        const nextList = isPro
+          ? [
+              joinedSession,
+              ...sessionsRef.current.filter((s) => s.id !== joinedSession.id),
+            ]
+          : [joinedSession];
+
+        sessionsRef.current = nextList;
+        setSessions(nextList);
+        activeSessionRef.current = joinedSession;
+        setActiveSession(joinedSession);
+        await persistSessionsState(nextList, joinedSession.id);
+
+        onSessionRestoredRef.current?.(joinedSession);
+        const count = await getStorageAdapter().getSessionTeamCount(
+          joinedSession.id
+        );
+        setTeamMemberCount(count);
+
+        onShowToastRef.current?.(
+          'success',
+          keepAsHost
+            ? `Đang ở phiên #${joinedSession.qr_code_hash}`
+            : `Đã ghép vào QR #${joinedSession.qr_code_hash} — ảnh sẽ đẩy chung vào phiên này!`
+        );
+        return joinedSession;
+      } finally {
+        setJoiningSession(false);
+      }
+    },
+    [persistSessionsState]
+  );
+
   const endTargetSession = useCallback(
     async (
       sessionToEnd: ActiveSession | null,
       opts?: { autoTriggered?: boolean }
     ) => {
       if (endingSessionRef.current) return;
+
+      // Safety: if current device joined as a collaborator, detach cleanly without deleting host's QR
+      if (
+        sessionToEnd &&
+        isTeamCollaboratorSession(sessionToEnd, ownerIdRef.current)
+      ) {
+        await leaveTeamSession(sessionToEnd.id);
+        return;
+      }
 
       endingSessionRef.current = true;
       setEndingSession(true);
@@ -568,6 +699,125 @@ export function useActiveSession(options?: {
     return () => clearInterval(timer);
   }, [endTargetSession, hasScheduledSession]);
 
+  // Realtime team sync: watch active session member count & remote session termination/updates
+  useEffect(() => {
+    const activeId = activeSession?.id;
+    if (!activeId || !isSupabaseReady()) {
+      setTeamMemberCount(1);
+      return;
+    }
+
+    let cancelled = false;
+    const refreshCount = async () => {
+      const cnt = await getStorageAdapter().getSessionTeamCount(activeId);
+      if (!cancelled) {
+        setTeamMemberCount(cnt);
+      }
+    };
+    void refreshCount();
+
+    if (getBackendConfig().provider !== 'supabase') {
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    const client = getSupabaseClient();
+    const channel = client
+      .channel(`mobile_team_session_${activeId}`)
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'session_members',
+          filter: `session_id=eq.${activeId}`,
+        },
+        () => {
+          void refreshCount();
+        }
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'sessions',
+          filter: `id=eq.${activeId}`,
+        },
+        (payload) => {
+          if (cancelled || endingSessionRef.current) return;
+          const isDeleted = payload.eventType === 'DELETE';
+          const updatedRow = (payload.new ?? null) as
+            | (Partial<ActiveSession> & {
+                is_active?: boolean;
+                ended_at?: string | null;
+              })
+            | null;
+          const isEnded =
+            isDeleted ||
+            updatedRow?.is_active === false ||
+            updatedRow?.ended_at != null;
+
+          if (isEnded) {
+            const endedHash =
+              activeSessionRef.current?.qr_code_hash || '';
+            const remaining = sessionsRef.current.filter(
+              (s) => s.id !== activeId
+            );
+            const nextActive = remaining[0] ?? null;
+            sessionsRef.current = remaining;
+            setSessions(remaining);
+            activeSessionRef.current = nextActive;
+            setActiveSession(nextActive);
+            void persistSessionsState(remaining, nextActive?.id ?? null);
+            if (!nextActive) {
+              setTeamMemberCount(1);
+              onSessionEndedRef.current?.();
+            } else {
+              onSessionRestoredRef.current?.(nextActive);
+            }
+            onShowToastRef.current?.(
+              'info',
+              `Phiên QR #${endedHash} đã được chủ phòng kết thúc.`
+            );
+            return;
+          }
+
+          if (updatedRow && payload.eventType === 'UPDATE') {
+            const nextList = sessionsRef.current.map((s) =>
+              s.id === activeId
+                ? {
+                    ...s,
+                    event_name: updatedRow.event_name ?? s.event_name,
+                    auto_end_at:
+                      updatedRow.auto_end_at !== undefined
+                        ? updatedRow.auto_end_at
+                        : s.auto_end_at,
+                    pairing_code: updatedRow.pairing_code ?? s.pairing_code,
+                  }
+                : s
+            );
+            sessionsRef.current = nextList;
+            setSessions(nextList);
+            if (activeSessionRef.current?.id === activeId) {
+              const merged =
+                nextList.find((s) => s.id === activeId) ??
+                activeSessionRef.current;
+              activeSessionRef.current = merged;
+              setActiveSession(merged);
+            }
+          }
+        }
+      )
+      .subscribe();
+
+    return () => {
+      cancelled = true;
+      void client.removeChannel(channel);
+    };
+  }, [activeSession?.id, persistSessionsState]);
+
   const handleEndSession = useCallback(async () => {
     const sessionToEnd = activeSessionRef.current;
     await endTargetSession(sessionToEnd);
@@ -587,6 +837,9 @@ export function useActiveSession(options?: {
     activeSession,
     activeSessionRef,
     endingSession,
+    joiningSession,
+    leavingSession,
+    teamMemberCount,
     webOrigin,
     webOriginRef,
     isUrlModalVisible,
@@ -600,6 +853,8 @@ export function useActiveSession(options?: {
     ensureActiveSession,
     switchSession,
     createNewSession,
+    joinSessionByCode,
+    leaveTeamSession,
     updateSessionAutoEnd,
     handleEndSession,
     endSessionById,

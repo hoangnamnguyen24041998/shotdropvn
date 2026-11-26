@@ -1,5 +1,8 @@
 package vn.shotdrop.mobile
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
@@ -77,6 +80,13 @@ class ShotDropRustCoreModule(reactContext: ReactApplicationContext) :
       }
     }
     return sb.toString()
+  }
+
+  @ReactMethod
+  fun copyText(text: String) {
+    val clipboard =
+      reactApplicationContext.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+    clipboard?.setPrimaryClip(ClipData.newPlainText("ShotDropVN", text))
   }
 
   @ReactMethod

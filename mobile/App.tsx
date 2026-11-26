@@ -46,6 +46,7 @@ import { SelectionFloatingBar } from './src/components/SelectionFloatingBar';
 import { SelectionMenuModal } from './src/components/SelectionMenuModal';
 import { CameraOtgPickerModal } from './src/components/CameraOtgPickerModal';
 import { DeletingSpinnerModal } from './src/components/DeletingSpinnerModal';
+import { JoinSessionModal } from './src/components/JoinSessionModal';
 import { SessionSwitcherModal } from './src/components/SessionSwitcherModal';
 import { SessionScheduleModal } from './src/components/SessionScheduleModal';
 import { UserMenuModal } from './src/components/UserMenuModal';
@@ -137,6 +138,7 @@ export default function App() {
   isUserMenuVisibleRef.current = isUserMenuVisible;
   const [isSessionSwitcherVisible, setIsSessionSwitcherVisible] =
     useState<boolean>(false);
+  const [isJoinModalVisible, setIsJoinModalVisible] = useState<boolean>(false);
   const [isScheduleModalVisible, setIsScheduleModalVisible] =
     useState<boolean>(false);
   const [androidBottomInset, setAndroidBottomInset] = useState<number>(
@@ -203,6 +205,9 @@ export default function App() {
     activeSession,
     activeSessionRef,
     endingSession,
+    joiningSession,
+    leavingSession,
+    teamMemberCount,
     webOrigin,
     webOriginRef,
     isUrlModalVisible,
@@ -216,6 +221,8 @@ export default function App() {
     ensureActiveSession,
     switchSession,
     createNewSession,
+    joinSessionByCode,
+    leaveTeamSession,
     updateSessionAutoEnd,
     handleEndSession,
     endSessionById,
@@ -277,6 +284,7 @@ export default function App() {
     restoreSessionPhotos,
     isPhotoUploaded,
   } = usePhotoSync({
+    activeSessionId: activeSession?.id ?? null,
     activeSessionRef,
     webOriginRef,
     ensureActiveSession,
@@ -457,8 +465,25 @@ export default function App() {
     setIsScheduleModalVisible(true);
   }, [activeSession, isProAccount, requireAuth, showToast]);
 
+  const handleOpenJoinTeamModal = useCallback(() => {
+    if (
+      !requireAuth(
+        "Vui lòng đăng nhập tài khoản để tham gia chụp chung cùng Team.",
+      )
+    ) {
+      return;
+    }
+    setIsJoinModalVisible(true);
+  }, [requireAuth]);
+
   const isActionBusy =
-    uploading || isDeletingPhotos || isSyncingCamera || endingSession || signingOut;
+    uploading ||
+    isDeletingPhotos ||
+    isSyncingCamera ||
+    endingSession ||
+    leavingSession ||
+    joiningSession ||
+    signingOut;
 
   const hasSelectedPhotos = selectedPhotoIds.length > 0;
   const listContentContainerStyle = useMemo(
@@ -539,6 +564,8 @@ export default function App() {
             {/* 1. Live QR Studio Deck */}
             <QrStudioDeck
               activeSession={activeSession}
+              currentUserId={authUser?.id ?? null}
+              teamMemberCount={teamMemberCount}
               sessionsCount={sessions.length}
               maxActiveSessions={entitlements.maxActiveSessions}
               isAuthenticated={Boolean(authUser)}
@@ -547,6 +574,7 @@ export default function App() {
               pulseAnim={pulseAnim}
               uploading={uploading}
               endingSession={endingSession}
+              leavingSession={leavingSession}
               busy={isActionBusy}
               isOtgConnected={isOtgConnected}
               statusMessage={statusMessage}
@@ -560,6 +588,7 @@ export default function App() {
                 }
                 handlePickUploadPhotos();
               }}
+              onOpenJoinModal={handleOpenJoinTeamModal}
               onOpenSessionSwitcher={() => {
                 if (
                   !requireAuth("Vui lòng đăng nhập để quản lý các phiên chụp.")
@@ -587,6 +616,13 @@ export default function App() {
                 }
                 void handleEndSession();
               }}
+              onLeaveTeamSession={() => {
+                if (!requireAuth("Vui lòng đăng nhập tài khoản.")) {
+                  return;
+                }
+                void leaveTeamSession();
+              }}
+              onCopySuccess={(msg) => showToast("success", msg, 1800)}
             />
 
             {/* 2. Uploaded Photos Section Header (placed right under QR section) */}
@@ -857,11 +893,25 @@ export default function App() {
         onClose={() => setIsGuideVisible(false)}
       />
 
+      {/* Join Shared Team QR Session Modal */}
+      <JoinSessionModal
+        visible={isJoinModalVisible}
+        joining={joiningSession}
+        currentSession={activeSession}
+        androidBottomInset={androidBottomInset}
+        themeVersion={themeVersion}
+        onJoinCode={async (code) => {
+          await joinSessionByCode(code);
+        }}
+        onClose={() => setIsJoinModalVisible(false)}
+      />
+
       {/* Multi-Session Switcher Modal */}
       <SessionSwitcherModal
         visible={isSessionSwitcherVisible}
         sessions={sessions}
         activeSessionId={activeSession?.id ?? null}
+        currentUserId={authUser?.id ?? null}
         entitlements={entitlements}
         isAuthenticated={Boolean(authUser)}
         busy={isActionBusy}
@@ -871,6 +921,7 @@ export default function App() {
         onCreateSession={async (name) => {
           await createNewSession(name);
         }}
+        onOpenJoinModal={handleOpenJoinTeamModal}
         onEndSession={async (id) => {
           await endSessionById(id);
         }}
