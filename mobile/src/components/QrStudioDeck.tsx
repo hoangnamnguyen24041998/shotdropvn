@@ -603,9 +603,9 @@ export const QrStudioDeck: React.FC<QrStudioDeckProps> = ({
                 </Text>
                 <Text
                   style={deckLocalStyles.standbyJoinSub}
-                  numberOfLines={1}
+                  numberOfLines={2}
                 >
-                  Nhập mã từ đồng đội → đẩy ảnh chung vào 1 QR đang mở
+                  Nhập mã đồng đội để đẩy ảnh chung QR
                 </Text>
               </View>
             </Pressable>

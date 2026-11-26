@@ -18,11 +18,12 @@ import {
   CheckIcon,
   ChevronRightIcon,
   CloseIcon,
+  DownloadTrayIcon,
+  ExternalLinkIcon,
   GoogleBrandIcon,
   PaletteIcon,
   QrViewfinderIcon,
   RefreshIcon,
-  ShieldCheckIcon,
   SparklesIcon,
   UserProfileIcon,
   WidgetGridIcon,
@@ -622,14 +623,19 @@ export const SettingsTabScreen: React.FC<SettingsTabScreenProps> = ({
               </View>
             </View>
 
-            {/* Section 5: System & Updates */}
+            {/* Section 5: App Updates */}
             <View style={s.groupBlock}>
-              <Text style={s.sectionTitle}>Hệ thống & Cập nhật</Text>
+              <Text style={s.sectionTitle}>Cập nhật ứng dụng</Text>
               <View style={s.insetGroup}>
                 <Pressable
                   onPress={ctrl.handleOtaActionPress}
                   disabled={otaBusy}
                   accessibilityRole="button"
+                  accessibilityLabel={
+                    isOtaUpdateReady
+                      ? 'Cài bản cập nhật ngay'
+                      : 'Kiểm tra bản cập nhật ứng dụng'
+                  }
                   style={({ pressed }) => [
                     s.rowItem,
                     pressed && s.rowPressed,
@@ -652,25 +658,36 @@ export const SettingsTabScreen: React.FC<SettingsTabScreenProps> = ({
                   <View style={s.rowTextCol}>
                     <Text style={s.rowTitle}>
                       {isOtaUpdateReady
-                        ? 'Áp dụng bản cập nhật OTA'
-                        : 'Cập nhật nhanh (OTA)'}
-                    </Text>
-                    <Text style={s.rowSubtitle}>
-                      {isOtaUpdateReady
-                        ? 'Chạm để khởi động lại & áp dụng'
+                        ? 'Cài bản cập nhật ngay'
                         : isDownloadingOta
                           ? 'Đang tải bản cập nhật...'
                           : isCheckingOta
-                            ? 'Đang kiểm tra...'
-                            : `v${appVersion} (Build ${appBuild})${
-                                otaUpdateId && !isEmbeddedLaunch
-                                  ? ` • ${otaUpdateId.slice(0, 6)}`
-                                  : ''
-                              }`}
+                            ? 'Đang kiểm tra cập nhật...'
+                            : 'Kiểm tra cập nhật'}
+                    </Text>
+                    <Text style={s.rowSubtitle}>
+                      {isOtaUpdateReady
+                        ? 'Đã tải xong • Chạm để áp dụng'
+                        : isDownloadingOta
+                          ? 'Vui lòng chờ trong giây lát'
+                          : isCheckingOta
+                            ? 'Đang kết nối máy chủ cập nhật'
+                            : otaUpdateId && !isEmbeddedLaunch
+                              ? `Bản vá trực tuyến #${otaUpdateId.slice(0, 6)}`
+                              : 'Cập nhật nhanh bản vá mới qua mạng'}
                     </Text>
                   </View>
-                  {isOtaUpdateReady && <View style={s.liveBadgeDot} />}
-                  <ChevronRightIcon size={16} color={colors.textMuted} />
+                  {otaBusy ? (
+                    <ActivityIndicator size="small" color={colors.accent} />
+                  ) : isOtaUpdateReady ? (
+                    <View style={s.actionPillLive}>
+                      <Text style={s.actionPillLiveText}>Áp dụng</Text>
+                    </View>
+                  ) : (
+                    <View style={s.rowActionIconWrap}>
+                      <DownloadTrayIcon size={15} color={colors.textSecondary} />
+                    </View>
+                  )}
                 </Pressable>
 
                 {onCheckStoreUpdate && (
@@ -683,6 +700,11 @@ export const SettingsTabScreen: React.FC<SettingsTabScreenProps> = ({
                         storeUpdateStatus === 'installing'
                       }
                       accessibilityRole="button"
+                      accessibilityLabel={
+                        Platform.OS === 'ios'
+                          ? 'Cập nhật trên App Store'
+                          : 'Cập nhật trên Google Play'
+                      }
                       style={({ pressed }) => [
                         s.rowItem,
                         pressed && s.rowPressed,
@@ -698,7 +720,7 @@ export const SettingsTabScreen: React.FC<SettingsTabScreenProps> = ({
                             s.rowIconWrapLive,
                         ]}
                       >
-                        <RefreshIcon
+                        <DownloadTrayIcon
                           size={17}
                           color={
                             storeUpdateStatus === 'downloaded'
@@ -710,42 +732,42 @@ export const SettingsTabScreen: React.FC<SettingsTabScreenProps> = ({
                       <View style={s.rowTextCol}>
                         <Text style={s.rowTitle}>
                           {storeUpdateStatus === 'downloaded'
-                            ? 'Cài bản Store mới ngay'
-                            : 'Kiểm tra bản Store'}
+                            ? 'Cài bản mới từ Store'
+                            : Platform.OS === 'ios'
+                              ? 'Cập nhật trên App Store'
+                              : 'Cập nhật trên Google Play'}
                         </Text>
                         <Text style={s.rowSubtitle}>
                           {storeUpdateStatus === 'downloaded'
                             ? 'Chạm để cài đặt và khởi động lại'
                             : storeUpdateStatus === 'downloading'
-                              ? `Đang tải... ${Math.round(storeProgress * 100)}%`
+                              ? `Đang tải xuống... ${Math.round(storeProgress * 100)}%`
                               : storeUpdateStatus === 'checking'
-                                ? 'Đang kiểm tra Store...'
+                                ? 'Đang kiểm tra phiên bản trên Store...'
                                 : storeAvailableVersion
-                                  ? `Có bản mới v${storeAvailableVersion}`
-                                  : Platform.OS === 'ios'
-                                    ? 'App Store In-App Update'
-                                    : 'Google Play In-App Update'}
+                                  ? `Đã có phiên bản mới v${storeAvailableVersion}`
+                                  : 'Kiểm tra bản phát hành mới trên cửa hàng'}
                         </Text>
                       </View>
-                      <ChevronRightIcon size={16} color={colors.textMuted} />
+                      {storeUpdateStatus === 'checking' ||
+                      storeUpdateStatus === 'downloading' ||
+                      storeUpdateStatus === 'installing' ? (
+                        <ActivityIndicator size="small" color={colors.accent} />
+                      ) : storeUpdateStatus === 'downloaded' ? (
+                        <View style={s.actionPillLive}>
+                          <Text style={s.actionPillLiveText}>Cài ngay</Text>
+                        </View>
+                      ) : (
+                        <View style={s.rowActionIconWrap}>
+                          <ExternalLinkIcon
+                            size={15}
+                            color={colors.textSecondary}
+                          />
+                        </View>
+                      )}
                     </Pressable>
                   </>
                 )}
-
-                <View style={s.insetDivider} />
-
-                <View style={s.rowItem}>
-                  <View style={s.rowIconWrap}>
-                    <ShieldCheckIcon size={17} color={colors.textPrimary} />
-                  </View>
-                  <View style={s.rowTextCol}>
-                    <Text style={s.rowTitle}>ShotDropVN Rust Core</Text>
-                    <Text style={s.rowSubtitle}>
-                      v{appVersion} ({appBuild}) • Runtime{' '}
-                      {runtimeVersion || appVersion}
-                    </Text>
-                  </View>
-                </View>
               </View>
             </View>
 
@@ -764,6 +786,18 @@ export const SettingsTabScreen: React.FC<SettingsTabScreenProps> = ({
                 <Text style={s.signOutBtnText}>Đăng xuất tài khoản</Text>
               </Pressable>
             )}
+
+            {/* Understated App Version Footer */}
+            <View style={s.versionFooter}>
+              <Text style={s.versionFooterText}>
+                ShotDropVN • Phiên bản {appVersion} (Build {appBuild})
+              </Text>
+              {runtimeVersion && runtimeVersion !== appVersion ? (
+                <Text style={s.versionFooterSub}>
+                  Runtime {runtimeVersion}
+                </Text>
+              ) : null}
+            </View>
           </View>
         )}
 
@@ -2518,6 +2552,44 @@ function createSettingsStyles() {
     },
     disabled: {
       opacity: 0.5,
+    },
+    rowActionIconWrap: {
+      width: 30,
+      height: 30,
+      borderRadius: radii.pill,
+      backgroundColor: colors.subtle,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    actionPillLive: {
+      paddingHorizontal: 10,
+      paddingVertical: 5,
+      borderRadius: radii.pill,
+      backgroundColor: colors.liveSoft,
+      borderWidth: 1,
+      borderColor: colors.liveBorder,
+    },
+    actionPillLiveText: {
+      fontSize: 11.5,
+      fontWeight: '700',
+      color: colors.liveDark,
+    },
+    versionFooter: {
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingTop: spacing.xs,
+      paddingBottom: spacing.sm,
+      gap: 2,
+    },
+    versionFooterText: {
+      fontSize: 12,
+      fontWeight: '600',
+      color: colors.textMuted,
+      letterSpacing: 0.1,
+    },
+    versionFooterSub: {
+      fontSize: 11,
+      color: colors.textMuted,
     },
   });
 }
