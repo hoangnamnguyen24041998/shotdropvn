@@ -127,13 +127,13 @@ if (!widgetTargetUuid) {
       CLANG_ENABLE_MODULES: 'YES',
       CODE_SIGN_ENTITLEMENTS: '"ShotDropWidgetExtension/ShotDropWidgetExtension.entitlements"',
       CODE_SIGN_STYLE: 'Automatic',
-      CURRENT_PROJECT_VERSION: '34',
+      CURRENT_PROJECT_VERSION: '35',
       DEVELOPMENT_TEAM: 'KPSXS65ZDL',
       GENERATE_INFOPLIST_FILE: 'NO',
       INFOPLIST_FILE: '"ShotDropWidgetExtension/Info.plist"',
       IPHONEOS_DEPLOYMENT_TARGET: '16.4',
       LD_RUNPATH_SEARCH_PATHS: '"$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks"',
-      MARKETING_VERSION: '"1.2.30"',
+      MARKETING_VERSION: '"1.3.0"',
       PRODUCT_BUNDLE_IDENTIFIER: '"vn.shotdrop.mobile.ShotDropWidget"',
       PRODUCT_NAME: '"$(TARGET_NAME)"',
       SKIP_INSTALL: 'YES',
@@ -174,11 +174,14 @@ const allCfgs = project.pbxXCBuildConfigurationSection();
 for (const [k, cfg] of Object.entries(allCfgs)) {
   if (!k.endsWith('_comment') && cfg && cfg.buildSettings) {
     const bundleId = String(cfg.buildSettings.PRODUCT_BUNDLE_IDENTIFIER || '').replace(/^"|"$/g, '');
-    if (bundleId === 'vn.shotdrop.mobile') {
-      cfg.buildSettings.CURRENT_PROJECT_VERSION = '34';
+    if (bundleId === 'vn.shotdrop.mobile' || bundleId === 'vn.shotdrop.mobile.ShotDropWidget') {
+      cfg.buildSettings.CURRENT_PROJECT_VERSION = '35';
+      cfg.buildSettings.MARKETING_VERSION = '"1.3.0"';
       cfg.buildSettings.DEVELOPMENT_TEAM = 'KPSXS65ZDL';
       cfg.buildSettings.CODE_SIGN_STYLE = 'Automatic';
-      cfg.buildSettings.CODE_SIGN_ENTITLEMENTS = '"ShotDropVN/ShotDropVN.entitlements"';
+      if (bundleId === 'vn.shotdrop.mobile') {
+        cfg.buildSettings.CODE_SIGN_ENTITLEMENTS = '"ShotDropVN/ShotDropVN.entitlements"';
+      }
     }
   }
 }

@@ -63,8 +63,8 @@ import { styles } from './src/styles/appStyles';
 import { colors, spacing } from './src/theme/tokens';
 import type { LocalPhotoItem } from './src/types';
 
-export const APP_VERSION = '1.2.30';
-export const APP_BUILD = 34;
+export const APP_VERSION = '1.3.0';
+export const APP_BUILD = 35;
 
 const photoKeyExtractor = (item: LocalPhotoItem) => item.id;
 
@@ -987,10 +987,15 @@ export default function App() {
         }}
         keyboardBehavior="hide"
         style={{
+          container: {
+            zIndex: 120,
+            elevation: 16,
+          },
           bar: {
             borderWidth: 1,
             borderColor: colors.border,
             borderRadius: 24,
+            elevation: 12,
           },
           label: {
             fontSize: 11,
