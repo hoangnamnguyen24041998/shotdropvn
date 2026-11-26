@@ -6,14 +6,14 @@ function createAppStyles() {
   safeArea: {
     flex: 1,
     backgroundColor: colors.canvas,
-    paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight ?? 0 : 48,
   },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    minHeight: 56,
     paddingHorizontal: spacing.lg,
-    paddingVertical: 12,
+    paddingVertical: 10,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
     backgroundColor: colors.canvas,

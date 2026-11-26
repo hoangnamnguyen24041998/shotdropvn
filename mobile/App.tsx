@@ -5,10 +5,12 @@ import {
   ActivityIndicator,
   Animated,
   BackHandler,
+  Dimensions,
   FlatList,
   Linking,
   Modal,
   Platform,
+  StatusBar,
   Text,
   useWindowDimensions,
   View,
@@ -37,7 +39,7 @@ import {
 } from './src/navigation/routes';
 
 // Modular UI Components
-import { AppHeader } from './src/components/AppHeader';
+import { AppHeader, type UnifiedSubHeaderState } from './src/components/AppHeader';
 import { QrStudioDeck } from './src/components/QrStudioDeck';
 import { ConnectCameraScreen } from './src/components/ConnectCameraScreen';
 import { SettingsTabScreen } from './src/components/SettingsTabScreen';
@@ -76,7 +78,7 @@ export default function App() {
     setThemeAccent,
     resetTheme,
   } = useThemeSettings();
-  const { width: windowWidth } = useWindowDimensions();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const isTabletWide = windowWidth >= 768;
   const contentWidth = isTabletWide ? windowWidth - 84 : windowWidth;
   const photoTileWidth = Math.max(
@@ -85,6 +87,8 @@ export default function App() {
   );
 
   const [activeTab, setActiveTab] = useState<AppTabRoute>('session');
+  const [settingsSubHeader, setSettingsSubHeader] =
+    useState<UnifiedSubHeaderState | null>(null);
   const [settingsInitialScreen, setSettingsInitialScreen] =
     useState<SettingsSubRoute>('menu');
   const [settingsScreenNonce, setSettingsScreenNonce] = useState<number>(0);
@@ -542,9 +546,32 @@ export default function App() {
     joiningSession ||
     signingOut;
 
-  const bottomSafeInset =
-    Platform.OS === 'android' ? Math.max(androidBottomInset, 10) : 22;
-  const floatingBarTotalClearance = isTabletWide ? 36 : bottomSafeInset + 96;
+  const screenHeight = Dimensions.get('screen').height;
+  const androidStatusBarH =
+    Platform.OS === 'android' ? StatusBar.currentHeight ?? 0 : 0;
+  // With translucent status bar, windowHeight < screenHeight by >= 32dp iff Android already excludes the nav bar
+  const androidWindowAlreadyClearsNavBar =
+    Platform.OS === 'android' && screenHeight - windowHeight >= 32;
+
+  const topSafeInset = useMemo(() => {
+    if (Platform.OS === 'ios') {
+      return screenHeight >= 812 ? 54 : 24;
+    }
+    return Math.max(androidStatusBarH, 28) + 6;
+  }, [androidStatusBarH, screenHeight]);
+
+  // Calibrated to iOS floating bottom-bar visual baseline (sleek capsule ~6-10pt above system bar)
+  const bottomBarInset = useMemo(() => {
+    if (Platform.OS === 'ios') {
+      return screenHeight >= 812 ? 18 : 6;
+    }
+    if (androidWindowAlreadyClearsNavBar) {
+      return 0;
+    }
+    return Math.max(0, androidBottomInset - 8);
+  }, [androidBottomInset, androidWindowAlreadyClearsNavBar, screenHeight]);
+
+  const floatingBarTotalClearance = isTabletWide ? 36 : bottomBarInset + 80;
   const hasSelectedPhotos = selectedPhotoIds.length > 0;
 
   const listContentContainerStyle = useMemo(
@@ -637,15 +664,17 @@ export default function App() {
     <View
       style={[
         styles.safeArea,
+        { paddingTop: topSafeInset },
         isTabletWide && { flexDirection: 'row-reverse' },
       ]}
     >
       <ExpoStatusBar style={isDarkTheme ? 'light' : 'dark'} />
 
       <View style={{ flex: 1 }}>
-        {/* Context-Aware Studio Header */}
+        {/* Single Unified Context-Aware Studio Header */}
         <AppHeader
           activeTab={activeTab}
+          subHeader={activeTab === 'settings' ? settingsSubHeader : null}
           appVersion={APP_VERSION}
           activeSession={activeSession}
           usbCameraStatus={usbCameraStatus}
@@ -910,6 +939,7 @@ export default function App() {
             onApplyOtaUpdate={() => void applyOtaUpdate()}
             onCheckStoreUpdate={() => void checkStoreUpdate()}
             onCompleteStoreUpdate={() => void completeStoreUpdate()}
+            onSubHeaderChange={setSettingsSubHeader}
             onExitSettingsTab={() => setActiveTab('session')}
           />
         )}
@@ -924,14 +954,14 @@ export default function App() {
           selectedCount={selectedPhotoIds.length}
           totalCount={recentPhotos.length}
           disabled={isActionBusy}
-          bottomOffset={isTabletWide ? 24 : bottomSafeInset + 86}
+          bottomOffset={isTabletWide ? 24 : bottomBarInset + 76}
           onSelectAll={handleSelectAll}
           onClearSelection={clearSelection}
           onExpand={() => setIsSelectionMenuExpanded(true)}
         />
       </View>
 
-      {/* Smart Bottom Bar (variant="floating", auto sidebar on tablets >= 768pt) */}
+      {/* Smart Bottom Bar — iOS floating capsule standard across iOS & Android */}
       <SmartBottomBar
         variant="floating"
         placement={isTabletWide ? 'docked' : 'overlay'}
@@ -944,6 +974,9 @@ export default function App() {
           if (next === 'settings' && activeTab === 'settings') {
             navigateToSettings('menu');
             return;
+          }
+          if (next !== 'settings') {
+            setSettingsSubHeader(null);
           }
           setActiveTab(next);
         }}
@@ -959,30 +992,31 @@ export default function App() {
         }}
         colorScheme={isDarkTheme ? 'dark' : 'light'}
         colors={barColors}
-        iconSize={21}
-        height={62}
-        floatingMargin={16}
+        iconSize={20}
+        height={56}
+        floatingMargin={10}
         insets={{
           top: 0,
           right: 0,
-          bottom: bottomSafeInset,
+          bottom: bottomBarInset,
           left: 0,
         }}
         keyboardBehavior="hide"
         style={{
           container: {
             zIndex: 120,
-            elevation: 16,
+            elevation: 14,
           },
           bar: {
             borderWidth: 1,
             borderColor: colors.border,
-            borderRadius: 24,
-            elevation: 12,
+            borderRadius: 28,
+            elevation: 10,
           },
           label: {
-            fontSize: 11,
+            fontSize: 10.5,
             fontWeight: '600',
+            letterSpacing: 0.1,
           },
           activeLabel: {
             fontWeight: '700',

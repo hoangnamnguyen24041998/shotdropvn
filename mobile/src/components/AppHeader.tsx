@@ -1,9 +1,9 @@
 import React from 'react';
-import { Image, Pressable, Text, View } from 'react-native';
-import { UserProfileIcon } from './Icons';
+import { Image, Platform, Pressable, Text, View } from 'react-native';
+import { BackArrowIcon, UserProfileIcon } from './Icons';
 import { APP_TAB_ROUTES, type AppTabRoute } from '../navigation/routes';
 import { styles } from '../styles/appStyles';
-import { colors } from '../theme/tokens';
+import { colors, radii } from '../theme/tokens';
 import type {
   ActiveSession,
   AuthUserSummary,
@@ -11,8 +11,14 @@ import type {
   UsbCameraStatus,
 } from '../types';
 
+export interface UnifiedSubHeaderState {
+  title: string;
+  onBack: () => void;
+}
+
 interface AppHeaderProps {
   activeTab: AppTabRoute;
+  subHeader?: UnifiedSubHeaderState | null;
   appVersion: string;
   activeSession: ActiveSession | null;
   usbCameraStatus: UsbCameraStatus;
@@ -27,6 +33,7 @@ interface AppHeaderProps {
 
 export const AppHeader: React.FC<AppHeaderProps> = ({
   activeTab,
+  subHeader = null,
   appVersion,
   activeSession,
   usbCameraStatus,
@@ -41,6 +48,51 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   const initial = authUser?.displayName?.trim().charAt(0).toUpperCase() || '';
   const routeMeta = APP_TAB_ROUTES[activeTab];
   const isCameraConnected = usbCameraStatus.connected || wifiFtpRunning;
+
+  // Single unified header when inside a sub-screen (never renders a second stacked header)
+  if (subHeader) {
+    const isIos = Platform.OS === 'ios';
+    return (
+      <View style={styles.header}>
+        <Pressable
+          onPress={subHeader.onBack}
+          hitSlop={10}
+          accessibilityRole="button"
+          accessibilityLabel="Quay lại"
+          style={({ pressed }) => [
+            {
+              width: 40,
+              height: 40,
+              marginLeft: -8,
+              borderRadius: radii.pill,
+              alignItems: 'center',
+              justifyContent: 'center',
+            },
+            pressed && styles.subtlePressed,
+          ]}
+        >
+          <BackArrowIcon size={20} color={colors.textPrimary} />
+        </Pressable>
+
+        <Text
+          numberOfLines={1}
+          style={{
+            flex: 1,
+            textAlign: isIos ? 'center' : 'left',
+            marginLeft: isIos ? 0 : 4,
+            fontSize: 17,
+            fontWeight: '700',
+            letterSpacing: -0.2,
+            color: colors.textPrimary,
+          }}
+        >
+          {subHeader.title}
+        </Text>
+
+        {isIos ? <View style={{ width: 32 }} /> : null}
+      </View>
+    );
+  }
 
   return (
     <View style={styles.header}>
@@ -92,7 +144,26 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
         </View>
       </View>
 
-      {onOpenSettingsTab && activeTab !== 'settings' && (
+      {activeTab === 'settings' && authUser ? (
+        <View
+          style={[
+            styles.versionBadge,
+            isPro && {
+              backgroundColor: colors.liveSoft,
+              borderColor: colors.liveBorder,
+            },
+          ]}
+        >
+          <Text
+            style={[
+              styles.versionBadgeText,
+              isPro && { color: colors.liveDark },
+            ]}
+          >
+            {isPro ? 'Pro' : 'Free'}
+          </Text>
+        </View>
+      ) : onOpenSettingsTab && activeTab !== 'settings' ? (
         <View style={styles.headerActionsRow}>
           <Pressable
             onPress={onOpenSettingsTab}
@@ -121,7 +192,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
             {hasOtaUpdateReady && <View style={styles.headerUserDot} />}
           </Pressable>
         </View>
-      )}
+      ) : null}
     </View>
   );
 };

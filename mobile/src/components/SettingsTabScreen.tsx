@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -14,7 +14,6 @@ import {
 } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
 import {
-  BackArrowIcon,
   BellStatusIcon,
   CheckIcon,
   ChevronRightIcon,
@@ -28,6 +27,7 @@ import {
   UserProfileIcon,
   WidgetGridIcon,
 } from './Icons';
+import type { UnifiedSubHeaderState } from './AppHeader';
 import { ProSePayCheckout } from './ProSePayCheckout';
 import {
   THEME_ACCENT_PRESETS,
@@ -127,6 +127,7 @@ interface SettingsTabScreenProps {
   onApplyOtaUpdate: () => void;
   onCheckStoreUpdate?: () => void;
   onCompleteStoreUpdate?: () => void;
+  onSubHeaderChange?: (state: UnifiedSubHeaderState | null) => void;
   onExitSettingsTab: () => void;
 }
 
@@ -184,6 +185,7 @@ export const SettingsTabScreen: React.FC<SettingsTabScreenProps> = ({
   onApplyOtaUpdate,
   onCheckStoreUpdate,
   onCompleteStoreUpdate,
+  onSubHeaderChange,
   onExitSettingsTab,
 }) => {
   const ctrl = useUserMenuController({
@@ -237,6 +239,24 @@ export const SettingsTabScreen: React.FC<SettingsTabScreenProps> = ({
   } = ctrl;
 
   const isSubScreen = screen !== 'menu';
+
+  useEffect(() => {
+    if (!onSubHeaderChange) return;
+    if (!visible || !isSubScreen) {
+      onSubHeaderChange(null);
+      return;
+    }
+    onSubHeaderChange({
+      title: screenTitle,
+      onBack: ctrl.handleBackPress,
+    });
+  }, [ctrl.handleBackPress, isSubScreen, onSubHeaderChange, screenTitle, visible]);
+
+  useEffect(() => {
+    return () => {
+      onSubHeaderChange?.(null);
+    };
+  }, [onSubHeaderChange]);
 
   const previewSessionName = liveWidgetPayload.hasSession
     ? liveWidgetPayload.eventName
@@ -331,25 +351,6 @@ export const SettingsTabScreen: React.FC<SettingsTabScreenProps> = ({
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       style={s.flexRoot}
     >
-      {/* Sub-screen Back Bar (only shown on drill-down screens inside Settings tab) */}
-      {isSubScreen && (
-        <View style={s.subNavBar}>
-          <Pressable
-            onPress={ctrl.handleBackPress}
-            hitSlop={10}
-            accessibilityRole="button"
-            accessibilityLabel="Quay lại Cài đặt"
-            style={({ pressed }) => [s.subNavBackBtn, pressed && s.pressed]}
-          >
-            <BackArrowIcon size={20} color={colors.textPrimary} />
-          </Pressable>
-          <Text style={s.subNavTitle} numberOfLines={1}>
-            {screenTitle}
-          </Text>
-          <View style={s.subNavSpacer} />
-        </View>
-      )}
-
       <ScrollView
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
