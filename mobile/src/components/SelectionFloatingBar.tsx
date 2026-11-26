@@ -9,6 +9,7 @@ interface SelectionFloatingBarProps {
   selectedCount: number;
   totalCount: number;
   disabled?: boolean;
+  bottomOffset?: number;
   onSelectAll: () => void;
   onClearSelection: () => void;
   onExpand: () => void;
@@ -19,6 +20,7 @@ export const SelectionFloatingBar: React.FC<SelectionFloatingBarProps> = ({
   selectedCount,
   totalCount,
   disabled = false,
+  bottomOffset,
   onSelectAll,
   onClearSelection,
   onExpand,
@@ -28,7 +30,12 @@ export const SelectionFloatingBar: React.FC<SelectionFloatingBarProps> = ({
   const isAllSelected = totalCount > 0 && selectedCount >= totalCount;
 
   return (
-    <View style={styles.minimizedSelectionBarWrap}>
+    <View
+      style={[
+        styles.minimizedSelectionBarWrap,
+        typeof bottomOffset === 'number' ? { bottom: bottomOffset } : undefined,
+      ]}
+    >
       <View style={styles.minimizedSelectionPill}>
         {/* Top Row: Count summary + Bỏ chọn (X) */}
         <View style={styles.minimizedTopRow}>

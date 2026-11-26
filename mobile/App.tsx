@@ -4,15 +4,17 @@ import {
   AccessibilityInfo,
   ActivityIndicator,
   Animated,
+  BackHandler,
   FlatList,
+  Linking,
   Modal,
   Platform,
-  Pressable,
   Text,
   useWindowDimensions,
   View,
-} from "react-native";
+} from 'react-native';
 import { StatusBar as ExpoStatusBar } from 'expo-status-bar';
+import { SmartBottomBar } from 'react-native-smart-bottom-bars';
 
 // Modular Custom Hooks
 import { useThemeSettings } from './src/hooks/useThemeSettings';
@@ -23,22 +25,26 @@ import { useActiveSession } from './src/hooks/useActiveSession';
 import { useUsbCamera } from './src/hooks/useUsbCamera';
 import { usePhotoSync } from './src/hooks/usePhotoSync';
 import { useWifiFtp } from './src/hooks/useWifiFtp';
+import { useStatusWidgetSettings } from './src/hooks/useStatusWidgetSettings';
 import { getAndroidSystemBottomInset } from './src/lib/usbOtg';
+
+// Navigation
+import {
+  buildAppBottomBarItems,
+  parseAppDeepLink,
+  type AppTabRoute,
+  type SettingsSubRoute,
+} from './src/navigation/routes';
 
 // Modular UI Components
 import { AppHeader } from './src/components/AppHeader';
 import { QrStudioDeck } from './src/components/QrStudioDeck';
-import { OtgTetherConsole } from './src/components/OtgTetherConsole';
-import { WifiFtpConsole } from './src/components/WifiFtpConsole';
+import { ConnectCameraScreen } from './src/components/ConnectCameraScreen';
+import { SettingsTabScreen } from './src/components/SettingsTabScreen';
 import {
   ConnectionGuideModal,
   type ConnectionMode,
 } from './src/components/ConnectionGuideModal';
-import {
-  BookGuideIcon,
-  UsbCableIcon,
-  WifiSignalIcon,
-} from './src/components/Icons';
 import { PhotoGridHeader } from './src/components/PhotoGridHeader';
 import { PhotoTile } from './src/components/PhotoTile';
 import { EmptyPhotoView } from './src/components/EmptyPhotoView';
@@ -49,7 +55,7 @@ import { DeletingSpinnerModal } from './src/components/DeletingSpinnerModal';
 import { JoinSessionModal } from './src/components/JoinSessionModal';
 import { SessionSwitcherModal } from './src/components/SessionSwitcherModal';
 import { SessionScheduleModal } from './src/components/SessionScheduleModal';
-import { UserMenuModal } from './src/components/UserMenuModal';
+import { UrlConfigModal } from './src/components/UrlConfigModal';
 import { ToastBanner } from './src/components/ToastBanner';
 
 // Styles & Tokens
@@ -58,7 +64,7 @@ import { colors, spacing } from './src/theme/tokens';
 import type { LocalPhotoItem } from './src/types';
 
 export const APP_VERSION = '1.2.30';
-export const APP_BUILD = 33;
+export const APP_BUILD = 34;
 
 const photoKeyExtractor = (item: LocalPhotoItem) => item.id;
 
@@ -72,19 +78,36 @@ export default function App() {
     resetTheme,
   } = useThemeSettings();
   const { width: windowWidth } = useWindowDimensions();
+  const isTabletWide = windowWidth >= 768;
+  const contentWidth = isTabletWide ? windowWidth - 84 : windowWidth;
   const photoTileWidth = Math.max(
     84,
-    Math.floor((windowWidth - spacing.lg * 2 - spacing.sm * 2) / 3)
+    Math.floor((contentWidth - spacing.lg * 2 - spacing.sm * 2) / 3)
   );
+
+  const [activeTab, setActiveTab] = useState<AppTabRoute>('session');
+  const [settingsInitialScreen, setSettingsInitialScreen] =
+    useState<SettingsSubRoute>('menu');
+  const [settingsScreenNonce, setSettingsScreenNonce] = useState<number>(0);
+
+  const sessionListRef = useRef<FlatList<LocalPhotoItem>>(null);
+  const activeTabRef = useRef<AppTabRoute>(activeTab);
+  activeTabRef.current = activeTab;
+
   const { toast, showToast } = useToast();
-  const isUserMenuVisibleRef = useRef<boolean>(false);
-  const showAuthToastIfClosed = useCallback(
+  const showAuthToastIfNotSettings = useCallback(
     (type: 'success' | 'error' | 'info', message: string) => {
-      if (isUserMenuVisibleRef.current) return;
+      if (activeTabRef.current === 'settings') return;
       showToast(type, message);
     },
     [showToast]
   );
+
+  const navigateToSettings = useCallback((screen: SettingsSubRoute = 'menu') => {
+    setSettingsInitialScreen(screen);
+    setSettingsScreenNonce((n) => n + 1);
+    setActiveTab('settings');
+  }, []);
 
   const {
     isChecking: isCheckingOta,
@@ -123,42 +146,71 @@ export default function App() {
     updateProfile,
     signOut,
   } = useAuthAndPlan({
-    onShowToast: showAuthToastIfClosed,
+    onShowToast: showAuthToastIfNotSettings,
     onSignedOut: () => clearLocalSessionsRef.current(),
   });
 
   const [isSelectionMenuExpanded, setIsSelectionMenuExpanded] =
     useState<boolean>(false);
-  const [connectionMode, setConnectionMode] = useState<ConnectionMode>("otg");
+  const [connectionMode, setConnectionMode] = useState<ConnectionMode>('otg');
   const [isGuideVisible, setIsGuideVisible] = useState<boolean>(false);
-  const [isUserMenuVisible, setIsUserMenuVisible] = useState<boolean>(false);
-  const [userMenuInitialScreen, setUserMenuInitialScreen] = useState<
-    "menu" | "auth" | "profile_edit" | "pro_upgrade" | "theme_settings"
-  >("menu");
-  isUserMenuVisibleRef.current = isUserMenuVisible;
   const [isSessionSwitcherVisible, setIsSessionSwitcherVisible] =
     useState<boolean>(false);
   const [isJoinModalVisible, setIsJoinModalVisible] = useState<boolean>(false);
   const [isScheduleModalVisible, setIsScheduleModalVisible] =
     useState<boolean>(false);
   const [androidBottomInset, setAndroidBottomInset] = useState<number>(
-    Platform.OS === "android" ? 48 : 0,
+    Platform.OS === 'android' ? 24 : 0
   );
 
   const requireAuth = useCallback(
-    (message = "Vui lòng đăng nhập tài khoản để thực hiện chức năng này."): boolean => {
+    (
+      message = 'Vui lòng đăng nhập tài khoản để thực hiện chức năng này.'
+    ): boolean => {
       if (authUser) return true;
-      showToast("info", message, 2400);
-      setUserMenuInitialScreen("auth");
-      setIsUserMenuVisible(true);
+      showToast('info', message, 2400);
+      navigateToSettings('auth');
       return false;
     },
-    [authUser, showToast],
+    [authUser, navigateToSettings, showToast]
   );
 
   useEffect(() => {
-    if (Platform.OS !== "android") return;
+    if (Platform.OS !== 'android') return;
     void getAndroidSystemBottomInset().then(setAndroidBottomInset);
+  }, []);
+
+  // Deep link handler (tapping Android notification / widget / iOS Live Activity / WidgetKit)
+  useEffect(() => {
+    const handleUrl = (url: string | null | undefined) => {
+      const target = parseAppDeepLink(url);
+      if (!target) return;
+      if (target.tab === 'settings') {
+        navigateToSettings(target.settingsScreen ?? 'menu');
+      } else {
+        setActiveTab(target.tab);
+      }
+    };
+
+    void Linking.getInitialURL()
+      .then(handleUrl)
+      .catch(() => undefined);
+
+    const sub = Linking.addEventListener('url', (evt) => handleUrl(evt.url));
+    return () => sub.remove();
+  }, [navigateToSettings]);
+
+  // Android system Back gesture: return to primary 'session' tab before exiting
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (activeTabRef.current !== 'session') {
+        setActiveTab('session');
+        return true;
+      }
+      return false;
+    });
+    return () => sub.remove();
   }, []);
 
   // USB Camera Hook (active only when logged in)
@@ -172,7 +224,7 @@ export default function App() {
     handleSelectOtgFolder,
   } = useUsbCamera({
     enabled: Boolean(authUser),
-    onStatusMessage: (msg) => showToast("info", msg),
+    onStatusMessage: (msg) => showToast('info', msg),
   });
 
   const isOtgConnected = usbCameraStatus.connected || Boolean(otgDirectoryUri);
@@ -180,14 +232,14 @@ export default function App() {
     usbCameraStatus.connected ||
     Boolean(usbCameraStatus.usbAttached) ||
     Boolean(otgDirectoryUri) ||
-    (usbCameraStatus.status !== "NO_USB_DEVICE" &&
-      usbCameraStatus.status !== "UNSUPPORTED_PLATFORM");
+    (usbCameraStatus.status !== 'NO_USB_DEVICE' &&
+      usbCameraStatus.status !== 'UNSUPPORTED_PLATFORM');
   const prevUsbActivityRef = useRef<boolean>(false);
 
-  // Auto-focus USB OTG tab whenever a physical USB OTG device is newly plugged in
+  // Auto-focus USB OTG mode whenever a physical USB OTG device is newly plugged in
   useEffect(() => {
     if (hasUsbHardwareActivity && !prevUsbActivityRef.current) {
-      setConnectionMode("otg");
+      setConnectionMode('otg');
     }
     prevUsbActivityRef.current = hasUsbHardwareActivity;
   }, [hasUsbHardwareActivity]);
@@ -309,7 +361,27 @@ export default function App() {
       if (!authUser) return;
       handleIncomingWifiFtpPhotos(incoming);
     },
-    onStatusMessage: (msg) => showToast("info", msg),
+    onStatusMessage: (msg) => showToast('info', msg),
+  });
+
+  // Live Status Menu (iOS Live Activity / Android Ongoing Notification) + Home Screen Widget Sync
+  const {
+    prefs: statusWidgetPrefs,
+    capabilities: statusWidgetCaps,
+    payload: liveWidgetPayload,
+    syncing: syncingWidget,
+    setStatusMenuEnabled,
+    setWidgetEnabled,
+    syncNow: syncWidgetNow,
+    requestNotificationAccess,
+    pinHomeWidget,
+  } = useStatusWidgetSettings({
+    activeSession,
+    currentUserId: authUser?.id ?? null,
+    webOrigin,
+    photoCount: Math.max(sessionPhotosCount, uploadedPhotoIds.length),
+    teamMemberCount,
+    onShowToast: showToast,
   });
 
   useEffect(() => {
@@ -334,8 +406,8 @@ export default function App() {
       .then(setReduceMotionEnabled)
       .catch(() => undefined);
     const sub = AccessibilityInfo.addEventListener(
-      "reduceMotionChanged",
-      setReduceMotionEnabled,
+      'reduceMotionChanged',
+      setReduceMotionEnabled
     );
     return () => sub.remove();
   }, []);
@@ -354,7 +426,7 @@ export default function App() {
             duration: 900,
             useNativeDriver: true,
           }),
-        ]),
+        ])
       );
       loop.start();
       return () => loop.stop();
@@ -384,7 +456,7 @@ export default function App() {
 
   const handlePressPhotoTile = useCallback(
     (id: string) => {
-      if (!requireAuth("Vui lòng đăng nhập để chọn và quản lý ảnh.")) return;
+      if (!requireAuth('Vui lòng đăng nhập để chọn và quản lý ảnh.')) return;
       if (longPressedPhotoIdRef.current === id) {
         setLongPressedPhotoId(null);
         return;
@@ -400,25 +472,24 @@ export default function App() {
 
   const handleDeleteSinglePhoto = useCallback(
     (id: string) => {
-      if (!requireAuth("Vui lòng đăng nhập để xoá ảnh.")) return;
+      if (!requireAuth('Vui lòng đăng nhập để xoá ảnh.')) return;
       void executeDeletePhotos([id]);
     },
     [executeDeletePhotos, requireAuth]
   );
 
-  const isProAccount = Boolean(authUser) && entitlements.plan === "pro";
+  const isProAccount = Boolean(authUser) && entitlements.plan === 'pro';
 
   const handleUploadSelected = useCallback(
     async (forceNewSession = false) => {
-      if (!requireAuth("Vui lòng đăng nhập để tải ảnh lên phiên chụp.")) return;
+      if (!requireAuth('Vui lòng đăng nhập để tải ảnh lên phiên chụp.')) return;
       if (forceNewSession && !isProAccount) {
         showToast(
-          "info",
-          "Tính năng tách & tính nhiều phiên QR song song chỉ dành cho gói Pro.",
+          'info',
+          'Tính năng tách & tính nhiều phiên QR song song chỉ dành cho gói Pro.',
           2400
         );
-        setUserMenuInitialScreen("pro_upgrade");
-        setIsUserMenuVisible(true);
+        navigateToSettings('pro_upgrade');
         return;
       }
       const selectedItems = recentPhotos.filter((a) =>
@@ -434,6 +505,7 @@ export default function App() {
     [
       handlePickUploadPhotos,
       isProAccount,
+      navigateToSettings,
       recentPhotos,
       requireAuth,
       selectedPhotoIdSet,
@@ -443,32 +515,32 @@ export default function App() {
   );
 
   const handleDeleteSelected = useCallback(() => {
-    if (!requireAuth("Vui lòng đăng nhập để xoá ảnh.")) return;
+    if (!requireAuth('Vui lòng đăng nhập để xoá ảnh.')) return;
     if (selectedPhotoIds.length === 0) return;
     setIsSelectionMenuExpanded(false);
     void executeDeletePhotos(selectedPhotoIds);
   }, [executeDeletePhotos, requireAuth, selectedPhotoIds]);
 
   const handleOpenSessionSchedule = useCallback(() => {
-    if (!requireAuth("Vui lòng đăng nhập để cài đặt lịch kết thúc phiên.")) return;
+    if (!requireAuth('Vui lòng đăng nhập để cài đặt lịch kết thúc phiên.'))
+      return;
     if (!activeSession) return;
     if (!isProAccount) {
       showToast(
-        "info",
-        "Tính năng hẹn giờ tự kết thúc phiên chỉ dành cho gói Pro.",
-        2200,
+        'info',
+        'Tính năng hẹn giờ tự kết thúc phiên chỉ dành cho gói Pro.',
+        2200
       );
-      setUserMenuInitialScreen("pro_upgrade");
-      setIsUserMenuVisible(true);
+      navigateToSettings('pro_upgrade');
       return;
     }
     setIsScheduleModalVisible(true);
-  }, [activeSession, isProAccount, requireAuth, showToast]);
+  }, [activeSession, isProAccount, navigateToSettings, requireAuth, showToast]);
 
   const handleOpenJoinTeamModal = useCallback(() => {
     if (
       !requireAuth(
-        "Vui lòng đăng nhập tài khoản để tham gia chụp chung cùng Team.",
+        'Vui lòng đăng nhập tài khoản để tham gia chụp chung cùng Team.'
       )
     ) {
       return;
@@ -485,16 +557,61 @@ export default function App() {
     joiningSession ||
     signingOut;
 
+  const bottomSafeInset =
+    Platform.OS === 'android' ? Math.max(androidBottomInset, 10) : 22;
+  const floatingBarTotalClearance = isTabletWide ? 36 : bottomSafeInset + 96;
   const hasSelectedPhotos = selectedPhotoIds.length > 0;
+
   const listContentContainerStyle = useMemo(
     () => [
       styles.listContent,
-      Platform.OS === "android"
-        ? { paddingBottom: Math.max(56, androidBottomInset + 24) }
-        : undefined,
-      hasSelectedPhotos ? styles.listContentWithBottomBar : undefined,
+      {
+        paddingBottom: hasSelectedPhotos
+          ? floatingBarTotalClearance + 108
+          : floatingBarTotalClearance,
+      },
     ],
-    [androidBottomInset, hasSelectedPhotos, themeVersion]
+    [floatingBarTotalClearance, hasSelectedPhotos, themeVersion]
+  );
+
+  const bottomBarItems = useMemo(
+    () =>
+      buildAppBottomBarItems({
+        hasActiveSession: Boolean(activeSession),
+        sessionPhotoCount: Math.max(sessionPhotosCount, uploadedPhotoIds.length),
+        isCameraLive:
+          isOtgConnected || (isWifiFtpEnabled && wifiFtpStatus.running),
+        hasUpdateBadge:
+          isOtaUpdateReady || storeUpdateStatus === 'downloaded',
+        liveBadgeColor: colors.live,
+        accentBadgeColor: colors.accent,
+      }),
+    [
+      activeSession,
+      isOtaUpdateReady,
+      isOtgConnected,
+      isWifiFtpEnabled,
+      sessionPhotosCount,
+      storeUpdateStatus,
+      themeVersion,
+      uploadedPhotoIds.length,
+      wifiFtpStatus.running,
+    ]
+  );
+
+  const barColors = useMemo(
+    () => ({
+      bar: colors.surface,
+      active: colors.accent,
+      label: colors.accent,
+      inactive: colors.textMuted,
+      inactiveLabel: colors.textMuted,
+      border: colors.border,
+      badge: colors.live,
+      badgeText: '#FFFFFF',
+      scene: colors.canvas,
+    }),
+    [themeVersion]
   );
 
   const renderPhotoTile = useCallback(
@@ -532,317 +649,357 @@ export default function App() {
   );
 
   return (
-    <View style={styles.safeArea}>
-      <ExpoStatusBar style={isDarkTheme ? "light" : "dark"} />
+    <View
+      style={[
+        styles.safeArea,
+        isTabletWide && { flexDirection: 'row-reverse' },
+      ]}
+    >
+      <ExpoStatusBar style={isDarkTheme ? 'light' : 'dark'} />
 
-      {/* App Header */}
-      <AppHeader
-        appVersion={APP_VERSION}
-        activeSession={activeSession}
-        usbCameraStatus={usbCameraStatus}
-        wifiFtpRunning={isWifiFtpEnabled && wifiFtpStatus.running}
-        connectionMode={connectionMode}
-        hasOtaUpdateReady={isOtaUpdateReady}
-        authUser={authUser}
-        plan={entitlements.plan}
-        busy={isActionBusy}
-        onOpenUserMenu={() => {
-          setUserMenuInitialScreen("menu");
-          setIsUserMenuVisible(true);
-        }}
-      />
+      <View style={{ flex: 1 }}>
+        {/* Context-Aware Studio Header */}
+        <AppHeader
+          activeTab={activeTab}
+          appVersion={APP_VERSION}
+          activeSession={activeSession}
+          usbCameraStatus={usbCameraStatus}
+          wifiFtpRunning={isWifiFtpEnabled && wifiFtpStatus.running}
+          connectionMode={connectionMode}
+          hasOtaUpdateReady={isOtaUpdateReady}
+          authUser={authUser}
+          plan={entitlements.plan}
+          busy={isActionBusy}
+          onOpenSettingsTab={() => navigateToSettings('menu')}
+        />
 
-      <FlatList
-        data={recentPhotos}
-        keyExtractor={photoKeyExtractor}
-        numColumns={3}
-        columnWrapperStyle={styles.gridRow}
-        contentContainerStyle={listContentContainerStyle}
-        showsVerticalScrollIndicator={false}
-        ListHeaderComponent={
-          <View style={styles.headerStack}>
-            {/* 1. Live QR Studio Deck */}
-            <QrStudioDeck
-              activeSession={activeSession}
-              currentUserId={authUser?.id ?? null}
-              teamMemberCount={teamMemberCount}
-              sessionsCount={sessions.length}
-              maxActiveSessions={entitlements.maxActiveSessions}
-              isAuthenticated={Boolean(authUser)}
-              isPro={isProAccount}
-              webOrigin={webOrigin}
-              pulseAnim={pulseAnim}
-              uploading={uploading}
-              endingSession={endingSession}
-              leavingSession={leavingSession}
-              busy={isActionBusy}
-              isOtgConnected={isOtgConnected}
-              statusMessage={statusMessage}
-              onPickPhotos={() => {
-                if (
-                  !requireAuth(
-                    "Vui lòng đăng nhập tài khoản để chọn ảnh và tạo mã QR.",
-                  )
-                ) {
-                  return;
-                }
-                handlePickUploadPhotos();
-              }}
-              onOpenJoinModal={handleOpenJoinTeamModal}
-              onOpenSessionSwitcher={() => {
-                if (
-                  !requireAuth("Vui lòng đăng nhập để quản lý các phiên chụp.")
-                ) {
-                  return;
-                }
-                if (!isProAccount) {
-                  showToast(
-                    "info",
-                    "Tính năng quản lý & tính phiên chỉ có trên gói Pro.",
-                    2200,
-                  );
-                  setUserMenuInitialScreen("pro_upgrade");
-                  setIsUserMenuVisible(true);
-                  return;
-                }
-                setIsSessionSwitcherVisible(true);
-              }}
-              onOpenSchedule={handleOpenSessionSchedule}
-              onEndSession={() => {
-                if (
-                  !requireAuth("Vui lòng đăng nhập để kết thúc phiên chụp.")
-                ) {
-                  return;
-                }
-                void handleEndSession();
-              }}
-              onLeaveTeamSession={() => {
-                if (!requireAuth("Vui lòng đăng nhập tài khoản.")) {
-                  return;
-                }
-                void leaveTeamSession();
-              }}
-              onCopySuccess={(msg) => showToast("success", msg, 1800)}
-            />
+        {/* TAB 1: PHIÊN QR & LƯỚI ẢNH */}
+        {activeTab === 'session' && (
+          <FlatList
+            ref={sessionListRef}
+            data={recentPhotos}
+            keyExtractor={photoKeyExtractor}
+            numColumns={3}
+            columnWrapperStyle={styles.gridRow}
+            contentContainerStyle={listContentContainerStyle}
+            showsVerticalScrollIndicator={false}
+            ListHeaderComponent={
+              <View style={styles.headerStack}>
+                <QrStudioDeck
+                  activeSession={activeSession}
+                  currentUserId={authUser?.id ?? null}
+                  teamMemberCount={teamMemberCount}
+                  sessionsCount={sessions.length}
+                  maxActiveSessions={entitlements.maxActiveSessions}
+                  isAuthenticated={Boolean(authUser)}
+                  isPro={isProAccount}
+                  webOrigin={webOrigin}
+                  pulseAnim={pulseAnim}
+                  uploading={uploading}
+                  endingSession={endingSession}
+                  leavingSession={leavingSession}
+                  busy={isActionBusy}
+                  isOtgConnected={isOtgConnected}
+                  statusMessage={statusMessage}
+                  onPickPhotos={() => {
+                    if (
+                      !requireAuth(
+                        'Vui lòng đăng nhập tài khoản để chọn ảnh và tạo mã QR.'
+                      )
+                    ) {
+                      return;
+                    }
+                    handlePickUploadPhotos();
+                  }}
+                  onOpenJoinModal={handleOpenJoinTeamModal}
+                  onOpenSessionSwitcher={() => {
+                    if (
+                      !requireAuth(
+                        'Vui lòng đăng nhập để quản lý các phiên chụp.'
+                      )
+                    ) {
+                      return;
+                    }
+                    if (!isProAccount) {
+                      showToast(
+                        'info',
+                        'Tính năng quản lý & tính phiên chỉ có trên gói Pro.',
+                        2200
+                      );
+                      navigateToSettings('pro_upgrade');
+                      return;
+                    }
+                    setIsSessionSwitcherVisible(true);
+                  }}
+                  onOpenSchedule={handleOpenSessionSchedule}
+                  onEndSession={() => {
+                    if (
+                      !requireAuth('Vui lòng đăng nhập để kết thúc phiên chụp.')
+                    ) {
+                      return;
+                    }
+                    void handleEndSession();
+                  }}
+                  onLeaveTeamSession={() => {
+                    if (!requireAuth('Vui lòng đăng nhập tài khoản.')) {
+                      return;
+                    }
+                    void leaveTeamSession();
+                  }}
+                  onCopySuccess={(msg) => showToast('success', msg, 1800)}
+                />
 
-            {/* 2. Uploaded Photos Section Header (placed right under QR section) */}
-            <PhotoGridHeader
-              totalCount={recentPhotos.length}
-              uploadedCount={uploadedPhotoIds.length}
-              selectedCount={selectedPhotoIds.length}
-              disabled={isActionBusy}
-              onSelectAllUploaded={handleSelectAllUploaded}
-              onSelectAll={handleSelectAll}
-              onClearSelection={clearSelection}
-            />
-          </View>
-        }
-        renderItem={renderPhotoTile}
-        ListEmptyComponent={
-          <EmptyPhotoView
-            connectionMode={connectionMode}
-            isOtgConnected={isOtgConnected}
-            isWifiReady={
-              isWifiFtpEnabled &&
-              wifiFtpStatus.running &&
-              Boolean(wifiFtpStatus.primaryIp)
+                <PhotoGridHeader
+                  totalCount={recentPhotos.length}
+                  uploadedCount={uploadedPhotoIds.length}
+                  selectedCount={selectedPhotoIds.length}
+                  disabled={isActionBusy}
+                  onSelectAllUploaded={handleSelectAllUploaded}
+                  onSelectAll={handleSelectAll}
+                  onClearSelection={clearSelection}
+                />
+              </View>
+            }
+            renderItem={renderPhotoTile}
+            ListEmptyComponent={
+              <EmptyPhotoView
+                connectionMode={connectionMode}
+                isOtgConnected={isOtgConnected}
+                isWifiReady={
+                  isWifiFtpEnabled &&
+                  wifiFtpStatus.running &&
+                  Boolean(wifiFtpStatus.primaryIp)
+                }
+              />
             }
           />
-        }
-        ListFooterComponent={
-          <View style={styles.connectionFooterSection}>
-            {/* 3. OTG / Wi-Fi Mode Switcher + Guide + Consoles (moved to bottom) */}
-            <View style={styles.modeToolbar}>
-              <View style={styles.modeSegmentTrack} accessibilityRole="tablist">
-                <Pressable
-                  onPress={() => setConnectionMode("otg")}
-                  disabled={isActionBusy}
-                  accessibilityRole="tab"
-                  accessibilityState={{ selected: connectionMode === "otg" }}
-                  accessibilityLabel="Chế độ cắm cáp USB OTG"
-                  style={[
-                    styles.modeSegmentBtn,
-                    connectionMode === "otg" && styles.modeSegmentBtnActive,
-                    isActionBusy && styles.btnDisabled,
-                  ]}
-                >
-                  <UsbCableIcon
-                    size={15}
-                    color={
-                      connectionMode === "otg"
-                        ? colors.textPrimary
-                        : colors.textSecondary
-                    }
-                  />
-                  <Text
-                    style={[
-                      styles.modeSegmentText,
-                      connectionMode === "otg" && styles.modeSegmentTextActive,
-                    ]}
-                  >
-                    OTG
-                  </Text>
-                  {isOtgConnected && <View style={styles.modeLiveDot} />}
-                </Pressable>
+        )}
 
-                <Pressable
-                  onPress={() => setConnectionMode("wifi")}
-                  disabled={isActionBusy}
-                  accessibilityRole="tab"
-                  accessibilityState={{ selected: connectionMode === "wifi" }}
-                  accessibilityLabel="Chế độ Wi-Fi Canon FTP"
-                  style={[
-                    styles.modeSegmentBtn,
-                    connectionMode === "wifi" && styles.modeSegmentBtnActive,
-                    isActionBusy && styles.btnDisabled,
-                  ]}
-                >
-                  <WifiSignalIcon
-                    size={15}
-                    color={
-                      connectionMode === "wifi"
-                        ? colors.textPrimary
-                        : colors.textSecondary
-                    }
-                  />
-                  <Text
-                    style={[
-                      styles.modeSegmentText,
-                      connectionMode === "wifi" && styles.modeSegmentTextActive,
-                    ]}
-                  >
-                    Wi-Fi
-                  </Text>
-                </Pressable>
-              </View>
+        {/* TAB 2: KẾT NỐI MÁY ẢNH (USB OTG & WI-FI FTP) */}
+        {activeTab === 'connect' && (
+          <ConnectCameraScreen
+            connectionMode={connectionMode}
+            onChangeConnectionMode={setConnectionMode}
+            activeSession={activeSession}
+            usbCameraStatus={usbCameraStatus}
+            isOtgLiveEnabled={isOtgLiveEnabled && Boolean(authUser)}
+            otgDirectoryUri={otgDirectoryUri}
+            wifiFtpStatus={wifiFtpStatus}
+            isWifiFtpEnabled={isWifiFtpEnabled && Boolean(authUser)}
+            isNativeWifiFtpAvailable={isNativeWifiFtpAvailable}
+            failedWifiCount={failedWifiCount}
+            uploading={uploading}
+            statusMessage={statusMessage}
+            isSyncingCamera={isSyncingCamera}
+            busy={isActionBusy}
+            bottomPadding={floatingBarTotalClearance}
+            themeVersion={themeVersion}
+            onToggleOtgLive={() => {
+              if (
+                !requireAuth(
+                  'Vui lòng đăng nhập tài khoản để bật tự động đẩy ảnh USB OTG.'
+                )
+              ) {
+                return;
+              }
+              setIsOtgLiveEnabled((prev) => !prev);
+            }}
+            onConnectOtg={async () => {
+              if (
+                !requireAuth(
+                  'Vui lòng đăng nhập tài khoản để kết nối máy ảnh USB OTG.'
+                )
+              ) {
+                return;
+              }
+              await handleConnectUsbOtgCamera();
+            }}
+            onSelectOtgFolder={async () => {
+              if (
+                !requireAuth(
+                  'Vui lòng đăng nhập tài khoản để chọn thư mục USB OTG.'
+                )
+              ) {
+                return;
+              }
+              await handleSelectOtgFolder();
+            }}
+            onSyncCameraPhotos={() => {
+              if (
+                !requireAuth(
+                  'Vui lòng đăng nhập tài khoản để đồng bộ ảnh từ máy ảnh.'
+                )
+              ) {
+                return;
+              }
+              void handleSyncCameraPhotos();
+            }}
+            onToggleWifiFtp={() => {
+              if (
+                !requireAuth(
+                  'Vui lòng đăng nhập tài khoản để bật máy chủ Wi-Fi FTP.'
+                )
+              ) {
+                return;
+              }
+              toggleWifiFtpEnabled();
+            }}
+            onRefreshWifiStatus={() => {
+              if (
+                !requireAuth(
+                  'Vui lòng đăng nhập tài khoản để kiểm tra kết nối Wi-Fi FTP.'
+                )
+              ) {
+                return;
+              }
+              void refreshWifiFtpStatus();
+            }}
+            onRetryFailedWifi={() => {
+              if (
+                !requireAuth(
+                  'Vui lòng đăng nhập tài khoản để đẩy lại ảnh Wi-Fi FTP.'
+                )
+              ) {
+                return;
+              }
+              void handleRetryFailedWifiPhotos();
+            }}
+            onOpenGuide={() => setIsGuideVisible(true)}
+            onJumpToSessionTab={() => setActiveTab('session')}
+          />
+        )}
 
-              <Pressable
-                onPress={() => setIsGuideVisible(true)}
-                disabled={isActionBusy}
-                accessibilityRole="button"
-                accessibilityLabel="Xem hướng dẫn kết nối"
-                style={({ pressed }) => [
-                  styles.guidePillBtn,
-                  isActionBusy && styles.btnDisabled,
-                  pressed && styles.subtlePressed,
-                ]}
-              >
-                <BookGuideIcon size={16} color={colors.textPrimary} />
-                <Text style={styles.guidePillText}>Hướng dẫn</Text>
-              </Pressable>
-            </View>
+        {/* TAB 3: CÀI ĐẶT CHUYÊN BIỆT */}
+        {activeTab === 'settings' && (
+          <SettingsTabScreen
+            visible={activeTab === 'settings'}
+            initialScreen={settingsInitialScreen}
+            initialScreenNonce={settingsScreenNonce}
+            user={authUser}
+            entitlements={entitlements}
+            sessionsCount={sessions.length}
+            authLoading={authLoading}
+            signingOut={signingOut}
+            authFeedback={authFeedback}
+            appVersion={APP_VERSION}
+            appBuild={APP_BUILD}
+            runtimeVersion={otaRuntimeVersion}
+            otaUpdateId={otaUpdateId}
+            isEmbeddedLaunch={isEmbeddedLaunch}
+            isCheckingOta={isCheckingOta}
+            isDownloadingOta={isDownloadingOta}
+            isOtaUpdateReady={isOtaUpdateReady}
+            storeUpdateStatus={storeUpdateStatus}
+            storeProgress={storeProgress}
+            storeAvailableVersion={storeUpdateInfo?.availableVersion ?? null}
+            bottomPadding={floatingBarTotalClearance}
+            themePref={themePref}
+            themeVersion={themeVersion}
+            webOrigin={webOrigin}
+            supabaseReady={supabaseReady}
+            statusWidgetPrefs={statusWidgetPrefs}
+            statusWidgetCaps={statusWidgetCaps}
+            liveWidgetPayload={liveWidgetPayload}
+            syncingWidget={syncingWidget}
+            onToggleStatusMenu={setStatusMenuEnabled}
+            onToggleWidgetSync={setWidgetEnabled}
+            onSyncWidgetNow={syncWidgetNow}
+            onRequestNotificationAccess={requestNotificationAccess}
+            onPinHomeWidget={pinHomeWidget}
+            onOpenServerConfig={handleRequestConfigureSupabase}
+            onSelectThemeMode={setThemeMode}
+            onSelectThemeAccent={setThemeAccent}
+            onResetTheme={resetTheme}
+            onClearFeedback={clearAuthFeedback}
+            onSignInIdentifier={signInWithIdentifier}
+            onSignUpAccount={signUpAccount}
+            onSendPhoneOtp={sendPhoneOtp}
+            onVerifyPhoneOtp={verifyPhoneOtp}
+            onSendEmailOtp={sendEmailOtp}
+            onVerifyEmailOtp={verifyEmailOtp}
+            onResetPassword={sendPasswordReset}
+            onSignInOAuth={signInWithOAuth}
+            onUpdateProfile={updateProfile}
+            onRefreshEntitlements={refreshEntitlements}
+            onSignOut={signOut}
+            onOpenSessions={() => setIsSessionSwitcherVisible(true)}
+            onCheckOtaUpdate={() => void checkForOtaUpdate(true)}
+            onApplyOtaUpdate={() => void applyOtaUpdate()}
+            onCheckStoreUpdate={() => void checkStoreUpdate()}
+            onCompleteStoreUpdate={() => void completeStoreUpdate()}
+            onExitSettingsTab={() => setActiveTab('session')}
+          />
+        )}
 
-            <OtgTetherConsole
-              visible={connectionMode === "otg"}
-              usbCameraStatus={usbCameraStatus}
-              isOtgLiveEnabled={isOtgLiveEnabled && Boolean(authUser)}
-              otgDirectoryUri={otgDirectoryUri}
-              uploading={uploading}
-              statusMessage={statusMessage}
-              isSyncingCamera={isSyncingCamera}
-              busy={isActionBusy}
-              onToggleOtgLive={() => {
-                if (
-                  !requireAuth(
-                    "Vui lòng đăng nhập tài khoản để bật tự động đẩy ảnh USB OTG.",
-                  )
-                ) {
-                  return;
-                }
-                setIsOtgLiveEnabled((prev) => !prev);
-              }}
-              onConnectOtg={async () => {
-                if (
-                  !requireAuth(
-                    "Vui lòng đăng nhập tài khoản để kết nối máy ảnh USB OTG.",
-                  )
-                ) {
-                  return;
-                }
-                await handleConnectUsbOtgCamera();
-              }}
-              onSelectOtgFolder={async () => {
-                if (
-                  !requireAuth(
-                    "Vui lòng đăng nhập tài khoản để chọn thư mục USB OTG.",
-                  )
-                ) {
-                  return;
-                }
-                await handleSelectOtgFolder();
-              }}
-              onSyncCameraPhotos={() => {
-                if (
-                  !requireAuth(
-                    "Vui lòng đăng nhập tài khoản để đồng bộ ảnh từ máy ảnh.",
-                  )
-                ) {
-                  return;
-                }
-                void handleSyncCameraPhotos();
-              }}
-              onOpenGuide={() => setIsGuideVisible(true)}
-            />
+        {/* Floating Selection Toast Bar lifted cleanly above Floating SmartBottomBar */}
+        <SelectionFloatingBar
+          visible={
+            activeTab === 'session' &&
+            selectedPhotoIds.length > 0 &&
+            !isSelectionMenuExpanded
+          }
+          selectedCount={selectedPhotoIds.length}
+          totalCount={recentPhotos.length}
+          disabled={isActionBusy}
+          bottomOffset={isTabletWide ? 24 : bottomSafeInset + 86}
+          onSelectAll={handleSelectAll}
+          onClearSelection={clearSelection}
+          onExpand={() => setIsSelectionMenuExpanded(true)}
+        />
+      </View>
 
-            <WifiFtpConsole
-              visible={connectionMode === "wifi"}
-              wifiFtpStatus={wifiFtpStatus}
-              isWifiFtpEnabled={isWifiFtpEnabled && Boolean(authUser)}
-              isAvailable={isNativeWifiFtpAvailable}
-              uploading={uploading}
-              busy={isActionBusy}
-              failedWifiCount={failedWifiCount}
-              onToggleWifiFtp={() => {
-                if (
-                  !requireAuth(
-                    "Vui lòng đăng nhập tài khoản để bật máy chủ Wi-Fi FTP.",
-                  )
-                ) {
-                  return;
-                }
-                toggleWifiFtpEnabled();
-              }}
-              onRefreshStatus={() => {
-                if (
-                  !requireAuth(
-                    "Vui lòng đăng nhập tài khoản để kiểm tra kết nối Wi-Fi FTP.",
-                  )
-                ) {
-                  return;
-                }
-                void refreshWifiFtpStatus();
-              }}
-              onRetryFailed={() => {
-                if (
-                  !requireAuth(
-                    "Vui lòng đăng nhập tài khoản để đẩy lại ảnh Wi-Fi FTP.",
-                  )
-                ) {
-                  return;
-                }
-                void handleRetryFailedWifiPhotos();
-              }}
-              onOpenGuide={() => setIsGuideVisible(true)}
-            />
-
-            <View style={styles.versionFooterWrap}>
-              <Text style={styles.versionFooterText}>
-                ShotDropVN Studio • Version {APP_VERSION} (Build {APP_BUILD})
-              </Text>
-            </View>
-          </View>
-        }
-      />
-
-      {/* Floating Selection Toast Bar (hidden while modal is open) */}
-      <SelectionFloatingBar
-        visible={selectedPhotoIds.length > 0 && !isSelectionMenuExpanded}
-        selectedCount={selectedPhotoIds.length}
-        totalCount={recentPhotos.length}
-        disabled={isActionBusy}
-        onSelectAll={handleSelectAll}
-        onClearSelection={clearSelection}
-        onExpand={() => setIsSelectionMenuExpanded(true)}
+      {/* Smart Bottom Bar (variant="floating", auto sidebar on tablets >= 768pt) */}
+      <SmartBottomBar
+        variant="floating"
+        placement={isTabletWide ? 'docked' : 'overlay'}
+        breakpoint={768}
+        sidebarWidth={84}
+        items={bottomBarItems}
+        activeKey={activeTab}
+        onChange={(key) => {
+          const next = key as AppTabRoute;
+          if (next === 'settings' && activeTab === 'settings') {
+            navigateToSettings('menu');
+            return;
+          }
+          setActiveTab(next);
+        }}
+        onScrollToTop={(key) => {
+          if (key === 'session') {
+            sessionListRef.current?.scrollToOffset({
+              offset: 0,
+              animated: true,
+            });
+          } else if (key === 'settings') {
+            navigateToSettings('menu');
+          }
+        }}
+        colorScheme={isDarkTheme ? 'dark' : 'light'}
+        colors={barColors}
+        iconSize={21}
+        height={62}
+        floatingMargin={16}
+        insets={{
+          top: 0,
+          right: 0,
+          bottom: bottomSafeInset,
+          left: 0,
+        }}
+        keyboardBehavior="hide"
+        style={{
+          bar: {
+            borderWidth: 1,
+            borderColor: colors.border,
+            borderRadius: 24,
+          },
+          label: {
+            fontSize: 11,
+            fontWeight: '600',
+          },
+          activeLabel: {
+            fontWeight: '700',
+          },
+        }}
       />
 
       {/* Centered Selection Menu Modal */}
@@ -864,7 +1021,7 @@ export default function App() {
         onDeleteSelected={handleDeleteSelected}
       />
 
-      {/* Camera OTG Photo Picker & Sync Modal (only when OTG USB is attached) */}
+      {/* Camera OTG Photo Picker & Sync Modal */}
       <CameraOtgPickerModal
         visible={isCameraPickerVisible}
         cameraName={usbCameraStatus.deviceName}
@@ -937,51 +1094,16 @@ export default function App() {
         onClose={() => setIsScheduleModalVisible(false)}
       />
 
-      {/* Full-Screen Account, Auth & OTA View */}
-      <UserMenuModal
-        visible={isUserMenuVisible}
-        initialScreen={userMenuInitialScreen}
-        user={authUser}
-        entitlements={entitlements}
-        sessionsCount={sessions.length}
-        authLoading={authLoading}
-        signingOut={signingOut}
-        authFeedback={authFeedback}
-        appVersion={APP_VERSION}
-        appBuild={APP_BUILD}
-        runtimeVersion={otaRuntimeVersion}
-        otaUpdateId={otaUpdateId}
-        isEmbeddedLaunch={isEmbeddedLaunch}
-        isCheckingOta={isCheckingOta}
-        isDownloadingOta={isDownloadingOta}
-        isOtaUpdateReady={isOtaUpdateReady}
-        storeUpdateStatus={storeUpdateStatus}
-        storeProgress={storeProgress}
-        storeAvailableVersion={storeUpdateInfo?.availableVersion ?? null}
-        androidBottomInset={androidBottomInset}
-        themePref={themePref}
-        themeVersion={themeVersion}
-        onSelectThemeMode={setThemeMode}
-        onSelectThemeAccent={setThemeAccent}
-        onResetTheme={resetTheme}
-        onClearFeedback={clearAuthFeedback}
-        onSignInIdentifier={signInWithIdentifier}
-        onSignUpAccount={signUpAccount}
-        onSendPhoneOtp={sendPhoneOtp}
-        onVerifyPhoneOtp={verifyPhoneOtp}
-        onSendEmailOtp={sendEmailOtp}
-        onVerifyEmailOtp={verifyEmailOtp}
-        onResetPassword={sendPasswordReset}
-        onSignInOAuth={signInWithOAuth}
-        onUpdateProfile={updateProfile}
-        onRefreshEntitlements={refreshEntitlements}
-        onSignOut={signOut}
-        onOpenSessions={() => setIsSessionSwitcherVisible(true)}
-        onCheckOtaUpdate={() => void checkForOtaUpdate(true)}
-        onApplyOtaUpdate={() => void applyOtaUpdate()}
-        onCheckStoreUpdate={() => void checkStoreUpdate()}
-        onCompleteStoreUpdate={() => void completeStoreUpdate()}
-        onClose={() => setIsUserMenuVisible(false)}
+      {/* Server & Web Origin Configuration Sheet */}
+      <UrlConfigModal
+        visible={isUrlModalVisible}
+        draftWebOrigin={draftWebOrigin}
+        draftAnonKey={draftAnonKey}
+        supabaseReady={supabaseReady}
+        onChangeDraftWebOrigin={setDraftWebOrigin}
+        onChangeDraftAnonKey={setDraftAnonKey}
+        onSave={() => void handleSaveWebOrigin()}
+        onClose={() => setIsUrlModalVisible(false)}
       />
 
       {/* Deleting Spinner Modal */}

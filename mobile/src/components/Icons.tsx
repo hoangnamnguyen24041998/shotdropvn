@@ -813,4 +813,142 @@ export function ExitDoorIcon({
   );
 }
 
+export function BellStatusIcon({
+  size = iconSizes.md,
+  color = colors.textPrimary,
+  strokeWidth = 2,
+}: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Path
+        d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"
+        stroke={color}
+        strokeWidth={strokeWidth}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <Path
+        d="M13.73 21a2 2 0 0 1-3.46 0"
+        stroke={color}
+        strokeWidth={strokeWidth}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </Svg>
+  );
+}
+
+export function WidgetGridIcon({
+  size = iconSizes.md,
+  color = colors.textPrimary,
+  strokeWidth = 2,
+}: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Rect
+        x="3"
+        y="3"
+        width="8"
+        height="8"
+        rx="2"
+        stroke={color}
+        strokeWidth={strokeWidth}
+      />
+      <Rect
+        x="13"
+        y="3"
+        width="8"
+        height="8"
+        rx="2"
+        stroke={color}
+        strokeWidth={strokeWidth}
+      />
+      <Rect
+        x="3"
+        y="13"
+        width="18"
+        height="8"
+        rx="2"
+        stroke={color}
+        strokeWidth={strokeWidth}
+      />
+    </Svg>
+  );
+}
+
+export function ServerLinkIcon({
+  size = iconSizes.md,
+  color = colors.textPrimary,
+  strokeWidth = 2,
+}: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Circle
+        cx="12"
+        cy="12"
+        r="9"
+        stroke={color}
+        strokeWidth={strokeWidth}
+      />
+      <Line
+        x1="3"
+        y1="12"
+        x2="21"
+        y2="12"
+        stroke={color}
+        strokeWidth={strokeWidth}
+      />
+      <Path
+        d="M12 3a13.5 13.5 0 0 1 3.6 9 13.5 13.5 0 0 1-3.6 9 13.5 13.5 0 0 1-3.6-9A13.5 13.5 0 0 1 12 3z"
+        stroke={color}
+        strokeWidth={strokeWidth}
+      />
+    </Svg>
+  );
+}
+
+export function ChevronRightIcon({
+  size = iconSizes.sm,
+  color = colors.textMuted,
+  strokeWidth = 2,
+}: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Polyline
+        points="9 6 15 12 9 18"
+        stroke={color}
+        strokeWidth={strokeWidth}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </Svg>
+  );
+}
+
+export function ShieldCheckIcon({
+  size = iconSizes.md,
+  color = colors.textPrimary,
+  strokeWidth = 2,
+}: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Path
+        d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"
+        stroke={color}
+        strokeWidth={strokeWidth}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <Polyline
+        points="9 12 11 14 15 10"
+        stroke={color}
+        strokeWidth={strokeWidth}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </Svg>
+  );
+}
+
+
 
