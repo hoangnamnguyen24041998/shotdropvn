@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import {
   Camera,
@@ -7,42 +7,61 @@ import {
   Copy,
   ExternalLink,
   Link2,
+  LogOut,
+  Moon,
   Plus,
+  Sun,
   Trash2,
   User,
+  Users,
   X,
 } from 'lucide-react';
 import { buildGuestUrl } from '../lib/supabase';
+import {
+  isDesktopCollaboratorSession,
+  isValidDesktopJoinCode,
+  parseDesktopJoinCode,
+} from '../lib/studioCore';
 import type { SessionRecord, UserEntitlements } from '../types/shotdrop';
 
 interface SidebarRailProps {
+  currentUserId?: string | null;
   userDisplayName: string | null;
   userAvatarUrl?: string | null;
   entitlements: UserEntitlements;
   sessions: SessionRecord[];
   activeSession: SessionRecord | null;
+  teamMemberCount?: number;
   creatingSession: boolean;
   isAccountOpen?: boolean;
+  isDarkTheme?: boolean;
+  onToggleTheme?: () => void;
   onSelectSession: (session: SessionRecord) => void;
   onCreateSession: (title?: string) => Promise<void>;
   onPairByCode: (code: string) => Promise<void>;
   onEndSession: (session: SessionRecord) => Promise<void>;
+  onLeaveSession?: (session: SessionRecord) => Promise<void>;
   onOpenAccount: () => void;
   onOpenUrl: (url: string) => void;
 }
 
 export const SidebarRail: React.FC<SidebarRailProps> = ({
+  currentUserId = null,
   userDisplayName,
   userAvatarUrl,
   entitlements,
   sessions,
   activeSession,
+  teamMemberCount = 1,
   creatingSession,
   isAccountOpen = false,
+  isDarkTheme = false,
+  onToggleTheme,
   onSelectSession,
   onCreateSession,
   onPairByCode,
   onEndSession,
+  onLeaveSession,
   onOpenAccount,
   onOpenUrl,
 }) => {
@@ -50,11 +69,17 @@ export const SidebarRail: React.FC<SidebarRailProps> = ({
   const [pairCode, setPairCode] = useState('');
   const [newTitle, setNewTitle] = useState('');
   const [copiedUrl, setCopiedUrl] = useState(false);
+  const [copiedTeamCode, setCopiedTeamCode] = useState(false);
   const [confirmEndId, setConfirmEndId] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const guestUrl = activeSession ? buildGuestUrl(activeSession.qr_code_hash) : '';
   const isPro = entitlements.plan === 'pro';
+  const activeTeamCode = activeSession
+    ? (activeSession.pairing_code || activeSession.qr_code_hash).toUpperCase()
+    : '';
+  const parsedPair = useMemo(() => parseDesktopJoinCode(pairCode), [pairCode]);
+  const pairValid = useMemo(() => isValidDesktopJoinCode(pairCode), [pairCode]);
 
   useEffect(() => {
     if (activeAction === 'none') return;
@@ -68,7 +93,7 @@ export const SidebarRail: React.FC<SidebarRailProps> = ({
     return () => window.clearTimeout(timer);
   }, [confirmEndId]);
 
-  const handleCopy = async () => {
+  const handleCopyUrl = async () => {
     if (!guestUrl) return;
     try {
       await navigator.clipboard.writeText(guestUrl);
@@ -79,11 +104,21 @@ export const SidebarRail: React.FC<SidebarRailProps> = ({
     }
   };
 
+  const handleCopyTeamCode = async () => {
+    if (!activeTeamCode) return;
+    try {
+      await navigator.clipboard.writeText(activeTeamCode);
+      setCopiedTeamCode(true);
+      window.setTimeout(() => setCopiedTeamCode(false), 1800);
+    } catch {
+      // Ignore clipboard failure
+    }
+  };
+
   const handlePairSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const cleaned = pairCode.trim().toUpperCase();
-    if (!cleaned) return;
-    await onPairByCode(cleaned);
+    if (!pairValid) return;
+    await onPairByCode(parsedPair.candidate);
     setPairCode('');
     setActiveAction('none');
   };
@@ -96,88 +131,113 @@ export const SidebarRail: React.FC<SidebarRailProps> = ({
   };
 
   return (
-    <aside className="w-[272px] shrink-0 h-full bg-[#EFEFEC] border-r border-[#E4E4E0] flex flex-col justify-between select-none">
-      {/* Top: Brand + Single Account Pill + Sessions */}
+    <aside className="w-[280px] shrink-0 h-full bg-[var(--rail)] border-r border-[var(--border)] flex flex-col justify-between select-none">
+      {/* Top: Brand + Theme Toggle + Account Pill + Sessions */}
       <div className="flex-1 min-h-0 flex flex-col">
-        <div className="h-14 px-3.5 border-b border-[#E4E4E0] flex items-center justify-between gap-2">
+        <div className="h-14 px-3.5 border-b border-[var(--border)] flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-lg bg-[#111110] text-white flex items-center justify-center shrink-0 shadow-xs">
+            <div className="w-8 h-8 rounded-lg bg-[var(--cta-bg)] text-[var(--cta-ink)] flex items-center justify-center shrink-0">
               <Camera className="w-4 h-4" strokeWidth={1.9} />
             </div>
             <div className="min-w-0">
-              <div className="text-[14px] font-bold tracking-tight text-[#111110] truncate leading-tight">
+              <div className="text-[14px] font-bold tracking-tight text-[var(--ink)] truncate leading-tight">
                 ShotDropVN
               </div>
-              <div className="text-[10.5px] font-medium text-[#686761] leading-tight">
+              <div className="text-[11px] font-medium text-[var(--ink-muted)] leading-tight">
                 Desktop Studio
               </div>
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={onOpenAccount}
-            aria-label={userDisplayName ? 'Tài khoản và gói dịch vụ' : 'Đăng nhập hoặc đăng ký'}
-            aria-pressed={isAccountOpen}
-            className={`h-8 pl-1.5 pr-2.5 rounded-full border transition-colors duration-150 flex items-center gap-1.5 cursor-pointer shrink-0 max-w-[136px] ${
-              isAccountOpen
-                ? 'bg-[#111110] border-[#111110] text-white'
-                : 'bg-white border-[#CFCEC8] hover:bg-[#FAFAF8] text-[#111110] shadow-2xs'
-            }`}
-          >
-            {userDisplayName ? (
-              userAvatarUrl ? (
-                <img
-                  src={userAvatarUrl}
-                  alt={userDisplayName}
-                  className="w-5 h-5 rounded-full object-cover shrink-0 border border-black/10"
-                />
+          <div className="flex items-center gap-1.5 shrink-0">
+            {onToggleTheme && (
+              <button
+                type="button"
+                onClick={onToggleTheme}
+                aria-label={
+                  isDarkTheme
+                    ? 'Chuyển sang giao diện Studio Sáng'
+                    : 'Chuyển sang giao diện Phòng tối'
+                }
+                aria-pressed={isDarkTheme}
+                title={isDarkTheme ? 'Chế độ Sáng' : 'Chế độ Phòng tối'}
+                className="h-8 w-8 rounded-lg bg-[var(--surface)] border border-[var(--border-strong)] hover:bg-[var(--surface-subtle)] text-[var(--ink)] flex items-center justify-center transition-colors duration-150 cursor-pointer"
+              >
+                {isDarkTheme ? (
+                  <Sun className="w-3.5 h-3.5" strokeWidth={1.9} />
+                ) : (
+                  <Moon className="w-3.5 h-3.5" strokeWidth={1.9} />
+                )}
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={onOpenAccount}
+              aria-label={
+                userDisplayName
+                  ? 'Tài khoản và gói dịch vụ'
+                  : 'Đăng nhập hoặc đăng ký'
+              }
+              aria-pressed={isAccountOpen}
+              className={`h-8 pl-1.5 pr-2.5 rounded-full border transition-colors duration-150 flex items-center gap-1.5 cursor-pointer max-w-[132px] ${
+                isAccountOpen
+                  ? 'bg-[var(--cta-bg)] border-[var(--cta-bg)] text-[var(--cta-ink)]'
+                  : 'bg-[var(--surface)] border-[var(--border-strong)] hover:bg-[var(--surface-subtle)] text-[var(--ink)]'
+              }`}
+            >
+              {userDisplayName ? (
+                userAvatarUrl ? (
+                  <img
+                    src={userAvatarUrl}
+                    alt={userDisplayName}
+                    className="w-5 h-5 rounded-full object-cover shrink-0 border border-[var(--border)]"
+                  />
+                ) : (
+                  <span
+                    className={`w-5 h-5 rounded-full text-[10px] font-extrabold flex items-center justify-center shrink-0 ${
+                      isAccountOpen
+                        ? 'bg-[var(--cta-ink)] text-[var(--cta-bg)]'
+                        : 'bg-[var(--cta-bg)] text-[var(--cta-ink)]'
+                    }`}
+                  >
+                    {userDisplayName.charAt(0).toUpperCase()}
+                  </span>
+                )
               ) : (
+                <User className="w-3.5 h-3.5 shrink-0" strokeWidth={1.9} />
+              )}
+              <span className="text-[11.5px] font-semibold truncate">
+                {userDisplayName || 'Đăng nhập'}
+              </span>
+              {userDisplayName && (
                 <span
-                  className={`w-5 h-5 rounded-full text-[10px] font-extrabold flex items-center justify-center shrink-0 ${
+                  className={`px-1.5 py-0.5 rounded-full text-[9.5px] font-bold shrink-0 leading-none ${
                     isAccountOpen
-                      ? 'bg-white text-[#111110]'
-                      : 'bg-[#111110] text-white'
+                      ? 'bg-black/15 text-current'
+                      : isPro
+                        ? 'bg-[var(--live-soft)] text-[var(--live-ink)]'
+                        : 'bg-[var(--surface-subtle)] text-[var(--ink-secondary)]'
                   }`}
                 >
-                  {userDisplayName.charAt(0).toUpperCase()}
+                  {isPro ? 'Pro' : 'Free'}
                 </span>
-              )
-            ) : (
-              <User
-                className={`w-3.5 h-3.5 shrink-0 ${
-                  isAccountOpen ? 'text-white' : 'text-[#111110]'
-                }`}
-                strokeWidth={2}
-              />
-            )}
-            <span className="text-[11.5px] font-semibold truncate">
-              {userDisplayName || 'Đăng nhập'}
-            </span>
-            {userDisplayName && (
-              <span
-                className={`px-1.5 py-0.5 rounded-full text-[9px] font-extrabold uppercase shrink-0 leading-none ${
-                  isAccountOpen
-                    ? 'bg-white/15 text-white'
-                    : isPro
-                      ? 'bg-[#DCFCE7] text-[#166534]'
-                      : 'bg-[#EFEFEC] text-[#4A4945]'
-                }`}
-              >
-                {isPro ? 'Pro' : 'Free'}
-              </span>
-            )}
-          </button>
+              )}
+            </button>
+          </div>
         </div>
 
         {/* Primary Session Actions */}
-        <div className="px-3.5 pt-3 pb-2 space-y-2 border-b border-[#E4E4E0]">
+        <div className="px-3.5 pt-3 pb-2.5 space-y-2 border-b border-[var(--border)]">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-[#686761] tabular-nums">
-              {isPro
-                ? `Phiên chụp (${sessions.length}/${entitlements.maxActiveSessions})`
-                : 'Phiên chụp'}
-            </span>
+            <h2 className="text-[12.5px] font-bold text-[var(--ink)] m-0">
+              Phiên chụp
+            </h2>
+            {isPro && (
+              <span className="text-[11px] font-semibold text-[var(--ink-muted)] tabular-nums">
+                {sessions.length}/{entitlements.maxActiveSessions}
+              </span>
+            )}
           </div>
 
           <div className="grid grid-cols-2 gap-1.5">
@@ -191,13 +251,9 @@ export const SidebarRail: React.FC<SidebarRailProps> = ({
                 setActiveAction((prev) => (prev === 'create' ? 'none' : 'create'));
               }}
               disabled={creatingSession}
-              className={`h-8 px-2.5 rounded-lg text-[12px] font-semibold transition-colors duration-150 flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 ${
-                activeAction === 'create'
-                  ? 'bg-[#262624] text-white'
-                  : 'bg-[#111110] hover:bg-[#262624] text-white'
-              }`}
+              className="h-8 px-2.5 rounded-lg bg-[var(--cta-bg)] hover:bg-[var(--cta-hover)] text-[var(--cta-ink)] text-[12px] font-semibold transition-colors duration-150 flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
-              <Plus className="w-3.5 h-3.5" strokeWidth={2.2} />
+              <Plus className="w-3.5 h-3.5" strokeWidth={2} />
               Tạo phiên
             </button>
 
@@ -212,16 +268,16 @@ export const SidebarRail: React.FC<SidebarRailProps> = ({
               }}
               className={`h-8 px-2.5 rounded-lg border text-[12px] font-semibold transition-colors duration-150 flex items-center justify-center gap-1.5 cursor-pointer ${
                 activeAction === 'pair'
-                  ? 'bg-[#111110] border-[#111110] text-white'
-                  : 'bg-white border-[#CFCEC8] hover:bg-[#FAFAF8] text-[#111110]'
+                  ? 'bg-[var(--cta-bg)] border-[var(--cta-bg)] text-[var(--cta-ink)]'
+                  : 'bg-[var(--surface)] border-[var(--border-strong)] hover:bg-[var(--surface-subtle)] text-[var(--ink)]'
               }`}
             >
-              <Link2 className="w-3.5 h-3.5" strokeWidth={2} />
-              Ghép mã
+              <Link2 className="w-3.5 h-3.5" strokeWidth={1.9} />
+              Ghép mã Team
             </button>
           </div>
 
-          {/* Contextual Inline Form */}
+          {/* Contextual Inline Create Form */}
           {activeAction === 'create' && (
             <form
               onSubmit={(e) => void handleCreateSubmit(e)}
@@ -236,60 +292,70 @@ export const SidebarRail: React.FC<SidebarRailProps> = ({
                 aria-label="Tên phiên chụp mới"
                 value={newTitle}
                 onChange={(e) => setNewTitle(e.target.value)}
-                placeholder="Tên phiên (để trống tạo nhanh)..."
-                className="flex-1 min-w-0 h-8 px-2.5 rounded-lg bg-white border border-[#CFCEC8] text-[12px] text-[#111110] placeholder:text-[#686761]"
+                placeholder="Tên phiên (trống = tạo nhanh)..."
+                className="flex-1 min-w-0 h-8 px-2.5 rounded-lg bg-[var(--surface)] border border-[var(--border-strong)] text-[12px] text-[var(--ink)] placeholder:text-[var(--ink-muted)]"
               />
               <button
                 type="submit"
                 disabled={creatingSession}
-                className="h-8 px-2.5 rounded-lg bg-[#16A34A] hover:bg-[#15803D] text-white text-[11.5px] font-bold transition-colors cursor-pointer shrink-0 disabled:opacity-50"
+                className="h-8 px-2.5 rounded-lg bg-[var(--live)] text-white text-[11.5px] font-bold transition-opacity hover:opacity-90 cursor-pointer shrink-0 disabled:opacity-50"
               >
-                {creatingSession ? '...' : 'OK'}
+                {creatingSession ? '...' : 'Tạo'}
               </button>
               <button
                 type="button"
                 onClick={() => setActiveAction('none')}
-                aria-label="Đóng"
-                className="h-8 w-8 rounded-lg hover:bg-[#E4E4DF] text-[#686761] hover:text-[#111110] flex items-center justify-center cursor-pointer shrink-0"
+                aria-label="Đóng tạo phiên"
+                className="h-8 w-8 rounded-lg hover:bg-[var(--surface-hover)] text-[var(--ink-muted)] hover:text-[var(--ink)] flex items-center justify-center cursor-pointer shrink-0"
               >
-                <X className="w-3.5 h-3.5" strokeWidth={2} />
+                <X className="w-3.5 h-3.5" strokeWidth={1.9} />
               </button>
             </form>
           )}
 
+          {/* Contextual Inline Team / Mobile Pair Form */}
           {activeAction === 'pair' && (
             <form
               onSubmit={(e) => void handlePairSubmit(e)}
               onKeyDown={(e) => {
                 if (e.key === 'Escape') setActiveAction('none');
               }}
-              className="flex items-center gap-1.5 pt-0.5"
+              className="space-y-1.5 pt-0.5"
             >
-              <input
-                ref={inputRef}
-                type="text"
-                aria-label="Mã ghép 6 ký tự từ Mobile"
-                value={pairCode}
-                onChange={(e) => setPairCode(e.target.value.toUpperCase())}
-                maxLength={8}
-                placeholder="Mã ghép 6 ký tự từ Mobile..."
-                className="flex-1 min-w-0 h-8 px-2.5 rounded-lg bg-white border border-[#CFCEC8] text-[12px] font-semibold tracking-wider text-[#111110] placeholder:text-[#686761] placeholder:font-normal placeholder:tracking-normal uppercase tabular-nums"
-              />
-              <button
-                type="submit"
-                disabled={!pairCode.trim()}
-                className="h-8 px-2.5 rounded-lg bg-[#16A34A] hover:bg-[#15803D] text-white text-[11.5px] font-bold transition-colors cursor-pointer shrink-0 disabled:opacity-40"
-              >
-                Ghép
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveAction('none')}
-                aria-label="Đóng"
-                className="h-8 w-8 rounded-lg hover:bg-[#E4E4DF] text-[#686761] hover:text-[#111110] flex items-center justify-center cursor-pointer shrink-0"
-              >
-                <X className="w-3.5 h-3.5" strokeWidth={2} />
-              </button>
+              <div className="flex items-center gap-1.5">
+                <input
+                  ref={inputRef}
+                  type="text"
+                  aria-label="Mã Team, mã QR hoặc link phiên"
+                  value={pairCode}
+                  onChange={(e) => setPairCode(e.target.value)}
+                  maxLength={120}
+                  placeholder="Mã K7M9P2 hoặc dán link /s/..."
+                  className="flex-1 min-w-0 h-8 px-2.5 rounded-lg bg-[var(--surface)] border border-[var(--border-strong)] text-[12px] font-semibold text-[var(--ink)] placeholder:text-[var(--ink-muted)] placeholder:font-normal tabular-nums"
+                />
+                <button
+                  type="submit"
+                  disabled={!pairValid}
+                  className="h-8 px-2.5 rounded-lg bg-[var(--live)] text-white text-[11.5px] font-bold transition-opacity hover:opacity-90 cursor-pointer shrink-0 disabled:opacity-40"
+                >
+                  Ghép
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveAction('none')}
+                  aria-label="Đóng ghép mã"
+                  className="h-8 w-8 rounded-lg hover:bg-[var(--surface-hover)] text-[var(--ink-muted)] hover:text-[var(--ink)] flex items-center justify-center cursor-pointer shrink-0"
+                >
+                  <X className="w-3.5 h-3.5" strokeWidth={1.9} />
+                </button>
+              </div>
+              {pairValid && (
+                <div className="text-[11px] font-semibold text-[var(--live-ink)] px-1 tabular-nums truncate">
+                  {parsedPair.kind === 'url'
+                    ? `Đã tách mã từ link: ${parsedPair.displayLabel}`
+                    : `Sẵn sàng ghép mã: ${parsedPair.displayLabel}`}
+                </div>
+              )}
             </form>
           )}
         </div>
@@ -298,24 +364,30 @@ export const SidebarRail: React.FC<SidebarRailProps> = ({
         <div className="flex-1 overflow-y-auto px-2.5 py-2 space-y-1">
           {sessions.length === 0 ? (
             <div className="px-3 py-8 text-center space-y-1.5">
-              <div className="text-[12.5px] font-semibold text-[#4A4945]">
+              <div className="text-[12.5px] font-semibold text-[var(--ink-secondary)]">
                 Chưa có phiên chụp nào
               </div>
-              <p className="text-[11.5px] text-[#686761] leading-relaxed">
-                Nhấn <strong className="text-[#111110]">Tạo phiên</strong> hoặc{' '}
-                <strong className="text-[#111110]">Ghép mã</strong> từ điện thoại.
+              <p className="text-[11.5px] text-[var(--ink-muted)] leading-relaxed m-0">
+                Nhấn <strong className="text-[var(--ink)]">Tạo phiên</strong> hoặc{' '}
+                <strong className="text-[var(--ink)]">Ghép mã Team</strong> từ điện
+                thoại.
               </p>
             </div>
           ) : (
             sessions.map((item) => {
               const selected = item.id === activeSession?.id;
+              const isCollaborator = isDesktopCollaboratorSession(
+                item.owner_id || '',
+                currentUserId || '',
+                Boolean(item.joined_via_code)
+              );
               return (
                 <div
                   key={item.id}
                   className={`group rounded-xl border transition-colors duration-150 flex items-center justify-between gap-2 px-3 py-2.5 ${
                     selected
-                      ? 'bg-[#111110] border-[#111110] text-white shadow-xs'
-                      : 'bg-white/80 border-transparent hover:bg-white hover:border-[#E4E4E0] text-[#111110]'
+                      ? 'bg-[var(--cta-bg)] border-[var(--cta-bg)] text-[var(--cta-ink)]'
+                      : 'bg-[var(--surface)]/75 border-transparent hover:bg-[var(--surface)] hover:border-[var(--border)] text-[var(--ink)]'
                   }`}
                 >
                   <button
@@ -329,7 +401,7 @@ export const SidebarRail: React.FC<SidebarRailProps> = ({
                   >
                     <div className="flex items-center gap-1.5">
                       {selected && (
-                        <span className="w-1.5 h-1.5 rounded-full bg-[#22C55E] shrink-0" />
+                        <span className="w-1.5 h-1.5 rounded-full bg-[var(--live-dot)] shrink-0" />
                       )}
                       <span className="text-[12.5px] font-semibold truncate">
                         {item.event_name}
@@ -337,11 +409,20 @@ export const SidebarRail: React.FC<SidebarRailProps> = ({
                     </div>
                     <div
                       className={`mt-0.5 flex items-center gap-1.5 text-[11px] tabular-nums truncate ${
-                        selected ? 'text-[#D6D6D1]' : 'text-[#686761]'
+                        selected ? 'opacity-80' : 'text-[var(--ink-muted)]'
                       }`}
                     >
                       <span>#{item.qr_code_hash}</span>
-                      {item.pairing_code && (
+                      {isCollaborator && (
+                        <>
+                          <span>•</span>
+                          <span className="inline-flex items-center gap-0.5 font-semibold">
+                            <Users className="w-3 h-3" strokeWidth={1.9} />
+                            Team
+                          </span>
+                        </>
+                      )}
+                      {item.pairing_code && !isCollaborator && (
                         <>
                           <span>•</span>
                           <span>{item.pairing_code}</span>
@@ -349,10 +430,8 @@ export const SidebarRail: React.FC<SidebarRailProps> = ({
                       )}
                       {item.auto_end_at && (
                         <Clock
-                          className={`w-3 h-3 shrink-0 ${
-                            selected ? 'text-[#86EFAC]' : 'text-[#16A34A]'
-                          }`}
-                          strokeWidth={2}
+                          className="w-3 h-3 shrink-0 text-[var(--live-dot)]"
+                          strokeWidth={1.9}
                         />
                       )}
                     </div>
@@ -362,26 +441,44 @@ export const SidebarRail: React.FC<SidebarRailProps> = ({
                       type="button"
                       onClick={() => {
                         setConfirmEndId(null);
-                        void onEndSession(item);
+                        if (isCollaborator && onLeaveSession) {
+                          void onLeaveSession(item);
+                        } else {
+                          void onEndSession(item);
+                        }
                       }}
-                      aria-label={`Xác nhận xoá ${item.event_name}`}
-                      className="px-2 h-7 rounded-lg bg-[#DC2626] hover:bg-[#B91C1C] text-white text-[10.5px] font-bold cursor-pointer shrink-0 transition-colors"
+                      aria-label={
+                        isCollaborator
+                          ? `Xác nhận rời ${item.event_name}`
+                          : `Xác nhận xoá ${item.event_name}`
+                      }
+                      className="px-2 h-7 rounded-lg bg-[var(--error)] text-white text-[10.5px] font-bold cursor-pointer shrink-0 transition-opacity hover:opacity-90"
                     >
-                      Xoá?
+                      {isCollaborator ? 'Rời?' : 'Xoá?'}
                     </button>
                   ) : (
                     <button
                       type="button"
                       onClick={() => setConfirmEndId(item.id)}
-                      aria-label={`Kết thúc ${item.event_name}`}
-                      title="Kết thúc phiên"
+                      aria-label={
+                        isCollaborator
+                          ? `Rời phiên ${item.event_name}`
+                          : `Kết thúc ${item.event_name}`
+                      }
+                      title={
+                        isCollaborator ? 'Rời phiên Team' : 'Kết thúc phiên'
+                      }
                       className={`p-1.5 rounded-lg opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 transition-opacity cursor-pointer shrink-0 ${
                         selected
-                          ? 'hover:bg-white/15 text-[#D6D6D1] hover:text-white'
-                          : 'hover:bg-[#FEE2E2] text-[#686761] hover:text-[#DC2626]'
+                          ? 'hover:bg-white/15 text-current'
+                          : 'hover:bg-[var(--error-soft)] text-[var(--ink-muted)] hover:text-[var(--error)]'
                       }`}
                     >
-                      <Trash2 className="w-3.5 h-3.5" strokeWidth={1.85} />
+                      {isCollaborator ? (
+                        <LogOut className="w-3.5 h-3.5" strokeWidth={1.9} />
+                      ) : (
+                        <Trash2 className="w-3.5 h-3.5" strokeWidth={1.9} />
+                      )}
                     </button>
                   )}
                 </div>
@@ -391,57 +488,90 @@ export const SidebarRail: React.FC<SidebarRailProps> = ({
         </div>
       </div>
 
-      {/* Bottom: Active QR Card */}
+      {/* Bottom: Active QR & Team Code Dock */}
       {activeSession && (
-        <div className="p-3 border-t border-[#E4E4E0] bg-[#FAFAF8]">
-          <div className="studio-card rounded-xl p-3 flex flex-col items-center gap-2.5">
-            <div className="w-full flex items-center justify-between text-[11px]">
-              <span className="inline-flex items-center gap-1.5 font-bold text-[#166534]">
-                <span className="w-2 h-2 rounded-full bg-[#16A34A]" />
-                QR Đang Mở
-              </span>
-              <span className="font-bold text-[#111110] tabular-nums">
-                #{activeSession.qr_code_hash}
-              </span>
-            </div>
+        <div className="p-3 border-t border-[var(--border)] bg-[var(--rail-elevated)] space-y-2.5">
+          <div className="flex items-center justify-between text-[11.5px]">
+            <span className="inline-flex items-center gap-1.5 font-bold text-[var(--live-ink)]">
+              <span className="w-2 h-2 rounded-full bg-[var(--live-dot)]" />
+              {teamMemberCount > 1
+                ? `Team (${teamMemberCount} máy)`
+                : 'QR Đang Mở'}
+            </span>
+            <span className="font-bold text-[var(--ink)] tabular-nums">
+              #{activeSession.qr_code_hash}
+            </span>
+          </div>
 
-            <div className="p-2 rounded-lg bg-white border border-[#E4E4E0]">
+          <div className="flex justify-center">
+            <div className="p-2.5 rounded-xl bg-white border border-[var(--border)]">
               <QRCodeSVG
                 value={guestUrl}
                 size={132}
-                fgColor="#111110"
+                fgColor="#141413"
                 bgColor="#FFFFFF"
               />
             </div>
+          </div>
 
-            <div className="w-full flex gap-1.5">
-              <button
-                type="button"
-                onClick={() => void handleCopy()}
-                className="flex-1 h-8 rounded-lg bg-[#EFEFEC] hover:bg-[#E4E4DF] text-[#111110] text-[11.5px] font-semibold flex items-center justify-center gap-1.5 transition-colors duration-150 cursor-pointer"
-              >
-                {copiedUrl ? (
-                  <>
-                    <Check className="w-3.5 h-3.5 text-[#16A34A]" strokeWidth={2.2} />
-                    Đã sao chép
-                  </>
+          {/* 1-Click Copy Team Invite Code */}
+          {activeTeamCode && (
+            <button
+              type="button"
+              onClick={() => void handleCopyTeamCode()}
+              aria-label={`Sao chép mã mời Team ${activeTeamCode}`}
+              className="w-full h-8 px-2.5 rounded-lg bg-[var(--surface)] border border-[var(--border-strong)] hover:bg-[var(--surface-subtle)] flex items-center justify-between text-[11.5px] transition-colors duration-150 cursor-pointer"
+            >
+              <span className="text-[var(--ink-secondary)] font-medium">
+                Mã mời Team
+              </span>
+              <span className="inline-flex items-center gap-1.5 font-extrabold text-[var(--ink)] tracking-wider tabular-nums">
+                {activeTeamCode}
+                {copiedTeamCode ? (
+                  <Check
+                    className="w-3.5 h-3.5 text-[var(--live-dot)]"
+                    strokeWidth={2.1}
+                  />
                 ) : (
-                  <>
-                    <Copy className="w-3.5 h-3.5" strokeWidth={1.9} />
-                    Sao chép link
-                  </>
+                  <Copy
+                    className="w-3.5 h-3.5 text-[var(--ink-muted)]"
+                    strokeWidth={1.9}
+                  />
                 )}
-              </button>
-              <button
-                type="button"
-                onClick={() => onOpenUrl(guestUrl)}
-                aria-label="Mở gallery khách trên trình duyệt"
-                title="Mở trang nhận ảnh"
-                className="h-8 w-8 rounded-lg bg-[#EFEFEC] hover:bg-[#E4E4DF] text-[#111110] flex items-center justify-center transition-colors duration-150 cursor-pointer shrink-0"
-              >
-                <ExternalLink className="w-3.5 h-3.5" strokeWidth={1.9} />
-              </button>
-            </div>
+              </span>
+            </button>
+          )}
+
+          <div className="flex gap-1.5">
+            <button
+              type="button"
+              onClick={() => void handleCopyUrl()}
+              className="flex-1 h-8 rounded-lg bg-[var(--surface-subtle)] hover:bg-[var(--surface-hover)] text-[var(--ink)] text-[11.5px] font-semibold flex items-center justify-center gap-1.5 transition-colors duration-150 cursor-pointer"
+            >
+              {copiedUrl ? (
+                <>
+                  <Check
+                    className="w-3.5 h-3.5 text-[var(--live-dot)]"
+                    strokeWidth={2.1}
+                  />
+                  Đã sao chép
+                </>
+              ) : (
+                <>
+                  <Copy className="w-3.5 h-3.5" strokeWidth={1.9} />
+                  Sao chép link
+                </>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => onOpenUrl(guestUrl)}
+              aria-label="Mở gallery khách trên trình duyệt"
+              title="Mở trang nhận ảnh"
+              className="h-8 w-8 rounded-lg bg-[var(--surface-subtle)] hover:bg-[var(--surface-hover)] text-[var(--ink)] flex items-center justify-center transition-colors duration-150 cursor-pointer shrink-0"
+            >
+              <ExternalLink className="w-3.5 h-3.5" strokeWidth={1.9} />
+            </button>
           </div>
         </div>
       )}

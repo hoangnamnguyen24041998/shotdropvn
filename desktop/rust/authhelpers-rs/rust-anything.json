@@ -1,0 +1,121 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "/Users/namnguyenne/Desktop/shotdropvn/desktop",
+  "unit": "src/lib/authHelpers.ts",
+  "language": "ts",
+  "kind": "napi",
+  "crate_name": "authhelpers-rs",
+  "exports": [
+    {
+      "name": "normalizePhoneVN",
+      "file": "src/lib/authHelpers.ts",
+      "line": 1,
+      "params": [
+        {
+          "name": "raw",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "sanitizeUsername",
+      "file": "src/lib/authHelpers.ts",
+      "line": 12,
+      "params": [
+        {
+          "name": "raw",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "isLikelyPhoneInput",
+      "file": "src/lib/authHelpers.ts",
+      "line": 20,
+      "params": [
+        {
+          "name": "raw",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "parseOAuthCallbackUrl",
+      "file": "src/lib/authHelpers.ts",
+      "line": 26,
+      "params": [
+        {
+          "name": "url",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "{\n  code?: string;\n  accessToken?: string;\n  refreshToken?: string;\n  errorDescription?: string;\n}",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "isOAuthProviderEnabled",
+      "file": "src/lib/authHelpers.ts",
+      "line": 61,
+      "params": [
+        {
+          "name": "supabaseUrl",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "anonKey",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "provider",
+          "ts_type": "'google'",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "Promise<{ checked: boolean; enabled: boolean }>",
+      "is_async": true,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "mapAuthErrorMessage",
+      "file": "src/lib/authHelpers.ts",
+      "line": 86,
+      "reason": "checks `instanceof`: class identity does not survive the bridge"
+    }
+  ]
+}

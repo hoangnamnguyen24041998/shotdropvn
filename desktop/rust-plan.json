@@ -1,0 +1,405 @@
+{
+  "schema": "rust-anything/analyze@1",
+  "language": "ts",
+  "summary": {
+    "packages": 1,
+    "source_files": 7,
+    "test_files": 0,
+    "ui_files": 7,
+    "loc": 4860,
+    "units": 5,
+    "ready": 1,
+    "caution": 1,
+    "blocked": 0,
+    "keep": 3,
+    "parse_errors": 0
+  },
+  "packages": [
+    {
+      "name": "shotdropvn-desktop",
+      "dir": "",
+      "order": 1,
+      "runtime": "portable",
+      "workspace_deps": [],
+      "test_files": 0,
+      "units": [
+        "src/App.tsx",
+        "src/components/",
+        "src/lib/",
+        "src/main.tsx",
+        "src/types/"
+      ]
+    }
+  ],
+  "units": [
+    {
+      "id": "src/App.tsx",
+      "package": "shotdropvn-desktop",
+      "files": [
+        "src/App.tsx"
+      ],
+      "loc": 1569,
+      "wave": 3,
+      "readiness": 7,
+      "status": "keep",
+      "bridge": "keep-in-js",
+      "platforms": [
+        "browser",
+        "ui"
+      ],
+      "risks": [
+        {
+          "risk": "string-offsets",
+          "severity": "high",
+          "count": 11,
+          "samples": [
+            "src/App.tsx:98",
+            "src/App.tsx:105",
+            "src/App.tsx:190"
+          ]
+        },
+        {
+          "risk": "async",
+          "severity": "medium",
+          "count": 99,
+          "samples": [
+            "src/App.tsx:199",
+            "src/App.tsx:202",
+            "src/App.tsx:208"
+          ]
+        },
+        {
+          "risk": "callbacks",
+          "severity": "medium",
+          "count": 2,
+          "samples": [
+            "src/App.tsx:320",
+            "src/App.tsx:589"
+          ]
+        },
+        {
+          "risk": "ordered-collections",
+          "severity": "medium",
+          "count": 1,
+          "samples": [
+            "src/App.tsx:853"
+          ]
+        },
+        {
+          "risk": "exceptions",
+          "severity": "low",
+          "count": 41,
+          "samples": [
+            "src/App.tsx:200",
+            "src/App.tsx:236",
+            "src/App.tsx:258"
+          ]
+        },
+        {
+          "risk": "clock-and-random",
+          "severity": "low",
+          "count": 10,
+          "samples": [
+            "src/App.tsx:98",
+            "src/App.tsx:105",
+            "src/App.tsx:190"
+          ]
+        }
+      ],
+      "internal_deps": [
+        "src/components/",
+        "src/lib/",
+        "src/types/"
+      ],
+      "workspace_deps": [],
+      "external_deps": [
+        "@tauri-apps/api",
+        "@tauri-apps/plugin-dialog",
+        "@tauri-apps/plugin-shell"
+      ],
+      "direct_tests": 0,
+      "fan_in": 1,
+      "density": 1.1,
+      "priority": 11,
+      "exports": 0,
+      "bridgeable": 0,
+      "notes": [
+        "UI code: keep in the original language.",
+        "3 npm dependencies not in the crate table: check them by hand."
+      ]
+    },
+    {
+      "id": "src/components/",
+      "package": "shotdropvn-desktop",
+      "files": [
+        "src/components/AccountModal.tsx",
+        "src/components/BrandIcons.tsx",
+        "src/components/ProSePayCheckout.tsx",
+        "src/components/SidebarRail.tsx",
+        "src/components/SyncWorkspace.tsx"
+      ],
+      "loc": 2529,
+      "wave": 2,
+      "readiness": 0,
+      "status": "keep",
+      "bridge": "keep-in-js",
+      "platforms": [
+        "browser",
+        "ui"
+      ],
+      "risks": [
+        {
+          "risk": "string-offsets",
+          "severity": "high",
+          "count": 3,
+          "samples": [
+            "src/components/AccountModal.tsx:364",
+            "src/components/SidebarRail.tsx:143",
+            "src/components/SyncWorkspace.tsx:119"
+          ]
+        },
+        {
+          "risk": "callbacks",
+          "severity": "medium",
+          "count": 36,
+          "samples": [
+            "src/components/AccountModal.tsx:31",
+            "src/components/AccountModal.tsx:32",
+            "src/components/AccountModal.tsx:33"
+          ]
+        },
+        {
+          "risk": "async",
+          "severity": "medium",
+          "count": 20,
+          "samples": [
+            "src/components/AccountModal.tsx:178",
+            "src/components/AccountModal.tsx:180",
+            "src/components/AccountModal.tsx:184"
+          ]
+        },
+        {
+          "risk": "exceptions",
+          "severity": "low",
+          "count": 5,
+          "samples": [
+            "src/components/ProSePayCheckout.tsx:53",
+            "src/components/ProSePayCheckout.tsx:66",
+            "src/components/SidebarRail.tsx:73"
+          ]
+        },
+        {
+          "risk": "clock-and-random",
+          "severity": "low",
+          "count": 4,
+          "samples": [
+            "src/components/SyncWorkspace.tsx:176",
+            "src/components/SyncWorkspace.tsx:367",
+            "src/components/SyncWorkspace.tsx:392"
+          ]
+        }
+      ],
+      "internal_deps": [
+        "src/lib/",
+        "src/types/"
+      ],
+      "workspace_deps": [],
+      "external_deps": [
+        "lucide-react",
+        "qrcode.react"
+      ],
+      "direct_tests": 0,
+      "fan_in": 1,
+      "density": 0.2,
+      "priority": 5,
+      "exports": 0,
+      "bridgeable": 0,
+      "notes": [
+        "UI code: keep in the original language.",
+        "2 npm dependencies not in the crate table: check them by hand."
+      ]
+    },
+    {
+      "id": "src/lib/",
+      "package": "shotdropvn-desktop",
+      "files": [
+        "src/lib/authHelpers.ts",
+        "src/lib/mediaDecoder.ts",
+        "src/lib/sdxCodecCore.ts",
+        "src/lib/studioCore.ts",
+        "src/lib/supabase.ts",
+        "src/lib/tauriBridge.ts"
+      ],
+      "loc": 670,
+      "wave": 1,
+      "readiness": 38,
+      "status": "caution",
+      "bridge": "wasm-bindgen",
+      "platforms": [
+        "browser"
+      ],
+      "risks": [
+        {
+          "risk": "string-offsets",
+          "severity": "high",
+          "count": 9,
+          "samples": [
+            "src/lib/authHelpers.ts:7",
+            "src/lib/authHelpers.ts:34",
+            "src/lib/authHelpers.ts:35"
+          ]
+        },
+        {
+          "risk": "async",
+          "severity": "medium",
+          "count": 19,
+          "samples": [
+            "src/lib/authHelpers.ts:61",
+            "src/lib/authHelpers.ts:69",
+            "src/lib/authHelpers.ts:74"
+          ]
+        },
+        {
+          "risk": "ordered-collections",
+          "severity": "medium",
+          "count": 2,
+          "samples": [
+            "src/lib/mediaDecoder.ts:87",
+            "src/lib/mediaDecoder.ts:88"
+          ]
+        },
+        {
+          "risk": "number-semantics",
+          "severity": "low",
+          "count": 91,
+          "samples": [
+            "src/lib/mediaDecoder.ts:26",
+            "src/lib/mediaDecoder.ts:27",
+            "src/lib/mediaDecoder.ts:33"
+          ]
+        },
+        {
+          "risk": "clock-and-random",
+          "severity": "low",
+          "count": 5,
+          "samples": [
+            "src/lib/mediaDecoder.ts:62",
+            "src/lib/mediaDecoder.ts:63",
+            "src/lib/mediaDecoder.ts:64"
+          ]
+        },
+        {
+          "risk": "exceptions",
+          "severity": "low",
+          "count": 4,
+          "samples": [
+            "src/lib/authHelpers.ts:32",
+            "src/lib/authHelpers.ts:68",
+            "src/lib/mediaDecoder.ts:92"
+          ]
+        }
+      ],
+      "internal_deps": [
+        "src/types/"
+      ],
+      "workspace_deps": [],
+      "external_deps": [
+        "@supabase/supabase-js",
+        "@tauri-apps/api"
+      ],
+      "direct_tests": 0,
+      "fan_in": 2,
+      "density": 3.0,
+      "priority": 30,
+      "exports": 40,
+      "bridgeable": 39,
+      "notes": [
+        "2 npm dependencies not in the crate table: check them by hand.",
+        "No tests found: write characterization tests against the original code first.",
+        "Portable code: wasm-bindgen keeps it running in browsers and Node. It needs the wasm32-unknown-unknown target and wasm-bindgen; `bridge --kind napi` runs with what Node already has."
+      ]
+    },
+    {
+      "id": "src/main.tsx",
+      "package": "shotdropvn-desktop",
+      "files": [
+        "src/main.tsx"
+      ],
+      "loc": 9,
+      "wave": 4,
+      "readiness": 96,
+      "status": "keep",
+      "bridge": "keep-in-js",
+      "platforms": [
+        "browser",
+        "ui"
+      ],
+      "risks": [],
+      "internal_deps": [
+        "src/App.tsx"
+      ],
+      "workspace_deps": [],
+      "external_deps": [
+        "react-dom"
+      ],
+      "direct_tests": 0,
+      "fan_in": 0,
+      "density": 0.0,
+      "priority": 49,
+      "exports": 0,
+      "bridgeable": 0,
+      "notes": [
+        "UI code: keep in the original language.",
+        "1 npm dependencies not in the crate table: check them by hand.",
+        "1 imports use aliases or virtual modules and were not followed."
+      ]
+    },
+    {
+      "id": "src/types/",
+      "package": "shotdropvn-desktop",
+      "files": [
+        "src/types/shotdrop.ts"
+      ],
+      "loc": 83,
+      "wave": 0,
+      "readiness": 93,
+      "status": "ready",
+      "bridge": "wasm-bindgen",
+      "platforms": [],
+      "risks": [],
+      "internal_deps": [],
+      "workspace_deps": [],
+      "external_deps": [],
+      "direct_tests": 0,
+      "fan_in": 3,
+      "density": 0.0,
+      "priority": 57,
+      "exports": 0,
+      "bridgeable": 0,
+      "notes": [
+        "Leaf: imports no other unit.",
+        "No tests found: write characterization tests against the original code first.",
+        "Portable code: wasm-bindgen keeps it running in browsers and Node. It needs the wasm32-unknown-unknown target and wasm-bindgen; `bridge --kind napi` runs with what Node already has."
+      ]
+    }
+  ],
+  "start_here": [
+    "src/lib/"
+  ],
+  "dependencies": [
+    {
+      "name": "@supabase/supabase-js",
+      "used_by": 1,
+      "crates": null,
+      "fit": "unknown",
+      "note": ""
+    },
+    {
+      "name": "@tauri-apps/api",
+      "used_by": 1,
+      "crates": null,
+      "fit": "unknown",
+      "note": ""
+    }
+  ]
+}

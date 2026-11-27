@@ -1,0 +1,156 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "/Users/namnguyenne/Desktop/shotdropvn/desktop",
+  "unit": "src/lib/sdxCodecCore.ts",
+  "language": "ts",
+  "kind": "napi",
+  "crate_name": "sdxcodeccore-rs",
+  "exports": [
+    {
+      "name": "mimeToCode",
+      "file": "src/lib/sdxCodecCore.ts",
+      "line": 3,
+      "params": [
+        {
+          "name": "mimeType",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "number",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "codeToMimeType",
+      "file": "src/lib/sdxCodecCore.ts",
+      "line": 12,
+      "params": [
+        {
+          "name": "code",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "hashSecretFnv1a",
+      "file": "src/lib/sdxCodecCore.ts",
+      "line": 21,
+      "params": [
+        {
+          "name": "secret",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "number",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "nextXorState",
+      "file": "src/lib/sdxCodecCore.ts",
+      "line": 30,
+      "params": [
+        {
+          "name": "state",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "number",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "isSdxHeaderHex",
+      "file": "src/lib/sdxCodecCore.ts",
+      "line": 73,
+      "params": [
+        {
+          "name": "hex",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "encodeSdxHexWithSalt",
+      "file": "src/lib/sdxCodecCore.ts",
+      "line": 85,
+      "params": [
+        {
+          "name": "rawHex",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "mimeType",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "secret",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "salt0",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "salt1",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "salt2",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "salt3",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    }
+  ],
+  "classes": [],
+  "js_only": []
+}

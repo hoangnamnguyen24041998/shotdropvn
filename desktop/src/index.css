@@ -1,27 +1,75 @@
 @import "tailwindcss";
 
-:root {
-  --canvas: #F7F7F5;
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+  --canvas: #F6F6F3;
   --surface: #FFFFFF;
-  --surface-elevated: #FAFAF8;
-  --rail: #EFEFEC;
-  --rail-hover: #E4E4DF;
-  --border: #E4E4E0;
-  --border-strong: #CFCEC8;
-  --ink: #111110;
-  --ink-secondary: #4A4945;
-  --ink-muted: #686761;
-  --live: #16A34A;
+  --surface-subtle: #F0F0EC;
+  --surface-hover: #E7E7E2;
+  --rail: #ECECE7;
+  --rail-elevated: #F5F5F1;
+  --border: #DFDFD9;
+  --border-strong: #C8C7C0;
+  --ink: #141413;
+  --ink-secondary: #464541;
+  --ink-muted: #5F5E59;
+  --ink-inverse: #FAFAF8;
+  --cta-bg: #141413;
+  --cta-hover: #292927;
+  --cta-ink: #FAFAF8;
+  --live: #15803D;
+  --live-dot: #16A34A;
   --live-soft: #DCFCE7;
-  --live-dark: #166534;
-  --syncing: #EA580C;
+  --live-border: #86EFAC;
+  --live-ink: #14532D;
+  --syncing: #C2410C;
   --syncing-soft: #FFEDD5;
-  --warning: #D97706;
+  --warning: #B45309;
   --warning-soft: #FEF3C7;
-  --error: #DC2626;
+  --warning-border: #FCD34D;
+  --error: #B91C1C;
   --error-soft: #FEE2E2;
-  --shadow-card: 0 1px 2px rgba(17, 17, 16, 0.04), 0 1px 1px rgba(17, 17, 16, 0.02);
-  --shadow-popover: 0 10px 28px -6px rgba(17, 17, 16, 0.14), 0 2px 6px rgba(17, 17, 16, 0.06);
+  --error-border: #FCA5A5;
+  --scrim: rgba(16, 16, 15, 0.62);
+  --shadow-surface: 0 1px 2px rgba(20, 20, 19, 0.05), 0 1px 1px rgba(20, 20, 19, 0.03);
+  --shadow-popover: 0 14px 32px -8px rgba(20, 20, 19, 0.16), 0 4px 10px -2px rgba(20, 20, 19, 0.07);
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --canvas: #0F100F;
+  --surface: #181918;
+  --surface-subtle: #212321;
+  --surface-hover: #2A2D2A;
+  --rail: #131413;
+  --rail-elevated: #1A1C1A;
+  --border: #282B28;
+  --border-strong: #3A3E3A;
+  --ink: #F3F3F0;
+  --ink-secondary: #C2C1BB;
+  --ink-muted: #9A9992;
+  --ink-inverse: #111211;
+  --cta-bg: #F3F3F0;
+  --cta-hover: #DFDFDA;
+  --cta-ink: #111211;
+  --live: #22C55E;
+  --live-dot: #22C55E;
+  --live-soft: rgba(34, 197, 94, 0.14);
+  --live-border: rgba(74, 222, 128, 0.34);
+  --live-ink: #86EFAC;
+  --syncing: #FB923C;
+  --syncing-soft: rgba(251, 146, 60, 0.15);
+  --warning: #FBBF24;
+  --warning-soft: rgba(251, 191, 36, 0.15);
+  --warning-border: rgba(251, 191, 36, 0.36);
+  --error: #F87171;
+  --error-soft: rgba(248, 113, 113, 0.15);
+  --error-border: rgba(248, 113, 113, 0.35);
+  --scrim: rgba(5, 6, 5, 0.78);
+  --shadow-surface: 0 1px 2px rgba(0, 0, 0, 0.36);
+  --shadow-popover: 0 18px 38px -8px rgba(0, 0, 0, 0.56), 0 4px 12px -2px rgba(0, 0, 0, 0.34);
 }
 
 * {
@@ -37,18 +85,21 @@ body,
   background-color: var(--canvas);
   color: var(--ink);
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  caret-color: var(--live);
+  caret-color: var(--live-dot);
+  text-underline-offset: 3px;
 }
 
 ::selection {
-  background-color: var(--ink);
-  color: #FFFFFF;
+  background-color: var(--cta-bg);
+  color: var(--cta-ink);
 }
 
 :focus-visible {
-  outline: 2px solid var(--live);
+  outline: 2px solid var(--live-dot);
   outline-offset: 2px;
 }
 
@@ -56,16 +107,49 @@ body,
   font-variant-numeric: tabular-nums;
 }
 
+.studio-surface {
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-surface);
+}
+
 .studio-card {
   background-color: var(--surface);
   border: 1px solid var(--border);
-  box-shadow: var(--shadow-card);
+  box-shadow: var(--shadow-surface);
 }
 
 .studio-popover {
   background-color: var(--surface);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-strong);
   box-shadow: var(--shadow-popover);
+  animation: studioPopoverIn 160ms var(--ease-out-expo);
+}
+
+.studio-lightbox-backdrop {
+  background-color: var(--scrim);
+  backdrop-filter: blur(8px);
+  animation: studioBackdropIn 160ms var(--ease-out-expo);
+}
+
+@keyframes studioPopoverIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes studioBackdropIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
 .cv-photo-card {
@@ -78,10 +162,9 @@ body,
   contain-intrinsic-size: auto 72px;
 }
 
-/* Custom subtle themed scrollbars */
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 7px;
+  height: 7px;
 }
 
 ::-webkit-scrollbar-track {

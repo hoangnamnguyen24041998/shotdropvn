@@ -1,0 +1,144 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "/Users/namnguyenne/Desktop/shotdropvn/desktop",
+  "unit": "src/lib/studioCore.ts",
+  "language": "ts",
+  "kind": "napi",
+  "crate_name": "studiocore-rs",
+  "exports": [
+    {
+      "name": "parseDesktopJoinCode",
+      "file": "src/lib/studioCore.ts",
+      "line": 15,
+      "params": [
+        {
+          "name": "rawInput",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "DesktopParsedJoinCode",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "isValidDesktopJoinCode",
+      "file": "src/lib/studioCore.ts",
+      "line": 68,
+      "params": [
+        {
+          "name": "rawInput",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "isDesktopCollaboratorSession",
+      "file": "src/lib/studioCore.ts",
+      "line": 77,
+      "params": [
+        {
+          "name": "ownerId",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "currentUserId",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "joinedViaCode",
+          "ts_type": "boolean",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "formatVndAmount",
+      "file": "src/lib/studioCore.ts",
+      "line": 88,
+      "params": [
+        {
+          "name": "amount",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "buildGuestGalleryUrl",
+      "file": "src/lib/studioCore.ts",
+      "line": 103,
+      "params": [
+        {
+          "name": "webOrigin",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "qrCodeHash",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "summarizePhotoCounts",
+      "file": "src/lib/studioCore.ts",
+      "line": 112,
+      "params": [
+        {
+          "name": "sources",
+          "ts_type": "string[]",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "statuses",
+          "ts_type": "string[]",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "DesktopPhotoCounts",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    }
+  ],
+  "classes": [],
+  "js_only": []
+}

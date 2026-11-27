@@ -48,6 +48,7 @@ export interface SessionRecord {
   owner_id?: string | null;
   pairing_code?: string | null;
   require_approval?: boolean;
+  joined_via_code?: boolean;
 }
 
 export interface PhotoRecord {
