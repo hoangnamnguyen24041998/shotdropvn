@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-11-26T12:56:21.646Z",
+  "updatedAt": "2026-11-27T14:09:15.000Z",
   "releases": {
     "production": {
       "1.2.24": {
@@ -237,6 +237,54 @@
               "contentType": "image/png",
               "fileExtension": ".png",
               "path": "/ota/production/1.3.0/assets/3d81d6ab76c387287a3b1db07754757d.png"
+            }
+          ],
+          "metadata": {}
+        }
+      },
+      "1.5.0": {
+        "ios": {
+          "id": "9a33ba86-c4c7-4a04-9501-ca08a743175c",
+          "createdAt": "2026-11-27T14:09:15.000Z",
+          "runtimeVersion": "1.5.0",
+          "version": "1.5.0",
+          "launchAsset": {
+            "hash": "rBv3NukWvV4ICzyAQGpb9qdhCoYSty8rfPjfmiNTsFU",
+            "key": "6e4dd4cd88f79d4803623b3dffb30ff4",
+            "contentType": "application/javascript",
+            "fileExtension": ".hbc",
+            "path": "/ota/production/1.5.0/ios/bundle-6e4dd4cd88f79d4803623b3dffb30ff4.hbc"
+          },
+          "assets": [
+            {
+              "hash": "sIYv963pUmgV-a-EKMKXRJffhZTuYTW7OpGQgICw1-4",
+              "key": "3d81d6ab76c387287a3b1db07754757d",
+              "contentType": "image/png",
+              "fileExtension": ".png",
+              "path": "/ota/production/1.5.0/assets/3d81d6ab76c387287a3b1db07754757d.png"
+            }
+          ],
+          "metadata": {}
+        },
+        "android": {
+          "id": "9b8a220e-8e54-4360-b66f-2b9e4563f331",
+          "createdAt": "2026-11-27T14:09:15.000Z",
+          "runtimeVersion": "1.5.0",
+          "version": "1.5.0",
+          "launchAsset": {
+            "hash": "zEqr1fOacWrPfYjlg5op2ZuDgBhwJDnD3JiTWaJ9DDw",
+            "key": "410bd3b0db262edf977295128ce317cf",
+            "contentType": "application/javascript",
+            "fileExtension": ".hbc",
+            "path": "/ota/production/1.5.0/android/bundle-410bd3b0db262edf977295128ce317cf.hbc"
+          },
+          "assets": [
+            {
+              "hash": "sIYv963pUmgV-a-EKMKXRJffhZTuYTW7OpGQgICw1-4",
+              "key": "3d81d6ab76c387287a3b1db07754757d",
+              "contentType": "image/png",
+              "fileExtension": ".png",
+              "path": "/ota/production/1.5.0/assets/3d81d6ab76c387287a3b1db07754757d.png"
             }
           ],
           "metadata": {}

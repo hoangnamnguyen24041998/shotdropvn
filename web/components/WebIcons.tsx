@@ -189,3 +189,149 @@ export function FilterPaletteIcon({ className = 'w-3.5 h-3.5' }: IconProps) {
     </svg>
   );
 }
+
+export function FaceScanIcon({ className = 'w-4 h-4' }: IconProps) {
+  return (
+    <svg
+      className={className}
+      fill="none"
+      stroke="currentColor"
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+    >
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth={2}
+        d="M4 8V6a2 2 0 012-2h2M16 4h2a2 2 0 012 2v2M20 16v2a2 2 0 01-2 2h-2M8 20H6a2 2 0 01-2-2v-2"
+      />
+      <circle cx="9.5" cy="10.5" r="1" fill="currentColor" stroke="none" />
+      <circle cx="14.5" cy="10.5" r="1" fill="currentColor" stroke="none" />
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth={1.9}
+        d="M9.5 14.5c.8 1 1.6 1.5 2.5 1.5s1.7-.5 2.5-1.5"
+      />
+    </svg>
+  );
+}
+
+export function LockIcon({ className = 'w-4 h-4' }: IconProps) {
+  return (
+    <svg
+      className={className}
+      fill="none"
+      stroke="currentColor"
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+    >
+      <rect x="5" y="11" width="14" height="10" rx="2" strokeWidth={2} />
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth={2}
+        d="M8 11V7a4 4 0 118 0v4"
+      />
+    </svg>
+  );
+}
+
+export function ArchiveZipIcon({ className = 'w-4 h-4' }: IconProps) {
+  return (
+    <svg
+      className={className}
+      fill="none"
+      stroke="currentColor"
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+    >
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth={2}
+        d="M20 7l-2-3H6L4 7m16 0v11a2 2 0 01-2 2H6a2 2 0 01-2-2V7m16 0H4m8 4v6m0 0l-2.5-2.5M12 17l2.5-2.5"
+      />
+    </svg>
+  );
+}
+
+export function SlidersIcon({ className = 'w-4 h-4' }: IconProps) {
+  return (
+    <svg
+      className={className}
+      fill="none"
+      stroke="currentColor"
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+    >
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth={2}
+        d="M4 7h10m4 0h2M4 12h4m4 0h8M4 17h12m4 0h0"
+      />
+      <circle cx="16" cy="7" r="2" strokeWidth={2} />
+      <circle cx="10" cy="12" r="2" strokeWidth={2} />
+      <circle cx="18" cy="17" r="2" strokeWidth={2} />
+    </svg>
+  );
+}
+
+export function BarChartIcon({ className = 'w-4 h-4' }: IconProps) {
+  return (
+    <svg
+      className={className}
+      fill="none"
+      stroke="currentColor"
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+    >
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth={2}
+        d="M5 19V11m5 8V6m5 13v-5m4 5V9"
+      />
+    </svg>
+  );
+}
+
+export function CameraIcon({ className = 'w-4 h-4' }: IconProps) {
+  return (
+    <svg
+      className={className}
+      fill="none"
+      stroke="currentColor"
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+    >
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth={2}
+        d="M4 8a2 2 0 012-2h2l1.5-2h5L16 6h2a2 2 0 012 2v9a2 2 0 01-2 2H6a2 2 0 01-2-2V8z"
+      />
+      <circle cx="12" cy="12.5" r="3.2" strokeWidth={2} />
+    </svg>
+  );
+}
+
+export function ExternalArrowIcon({ className = 'w-3.5 h-3.5' }: IconProps) {
+  return (
+    <svg
+      className={className}
+      fill="none"
+      stroke="currentColor"
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+    >
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth={2}
+        d="M7 17L17 7m0 0H9m8 0v8"
+      />
+    </svg>
+  );
+}

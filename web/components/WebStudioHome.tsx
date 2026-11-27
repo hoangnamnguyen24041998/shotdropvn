@@ -7,10 +7,22 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useWebAuth } from '@/hooks/useWebAuth';
 import { GoogleBrandIcon, UserOutlineIcon } from './WebBrandIcons';
-import { CheckIcon, CopyLinkIcon } from './WebIcons';
+import {
+  BarChartIcon,
+  CheckIcon,
+  CopyLinkIcon,
+  LockIcon,
+  SlidersIcon,
+} from './WebIcons';
+import type { SessionRecord } from '@/services/sessionRepository';
 
 const WebAuthModal = dynamic(
   () => import('./WebAuthModal').then((m) => m.WebAuthModal),
+  { ssr: false }
+);
+
+const SessionSettingsModal = dynamic(
+  () => import('./SessionSettingsModal').then((m) => m.SessionSettingsModal),
   { ssr: false }
 );
 
@@ -35,12 +47,16 @@ export const WebStudioHome: React.FC = () => {
     signInOAuth,
     updateProfile,
     refreshEntitlements,
+    updateSessionInState,
     createSession,
     endSession,
     signOut,
   } = useWebAuth();
 
   const [isAuthOpen, setIsAuthOpen] = useState(false);
+  const [settingsSession, setSettingsSession] = useState<SessionRecord | null>(
+    null
+  );
   const [joinHash, setJoinHash] = useState('');
   const [newSessionTitle, setNewSessionTitle] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -386,14 +402,39 @@ export const WebStudioHome: React.FC = () => {
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
-                        <div className="text-sm font-bold text-stone-900 truncate">
-                          {sess.event_name}
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <div className="text-sm font-bold text-stone-900 truncate">
+                            {sess.event_name}
+                          </div>
+                          {sess.pin_required && (
+                            <span
+                              title="Bảo vệ bằng mã PIN"
+                              className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-stone-200/80 text-stone-700 text-[10px] font-bold shrink-0"
+                            >
+                              <LockIcon className="w-2.5 h-2.5" />
+                              PIN
+                            </span>
+                          )}
                         </div>
                         <div className="text-xs text-stone-600 mt-0.5 tabular-nums">
                           Mã QR: <strong>#{sess.qr_code_hash}</strong>
                           {sess.pairing_code
                             ? ` • Ghép Desktop: ${sess.pairing_code}`
                             : ''}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1.5 text-[11px] font-semibold text-stone-500 tabular-nums">
+                          <span className="inline-flex items-center gap-1">
+                            <BarChartIcon className="w-3 h-3 text-stone-400" />
+                            {sess.view_count ?? 0} xem • {sess.download_count ?? 0} tải
+                          </span>
+                          {sess.watermark_enabled && (
+                            <span className="text-emerald-700">• Watermark</span>
+                          )}
+                          {sess.brand_name && (
+                            <span className="truncate max-w-[160px]">
+                              • {sess.brand_name}
+                            </span>
+                          )}
                         </div>
                       </div>
                       <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 shrink-0">
@@ -405,10 +446,18 @@ export const WebStudioHome: React.FC = () => {
                     <div className="flex flex-wrap items-center gap-2">
                       <Link
                         href={`/s/${sess.qr_code_hash}`}
-                        className="flex-1 min-w-[110px] min-h-[44px] sm:min-h-[38px] px-3 rounded-lg bg-stone-900 hover:bg-black text-white text-xs font-bold inline-flex items-center justify-center transition"
+                        className="flex-1 min-w-[100px] min-h-[44px] sm:min-h-[38px] px-3 rounded-lg bg-stone-900 hover:bg-black text-white text-xs font-bold inline-flex items-center justify-center transition"
                       >
                         Mở Album
                       </Link>
+                      <button
+                        type="button"
+                        onClick={() => setSettingsSession(sess)}
+                        className="min-h-[44px] sm:min-h-[38px] px-3 rounded-lg bg-white border border-stone-300 hover:bg-stone-100 text-xs font-semibold text-stone-800 inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <SlidersIcon className="w-3.5 h-3.5" />
+                        <span>Cài đặt</span>
+                      </button>
                       <button
                         type="button"
                         onClick={() => void handleCopyLink(sess.qr_code_hash)}
@@ -498,6 +547,22 @@ export const WebStudioHome: React.FC = () => {
           </section>
         )}
       </main>
+
+      {settingsSession && (
+        <SessionSettingsModal
+          visible={Boolean(settingsSession)}
+          session={
+            sessions.find((s) => s.id === settingsSession.id) ?? settingsSession
+          }
+          defaultStudioName={profile?.studioName}
+          defaultContact={profile?.phoneOrZalo}
+          onUpdated={(updated) => {
+            updateSessionInState(updated);
+            setSettingsSession(updated);
+          }}
+          onClose={() => setSettingsSession(null)}
+        />
+      )}
 
       {isAuthOpen && (
         <WebAuthModal

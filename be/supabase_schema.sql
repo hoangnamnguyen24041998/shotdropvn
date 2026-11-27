@@ -193,3 +193,33 @@ create index if not exists session_members_user_id_active_idx
 alter table public.session_members replica identity full;
 alter table public.session_members enable row level security;
 grant select, insert, update on public.session_members to authenticated;
+
+-- ---------------------------------------------------------
+-- 7. Phase 2: Studio Branding, Watermark, Salted PIN & Analytics
+-- ---------------------------------------------------------
+alter table public.sessions
+    add column if not exists pin_required boolean not null default false,
+    add column if not exists brand_name text,
+    add column if not exists brand_contact text,
+    add column if not exists watermark_enabled boolean not null default false,
+    add column if not exists watermark_text text,
+    add column if not exists watermark_position text not null default 'bottom-right',
+    add column if not exists view_count bigint not null default 0,
+    add column if not exists download_count bigint not null default 0;
+
+alter table public.sessions
+    alter column watermark_enabled set default false;
+
+alter table public.photos
+    add column if not exists download_count integer not null default 0;
+
+create index if not exists photos_session_downloads_idx
+    on public.photos (session_id, download_count desc, created_at desc);
+
+create table if not exists private.session_pins (
+    session_id uuid primary key references public.sessions(id) on delete cascade,
+    pin_hash   text not null,
+    updated_at timestamptz not null default now()
+);
+
+revoke all on table private.session_pins from public, anon, authenticated;

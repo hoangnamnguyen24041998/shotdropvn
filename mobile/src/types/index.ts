@@ -32,6 +32,12 @@ export interface AuthUserSummary {
   authMethod?: string | null;
 }
 
+export type WatermarkPosition =
+  | 'bottom-right'
+  | 'bottom-left'
+  | 'bottom-center'
+  | 'tiled';
+
 export interface ActiveSession {
   id: string;
   event_name: string;
@@ -43,6 +49,34 @@ export interface ActiveSession {
   auto_end_at?: string | null;
   joined_via_code?: boolean;
   team_member_count?: number;
+  pin_required?: boolean;
+  brand_name?: string | null;
+  brand_contact?: string | null;
+  watermark_enabled?: boolean;
+  watermark_text?: string | null;
+  watermark_position?: WatermarkPosition;
+  view_count?: number;
+  download_count?: number;
+}
+
+export interface UpdateSessionBrandingInput {
+  sessionId: string;
+  brandName?: string;
+  brandContact?: string;
+  watermarkEnabled?: boolean;
+  watermarkText?: string;
+  watermarkPosition?: WatermarkPosition;
+  newPin?: string;
+  clearPin?: boolean;
+}
+
+export interface SessionAnalyticsSummary {
+  session_id: string;
+  view_count: number;
+  download_count: number;
+  photo_count: number;
+  pin_required: boolean;
+  watermark_enabled: boolean;
 }
 
 export interface LocalPhotoItem {

@@ -134,7 +134,9 @@ export function useWebAuth() {
     try {
       const { data } = await supabase
         .from('sessions')
-        .select('*')
+        .select(
+          'id, event_name, qr_code_hash, created_at, is_active, ended_at, auto_end_at, owner_id, pairing_code, pin_required, brand_name, brand_contact, watermark_enabled, watermark_text, watermark_position, view_count, download_count'
+        )
         .eq('owner_id', uid)
         .eq('is_active', true)
         .is('ended_at', null)
@@ -146,6 +148,14 @@ export function useWebAuth() {
     } catch {
       // Ignore fallback when column owner_id not migrated yet
     }
+  }, []);
+
+  const updateSessionInState = useCallback((updated: SessionRecord) => {
+    setSessions((prev) =>
+      prev.map((item) =>
+        item.id === updated.id ? { ...item, ...updated } : item
+      )
+    );
   }, []);
 
   const hydrateUserProfile = useCallback(async (u: User) => {
@@ -674,6 +684,7 @@ export function useWebAuth() {
     signInOAuth,
     updateProfile,
     refreshEntitlements,
+    updateSessionInState,
     createSession,
     endSession,
     signOut,

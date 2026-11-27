@@ -11,12 +11,15 @@ import {
 } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
 import {
+  BarChartIcon,
   CameraApertureIcon,
   CheckIcon,
   CloseIcon,
   CopyIcon,
   ExitDoorIcon,
   KeyCodeIcon,
+  LockClosedIcon,
+  PaletteIcon,
   QrViewfinderIcon,
   ShareArrowIcon,
   SparklesIcon,
@@ -55,6 +58,7 @@ interface QrStudioDeckProps {
   onOpenJoinModal?: () => void;
   onOpenSessionSwitcher?: () => void;
   onOpenSchedule?: () => void;
+  onOpenBranding?: () => void;
   onEndSession: () => void;
   onLeaveTeamSession?: () => void;
   onCopySuccess?: (message: string) => void;
@@ -79,6 +83,7 @@ export const QrStudioDeck: React.FC<QrStudioDeckProps> = ({
   onOpenJoinModal,
   onOpenSessionSwitcher,
   onOpenSchedule,
+  onOpenBranding,
   onEndSession,
   onLeaveTeamSession,
   onCopySuccess,
@@ -421,6 +426,75 @@ export const QrStudioDeck: React.FC<QrStudioDeckProps> = ({
                 </Text>
               </View>
             </View>
+          ) : null}
+
+          {/* Studio Branding, Watermark, Album PIN & Live Analytics Row (Host control) */}
+          {!isCollaborator && onOpenBranding ? (
+            <Pressable
+              onPress={onOpenBranding}
+              disabled={locked}
+              accessibilityRole="button"
+              accessibilityLabel="Cài đặt thương hiệu, watermark, mã PIN và thống kê phiên"
+              style={({ pressed }) => [
+                deckLocalStyles.scheduleRow,
+                (activeSession.pin_required ||
+                  activeSession.watermark_enabled ||
+                  Boolean(activeSession.brand_name)) &&
+                  deckLocalStyles.scheduleRowActive,
+                locked && styles.btnDisabled,
+                pressed && styles.subtlePressed,
+              ]}
+            >
+              <View style={deckLocalStyles.scheduleLeft}>
+                {activeSession.pin_required ? (
+                  <LockClosedIcon size={14} color={colors.liveDark} />
+                ) : activeSession.view_count || activeSession.download_count ? (
+                  <BarChartIcon size={14} color={colors.liveDark} />
+                ) : (
+                  <PaletteIcon size={14} color={colors.textSecondary} />
+                )}
+                <Text
+                  style={[
+                    deckLocalStyles.scheduleText,
+                    (activeSession.pin_required ||
+                      activeSession.watermark_enabled ||
+                      Boolean(activeSession.brand_name)) &&
+                      deckLocalStyles.scheduleTextActive,
+                  ]}
+                  numberOfLines={1}
+                >
+                  {[
+                    activeSession.pin_required ? 'PIN bật' : null,
+                    activeSession.watermark_enabled ? 'Watermark' : null,
+                    activeSession.brand_name || null,
+                    activeSession.view_count || activeSession.download_count
+                      ? `${activeSession.view_count ?? 0} xem • ${activeSession.download_count ?? 0} tải`
+                      : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' • ') || 'Thương hiệu • Mã PIN • Thống kê'}
+                </Text>
+              </View>
+              <View
+                style={[
+                  deckLocalStyles.scheduleActionPill,
+                  (activeSession.pin_required ||
+                    activeSession.watermark_enabled) &&
+                    deckLocalStyles.scheduleActionPillActive,
+                ]}
+              >
+                <Text
+                  style={[
+                    deckLocalStyles.scheduleActionText,
+                    (activeSession.pin_required ||
+                      activeSession.watermark_enabled) &&
+                      deckLocalStyles.scheduleActionTextActive,
+                  ]}
+                >
+                  Cài đặt
+                </Text>
+              </View>
+            </Pressable>
           ) : null}
 
           <Pressable
