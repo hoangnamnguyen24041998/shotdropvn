@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { WebOtaWatcher } from "@/components/WebOtaWatcher";
+import { webBackendConfig } from "@/config/backendConfig";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -13,18 +14,36 @@ export const metadata: Metadata = {
     ],
     shortcut: ["/favicon.ico"],
     apple: [
-      { url: "/apple-icon.png", sizes: "180x180", type: "image/png" },
+      { url: "/apple-icon.png", type: "image/png", sizes: "180x180" },
     ],
   },
 };
+
+function resolvePreconnectOrigin(): string | null {
+  try {
+    return new URL(webBackendConfig.supabase.url).origin;
+  } catch {
+    return null;
+  }
+}
 
 export default function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const supabaseOrigin = resolvePreconnectOrigin();
+
   return (
     <html lang="vi" className="h-full antialiased">
+      <head>
+        {supabaseOrigin && (
+          <>
+            <link rel="preconnect" href={supabaseOrigin} crossOrigin="anonymous" />
+            <link rel="dns-prefetch" href={supabaseOrigin} />
+          </>
+        )}
+      </head>
       <body className="min-h-full flex flex-col">
         {children}
         <WebOtaWatcher />

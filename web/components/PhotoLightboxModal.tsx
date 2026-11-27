@@ -169,6 +169,8 @@ export function PhotoLightboxModal({
             alt="Ảnh sự kiện kích thước gốc"
             filenameHint={`shotdrop_${photoId}.jpg`}
             loading="eager"
+            priority="high"
+            variant="full"
             onDecoded={handleDecoded}
             style={{
               WebkitTouchCallout: 'default',
