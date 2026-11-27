@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert } from 'react-native';
 import * as FileSystem from 'expo-file-system/legacy';
-import type { ActiveSession, UserEntitlements } from '../types';
+import type {
+  ActiveSession,
+  UpdateSessionBrandingInput,
+  UserEntitlements,
+} from '../types';
 import {
   GUEST_WEB_ORIGIN,
   getSupabaseClient,
@@ -571,6 +575,46 @@ export function useActiveSession(options?: {
     [persistSessionsState]
   );
 
+  const updateSessionBranding = useCallback(
+    async (input: UpdateSessionBrandingInput): Promise<boolean> => {
+      try {
+        const updated =
+          await getStorageAdapter().updateSessionBrandingAndPin(input);
+        if (!updated) return false;
+
+        const nextList = sessionsRef.current.map((s) =>
+          s.id === input.sessionId ? { ...s, ...updated } : s
+        );
+        sessionsRef.current = nextList;
+        setSessions(nextList);
+
+        if (activeSessionRef.current?.id === input.sessionId) {
+          const nextActive =
+            nextList.find((s) => s.id === input.sessionId) ?? {
+              ...activeSessionRef.current,
+              ...updated,
+            };
+          activeSessionRef.current = nextActive;
+          setActiveSession(nextActive);
+        }
+
+        await persistSessionsState(
+          nextList,
+          activeSessionRef.current?.id ?? null
+        );
+        return true;
+      } catch (err) {
+        const msg =
+          err instanceof Error
+            ? err.message
+            : 'Không lưu được cài đặt thương hiệu & mã PIN.';
+        onShowToastRef.current?.('error', msg);
+        return false;
+      }
+    },
+    [persistSessionsState]
+  );
+
   const hasScheduledSession = sessions.some((s) => Boolean(s.auto_end_at));
 
   // Auto-end any active session whose Pro custom auto_end_at time has arrived
@@ -691,6 +735,38 @@ export function useActiveSession(options?: {
                         ? updatedRow.auto_end_at
                         : s.auto_end_at,
                     pairing_code: updatedRow.pairing_code ?? s.pairing_code,
+                    pin_required:
+                      updatedRow.pin_required !== undefined
+                        ? updatedRow.pin_required
+                        : s.pin_required,
+                    brand_name:
+                      updatedRow.brand_name !== undefined
+                        ? updatedRow.brand_name
+                        : s.brand_name,
+                    brand_contact:
+                      updatedRow.brand_contact !== undefined
+                        ? updatedRow.brand_contact
+                        : s.brand_contact,
+                    watermark_enabled:
+                      updatedRow.watermark_enabled !== undefined
+                        ? updatedRow.watermark_enabled
+                        : s.watermark_enabled,
+                    watermark_text:
+                      updatedRow.watermark_text !== undefined
+                        ? updatedRow.watermark_text
+                        : s.watermark_text,
+                    watermark_position:
+                      updatedRow.watermark_position !== undefined
+                        ? updatedRow.watermark_position
+                        : s.watermark_position,
+                    view_count:
+                      updatedRow.view_count !== undefined
+                        ? updatedRow.view_count
+                        : s.view_count,
+                    download_count:
+                      updatedRow.download_count !== undefined
+                        ? updatedRow.download_count
+                        : s.download_count,
                   }
                 : s
             );
@@ -744,6 +820,7 @@ export function useActiveSession(options?: {
     joinSessionByCode,
     leaveTeamSession,
     updateSessionAutoEnd,
+    updateSessionBranding,
     handleEndSession,
     endSessionById,
     clearLocalSessions,

@@ -3,7 +3,11 @@ import { getBackendConfig } from '../config/backendConfig';
 import { getSupabaseClient, isSupabaseReady } from '../lib/supabase';
 import type { EncodedMediaPayload } from '../lib/mediaCodec';
 import { parseJoinCodeInput } from '../lib/teamCodeHelpers';
-import type { ActiveSession } from '../types';
+import type {
+  ActiveSession,
+  SessionAnalyticsSummary,
+  UpdateSessionBrandingInput,
+} from '../types';
 
 export interface RemotePhotoRow {
   id: string;
@@ -44,6 +48,12 @@ export interface StorageBackendAdapter {
     sessionId: string,
     autoEndAt: string | null
   ): Promise<ActiveSession | null>;
+  updateSessionBrandingAndPin(
+    input: UpdateSessionBrandingInput
+  ): Promise<ActiveSession | null>;
+  getSessionAnalytics(
+    sessionId: string
+  ): Promise<SessionAnalyticsSummary | null>;
   getSessionById(sessionId: string): Promise<ActiveSession | null>;
   joinSessionByCode(rawCode: string): Promise<ActiveSession>;
   leaveJoinedSession(sessionId: string): Promise<void>;
@@ -209,6 +219,60 @@ const supabaseAdapter: StorageBackendAdapter = {
       throw new Error(`Không lưu được lịch kết thúc phiên: ${error.message}`);
     }
     return (data as ActiveSession | null) ?? null;
+  },
+
+  async updateSessionBrandingAndPin(
+    input: UpdateSessionBrandingInput
+  ): Promise<ActiveSession | null> {
+    if (!isSupabaseReady()) {
+      throw new SupabaseNotConfiguredError();
+    }
+    const { data, error } = await getSupabaseClient().rpc(
+      'update_session_branding_and_pin',
+      {
+        p_session_id: input.sessionId,
+        p_brand_name: input.brandName !== undefined ? input.brandName : null,
+        p_brand_contact:
+          input.brandContact !== undefined ? input.brandContact : null,
+        p_watermark_enabled:
+          input.watermarkEnabled !== undefined ? input.watermarkEnabled : null,
+        p_watermark_text:
+          input.watermarkText !== undefined ? input.watermarkText : null,
+        p_watermark_position:
+          input.watermarkPosition !== undefined
+            ? input.watermarkPosition
+            : null,
+        p_new_pin: input.newPin !== undefined ? input.newPin : null,
+        p_clear_pin: Boolean(input.clearPin),
+      }
+    );
+
+    if (error) {
+      const clean = error.message.replace(/^ERROR:\s*/i, '').trim();
+      throw new Error(clean || 'Không lưu được cài đặt phiên.');
+    }
+    const row = (Array.isArray(data) ? data[0] : data) as ActiveSession | null;
+    return row ?? null;
+  },
+
+  async getSessionAnalytics(
+    sessionId: string
+  ): Promise<SessionAnalyticsSummary | null> {
+    if (!isSupabaseReady() || !sessionId) return null;
+    const { data, error } = await getSupabaseClient().rpc(
+      'get_session_analytics',
+      { p_session_id: sessionId }
+    );
+    if (error || !data) return null;
+    const raw = data as Partial<SessionAnalyticsSummary>;
+    return {
+      session_id: String(raw.session_id || sessionId),
+      view_count: Number(raw.view_count) || 0,
+      download_count: Number(raw.download_count) || 0,
+      photo_count: Number(raw.photo_count) || 0,
+      pin_required: Boolean(raw.pin_required),
+      watermark_enabled: Boolean(raw.watermark_enabled),
+    };
   },
 
   async getSessionById(sessionId: string): Promise<ActiveSession | null> {
@@ -755,6 +819,14 @@ const customRestAdapter: StorageBackendAdapter = {
   },
 
   async updateSessionAutoEnd(): Promise<ActiveSession | null> {
+    return null;
+  },
+
+  async updateSessionBrandingAndPin(): Promise<ActiveSession | null> {
+    return null;
+  },
+
+  async getSessionAnalytics(): Promise<SessionAnalyticsSummary | null> {
     return null;
   },
 

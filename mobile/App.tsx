@@ -62,6 +62,7 @@ import { DeletingSpinnerModal } from './src/components/DeletingSpinnerModal';
 import { JoinSessionModal } from './src/components/JoinSessionModal';
 import { SessionSwitcherModal } from './src/components/SessionSwitcherModal';
 import { SessionScheduleModal } from './src/components/SessionScheduleModal';
+import { SessionBrandingModal } from './src/components/SessionBrandingModal';
 import { ToastBanner } from './src/components/ToastBanner';
 
 // Styles & Tokens
@@ -166,6 +167,8 @@ export default function App() {
     useState<boolean>(false);
   const [isJoinModalVisible, setIsJoinModalVisible] = useState<boolean>(false);
   const [isScheduleModalVisible, setIsScheduleModalVisible] =
+    useState<boolean>(false);
+  const [isBrandingModalVisible, setIsBrandingModalVisible] =
     useState<boolean>(false);
   const [androidBottomInset, setAndroidBottomInset] = useState<number>(
     Platform.OS === 'android' ? 24 : 0
@@ -276,6 +279,7 @@ export default function App() {
     joinSessionByCode,
     leaveTeamSession,
     updateSessionAutoEnd,
+    updateSessionBranding,
     handleEndSession,
     endSessionById,
     clearLocalSessions,
@@ -788,6 +792,17 @@ export default function App() {
                     setIsSessionSwitcherVisible(true);
                   }}
                   onOpenSchedule={handleOpenSessionSchedule}
+                  onOpenBranding={() => {
+                    if (
+                      !requireAuth(
+                        'Vui lòng đăng nhập để cài đặt thương hiệu & mã PIN.'
+                      )
+                    ) {
+                      return;
+                    }
+                    if (!activeSession) return;
+                    setIsBrandingModalVisible(true);
+                  }}
                   onEndSession={() => {
                     if (
                       !requireAuth('Vui lòng đăng nhập để kết thúc phiên chụp.')
@@ -1219,6 +1234,19 @@ export default function App() {
         androidBottomInset={androidBottomInset}
         onSaveSchedule={updateSessionAutoEnd}
         onClose={() => setIsScheduleModalVisible(false)}
+      />
+
+      {/* Phase 2 Studio Branding, Watermark, Album PIN & Live Analytics Modal */}
+      <SessionBrandingModal
+        visible={isBrandingModalVisible}
+        session={activeSession}
+        defaultStudioName={authUser?.studioName}
+        defaultContact={authUser?.phoneOrZalo}
+        androidBottomInset={androidBottomInset}
+        themeVersion={themeVersion}
+        onSaveBranding={updateSessionBranding}
+        onShowToast={showToast}
+        onClose={() => setIsBrandingModalVisible(false)}
       />
 
       {/* Deleting Spinner Modal */}

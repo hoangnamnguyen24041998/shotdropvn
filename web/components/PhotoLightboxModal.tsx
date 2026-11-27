@@ -18,6 +18,7 @@ import {
   buildCssFilterString,
   type PhotoFilterId,
 } from '@/lib/photoFilters';
+import type { WatermarkConfig } from '@/lib/watermarkRenderer';
 
 interface PhotoLightboxModalProps {
   imageUrl: string;
@@ -29,6 +30,7 @@ interface PhotoLightboxModalProps {
   isDownloading: boolean;
   activeFilter: PhotoFilterId;
   filterIntensity: number;
+  watermarkConfig?: WatermarkConfig;
   onSelectFilter: (filterId: PhotoFilterId) => void;
   onChangeFilterIntensity: (value: number) => void;
   onClose: () => void;
@@ -38,7 +40,8 @@ interface PhotoLightboxModalProps {
     imageUrl: string,
     filename: string,
     filterId: PhotoFilterId,
-    intensity: number
+    intensity: number,
+    photoId: string
   ) => void;
 }
 
@@ -52,6 +55,7 @@ export function PhotoLightboxModal({
   isDownloading,
   activeFilter,
   filterIntensity,
+  watermarkConfig,
   onSelectFilter,
   onChangeFilterIntensity,
   onClose,
@@ -209,6 +213,36 @@ export function PhotoLightboxModal({
                   : 'opacity-100'
               }`}
             />
+
+            {watermarkConfig?.enabled && watermarkConfig.text.trim() && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 overflow-hidden rounded-xl flex items-end justify-center select-none"
+              >
+                {watermarkConfig.position === 'tiled' ? (
+                  <div className="absolute inset-0 flex flex-wrap items-center justify-center gap-12 -rotate-24 opacity-28 text-white text-sm sm:text-base font-bold drop-shadow-md">
+                    <span>{watermarkConfig.text}</span>
+                    <span>{watermarkConfig.text}</span>
+                    <span>{watermarkConfig.text}</span>
+                    <span>{watermarkConfig.text}</span>
+                    <span>{watermarkConfig.text}</span>
+                    <span>{watermarkConfig.text}</span>
+                  </div>
+                ) : (
+                  <span
+                    className={`absolute bottom-3.5 text-white/85 text-xs sm:text-sm font-bold drop-shadow-[0_1px_4px_rgba(0,0,0,0.85)] ${
+                      watermarkConfig.position === 'bottom-left'
+                        ? 'left-4'
+                        : watermarkConfig.position === 'bottom-center'
+                          ? 'left-1/2 -translate-x-1/2'
+                          : 'right-4'
+                    }`}
+                  >
+                    {watermarkConfig.text}
+                  </span>
+                )}
+              </div>
+            )}
           </div>
 
           {totalCount > 1 && (
@@ -255,7 +289,8 @@ export function PhotoLightboxModal({
                   imageUrl,
                   `shotdrop_${photoId}.jpg`,
                   effectiveFilter,
-                  filterIntensity
+                  filterIntensity,
+                  photoId
                 )
               }
               disabled={isDownloading}

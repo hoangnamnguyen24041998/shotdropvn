@@ -20,8 +20,11 @@ import {
 } from '@/lib/mediaCodec';
 import {
   loadInitialSessionSnapshot,
+  loadSessionPhotosById,
   pollActiveSessionState,
   subscribeToSessionRealtime,
+  trackPhotoDownload,
+  trackSessionView,
   type PhotoRecord,
   type SessionRecord,
   type SessionSnapshot,
@@ -36,16 +39,28 @@ import {
   renderFilteredMediaAsset,
   type PhotoFilterId,
 } from '@/lib/photoFilters';
+import {
+  applyWatermarkToBlob,
+  resolveEffectiveWatermarkText,
+  resolveStudioContactAction,
+  type WatermarkConfig,
+} from '@/lib/watermarkRenderer';
+import { buildZipBlob } from '@/lib/zipExporter';
+import type { FaceMatchSensitivity } from '@/lib/faceSearch';
 import { DecodedPhotoImg } from '@/components/DecodedPhotoImg';
 import {
+  ArchiveZipIcon,
   CheckIcon,
   CloseIcon,
   DownloadIcon,
+  ExternalArrowIcon,
+  FaceScanIcon,
   GridLayoutIcon,
   RefreshIcon,
 } from '@/components/WebIcons';
 import { GalleryStatusCard } from '@/components/GalleryStatusCard';
 import { ShareLinkButton } from '@/components/ShareLinkButton';
+import { SessionPinGate } from '@/components/SessionPinGate';
 import type { IosSaveSheetState } from '@/components/IosSaveSheetModal';
 
 const PhotoLightboxModal = dynamic(
@@ -59,6 +74,14 @@ const PhotoLightboxModal = dynamic(
 const IosSaveSheetModal = dynamic(
   () =>
     import('@/components/IosSaveSheetModal').then((m) => m.IosSaveSheetModal),
+  { ssr: false }
+);
+
+const SelfieFaceSearchModal = dynamic(
+  () =>
+    import('@/components/SelfieFaceSearchModal').then(
+      (m) => m.SelfieFaceSearchModal
+    ),
   { ssr: false }
 );
 
@@ -95,9 +118,10 @@ interface PhotoGridCardProps {
   isSelected: boolean;
   selectionMode: boolean;
   isAppleMobile: boolean;
+  watermarkText?: string | null;
   onImageLoaded: (photoId: string) => void;
   onCardPress: (photoId: string) => void;
-  onDownload: (imageUrl: string, filename: string) => void;
+  onDownload: (imageUrl: string, filename: string, photoId: string) => void;
 }
 
 const PhotoGridCard = memo(function PhotoGridCard({
@@ -110,6 +134,7 @@ const PhotoGridCard = memo(function PhotoGridCard({
   isSelected,
   selectionMode,
   isAppleMobile,
+  watermarkText,
   onImageLoaded,
   onCardPress,
   onDownload,
@@ -187,6 +212,15 @@ const PhotoGridCard = memo(function PhotoGridCard({
           aria-hidden="true"
           className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-linear-to-t from-black/60 via-black/20 to-transparent"
         />
+
+        {!selectionMode && watermarkText && isImageLoaded && (
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute top-2.5 right-2.5 z-10 max-w-[65%] truncate px-2 py-0.5 rounded-full bg-black/35 text-white/85 text-[10px] font-bold backdrop-blur-2xs"
+          >
+            {watermarkText}
+          </span>
+        )}
       </button>
 
       <span className="pointer-events-none absolute bottom-3 left-3 z-20 text-[11px] font-bold text-white/90 tabular-nums drop-shadow-xs">
@@ -203,7 +237,7 @@ const PhotoGridCard = memo(function PhotoGridCard({
           }
           onClick={(e) => {
             e.stopPropagation();
-            onDownload(photo.image_url, `shotdrop_${photo.id}.jpg`);
+            onDownload(photo.image_url, `shotdrop_${photo.id}.jpg`, photo.id);
           }}
           disabled={isDownloading}
           className="absolute bottom-2.5 right-2.5 z-20 min-h-[40px] bg-stone-950/85 hover:bg-black text-white text-xs font-bold px-3.5 py-2 rounded-full backdrop-blur-xs flex items-center gap-1.5 shadow-sm transition-[background-color,transform,opacity] active:scale-95 disabled:opacity-50 cursor-pointer"
@@ -406,6 +440,14 @@ export function SessionGalleryClient({
   const [sessionJustEndedNotice, setSessionJustEndedNotice] = useState<boolean>(false);
   const [activeFilter, setActiveFilter] = useState<PhotoFilterId>('original');
   const [filterIntensity, setFilterIntensity] = useState<number>(85);
+  const [pinUnlockedIds, setPinUnlockedIds] = useState<Record<string, boolean>>(
+    {}
+  );
+  const [isFaceSearchOpen, setIsFaceSearchOpen] = useState<boolean>(false);
+  const [faceMatchedIds, setFaceMatchedIds] = useState<string[] | null>(null);
+  const [faceSensitivity, setFaceSensitivity] =
+    useState<FaceMatchSensitivity>('balanced');
+  const [zipExporting, setZipExporting] = useState<boolean>(false);
 
   const selectLightboxPhoto = useCallback((photoId: string | null) => {
     setActivePhotoId(photoId);
@@ -534,14 +576,116 @@ export function SessionGalleryClient({
     );
   }, []);
 
+  // Derive active PIN gate state (per browser tab sessionStorage + in-memory state)
+  const currentSessionId = session?.id ?? null;
+  const isPinRequired = Boolean(session?.pin_required);
+  const isPinUnlocked = useMemo(() => {
+    if (!currentSessionId || !isPinRequired) return true;
+    if (pinUnlockedIds[currentSessionId]) return true;
+    return false;
+  }, [currentSessionId, isPinRequired, pinUnlockedIds]);
+
+  // Restore tab-scoped PIN unlock from sessionStorage on client mount
+  useEffect(() => {
+    if (!currentSessionId || !isPinRequired || pinUnlockedIds[currentSessionId]) {
+      return;
+    }
+    try {
+      if (
+        typeof window !== 'undefined' &&
+        window.sessionStorage.getItem(`shotdrop_pin_ok_${currentSessionId}`) ===
+          '1'
+      ) {
+        setPinUnlockedIds((prev) => ({ ...prev, [currentSessionId]: true }));
+        void loadSessionPhotosById(currentSessionId).then((loaded) => {
+          knownPhotoIdsRef.current = new Set(loaded.map((p) => p.id));
+          setPhotos(loaded);
+          for (const p of loaded.slice(0, 4)) {
+            prefetchDecodedMedia(
+              p.thumb_url || p.image_url,
+              `shotdrop_${p.id}.jpg`,
+              'high'
+            );
+          }
+        });
+      }
+    } catch {
+      // Ignore storage access restriction
+    }
+  }, [currentSessionId, isPinRequired, pinUnlockedIds]);
+
+  const handlePinUnlocked = useCallback(() => {
+    if (!currentSessionId) return;
+    try {
+      window.sessionStorage.setItem(`shotdrop_pin_ok_${currentSessionId}`, '1');
+    } catch {
+      // Ignore storage restriction
+    }
+    setPinUnlockedIds((prev) => ({ ...prev, [currentSessionId]: true }));
+    void loadSessionPhotosById(currentSessionId).then((loaded) => {
+      knownPhotoIdsRef.current = new Set(loaded.map((p) => p.id));
+      setPhotos(loaded);
+      for (const p of loaded.slice(0, 4)) {
+        prefetchDecodedMedia(
+          p.thumb_url || p.image_url,
+          `shotdrop_${p.id}.jpg`,
+          'high'
+        );
+      }
+    });
+  }, [currentSessionId]);
+
+  // Track unique session view once per browser tab when album is visible
+  useEffect(() => {
+    if (!currentSessionId || !isPinUnlocked) return;
+    if (session?.is_active === false || Boolean(session?.ended_at)) return;
+    const key = `shotdrop_viewed_${currentSessionId}`;
+    try {
+      if (window.sessionStorage.getItem(key) === '1') return;
+      window.sessionStorage.setItem(key, '1');
+    } catch {
+      // Proceed even if sessionStorage is unavailable
+    }
+    void trackSessionView(currentSessionId);
+  }, [currentSessionId, isPinUnlocked, session?.ended_at, session?.is_active]);
+
+  const watermarkConfig = useMemo<WatermarkConfig>(
+    () => ({
+      enabled: Boolean(session?.watermark_enabled),
+      text: resolveEffectiveWatermarkText(session ?? {}),
+      position: session?.watermark_position ?? 'bottom-right',
+    }),
+    [session]
+  );
+
+  const watermarkCacheKey = watermarkConfig.enabled
+    ? `wm:${watermarkConfig.position}:${watermarkConfig.text}`
+    : 'wm:off';
+
+  const studioContactAction = useMemo(
+    () => resolveStudioContactAction(session?.brand_contact),
+    [session?.brand_contact]
+  );
+
+  const visiblePhotos = useMemo(() => {
+    if (faceMatchedIds === null) return photos;
+    const rank = new Map<string, number>();
+    faceMatchedIds.forEach((id, idx) => rank.set(id, idx));
+    return photos
+      .filter((p) => rank.has(p.id))
+      .sort((a, b) => (rank.get(a.id) ?? 9999) - (rank.get(b.id) ?? 9999));
+  }, [faceMatchedIds, photos]);
+
   const activePhotoIndex = useMemo(
     () =>
-      activePhotoId ? photos.findIndex((p) => p.id === activePhotoId) : -1,
-    [activePhotoId, photos]
+      activePhotoId
+        ? visiblePhotos.findIndex((p) => p.id === activePhotoId)
+        : -1,
+    [activePhotoId, visiblePhotos]
   );
 
   const activePhoto =
-    activePhotoIndex >= 0 ? photos[activePhotoIndex] : null;
+    activePhotoIndex >= 0 ? visiblePhotos[activePhotoIndex] : null;
 
   const getCachedOrFetchFile = useCallback(
     async (
@@ -550,7 +694,7 @@ export function SessionGalleryClient({
       filterId: PhotoFilterId = 'original',
       intensity: number = 85
     ): Promise<File> => {
-      const cacheKey = `${imageUrl}::${filterId}::${intensity}`;
+      const cacheKey = `${imageUrl}::${filterId}::${intensity}::${watermarkCacheKey}`;
       const existing = fileCacheRef.current.get(cacheKey);
       if (existing) return existing;
 
@@ -562,14 +706,22 @@ export function SessionGalleryClient({
         filterId,
         intensity
       );
+      const finalAsset = watermarkConfig.enabled
+        ? await applyWatermarkToBlob(
+            rendered.blob,
+            rendered.file.name,
+            watermarkConfig
+          )
+        : rendered;
+
       if (fileCacheRef.current.size >= 24) {
         const oldestKey = fileCacheRef.current.keys().next().value;
         if (oldestKey) fileCacheRef.current.delete(oldestKey);
       }
-      fileCacheRef.current.set(cacheKey, rendered.file);
-      return rendered.file;
+      fileCacheRef.current.set(cacheKey, finalAsset.file);
+      return finalAsset.file;
     },
-    []
+    [watermarkCacheKey, watermarkConfig]
   );
 
   const activePhotoUrl = activePhoto?.image_url ?? null;
@@ -579,7 +731,7 @@ export function SessionGalleryClient({
   // so tapping Save fires navigator.share() synchronously within user gesture
   useEffect(() => {
     if (!isAppleMobile || !activePhotoId || !activePhotoUrl) return;
-    const cacheKey = `${activePhotoUrl}::${activeFilter}::${filterIntensity}`;
+    const cacheKey = `${activePhotoUrl}::${activeFilter}::${filterIntensity}::${watermarkCacheKey}`;
     if (fileCacheRef.current.has(cacheKey)) return;
 
     const delayMs = activeFilter === 'original' ? 0 : 280;
@@ -600,6 +752,7 @@ export function SessionGalleryClient({
     filterIntensity,
     getCachedOrFetchFile,
     isAppleMobile,
+    watermarkCacheKey,
   ]);
 
   const closeIosSaveSheet = useCallback(() => {
@@ -612,16 +765,17 @@ export function SessionGalleryClient({
   }, []);
 
   const handlePrevPhoto = useCallback(() => {
-    if (photos.length <= 1 || activePhotoIndex < 0) return;
-    const prevIdx = (activePhotoIndex - 1 + photos.length) % photos.length;
-    selectLightboxPhoto(photos[prevIdx].id);
-  }, [activePhotoIndex, photos, selectLightboxPhoto]);
+    if (visiblePhotos.length <= 1 || activePhotoIndex < 0) return;
+    const prevIdx =
+      (activePhotoIndex - 1 + visiblePhotos.length) % visiblePhotos.length;
+    selectLightboxPhoto(visiblePhotos[prevIdx].id);
+  }, [activePhotoIndex, selectLightboxPhoto, visiblePhotos]);
 
   const handleNextPhoto = useCallback(() => {
-    if (photos.length <= 1 || activePhotoIndex < 0) return;
-    const nextIdx = (activePhotoIndex + 1) % photos.length;
-    selectLightboxPhoto(photos[nextIdx].id);
-  }, [activePhotoIndex, photos, selectLightboxPhoto]);
+    if (visiblePhotos.length <= 1 || activePhotoIndex < 0) return;
+    const nextIdx = (activePhotoIndex + 1) % visiblePhotos.length;
+    selectLightboxPhoto(visiblePhotos[nextIdx].id);
+  }, [activePhotoIndex, selectLightboxPhoto, visiblePhotos]);
 
   // Keyboard navigation for Lightbox Modal (Escape, ArrowLeft, ArrowRight)
   useEffect(() => {
@@ -653,10 +807,12 @@ export function SessionGalleryClient({
 
   // Preload adjacent Lightbox photos (prev & next) at low priority so swiping is instant
   useEffect(() => {
-    if (activePhotoIndex < 0 || photos.length <= 1) return;
-    const nextPhoto = photos[(activePhotoIndex + 1) % photos.length];
+    if (activePhotoIndex < 0 || visiblePhotos.length <= 1) return;
+    const nextPhoto = visiblePhotos[(activePhotoIndex + 1) % visiblePhotos.length];
     const prevPhoto =
-      photos[(activePhotoIndex - 1 + photos.length) % photos.length];
+      visiblePhotos[
+        (activePhotoIndex - 1 + visiblePhotos.length) % visiblePhotos.length
+      ];
     if (nextPhoto) {
       prefetchDecodedMedia(
         nextPhoto.image_url,
@@ -671,7 +827,7 @@ export function SessionGalleryClient({
         'low'
       );
     }
-  }, [activePhotoIndex, photos]);
+  }, [activePhotoIndex, visiblePhotos]);
 
   // 1. Initial Fetch through configured Storage/DB Repository (skipped when SSR prefetched)
   useEffect(() => {
@@ -735,7 +891,13 @@ export function SessionGalleryClient({
           prev.event_name === next.event_name &&
           prev.qr_code_hash === next.qr_code_hash &&
           prev.is_active === next.is_active &&
-          prev.ended_at === next.ended_at
+          prev.ended_at === next.ended_at &&
+          prev.pin_required === next.pin_required &&
+          prev.brand_name === next.brand_name &&
+          prev.brand_contact === next.brand_contact &&
+          prev.watermark_enabled === next.watermark_enabled &&
+          prev.watermark_text === next.watermark_text &&
+          prev.watermark_position === next.watermark_position
         ) {
           return prev;
         }
@@ -783,7 +945,9 @@ export function SessionGalleryClient({
       lastPollAt = now;
 
       try {
-        const update = await pollActiveSessionState(sessionId, hash);
+        const update = await pollActiveSessionState(sessionId, hash, {
+          skipPhotos: !isPinUnlocked,
+        });
         if (!isMounted || !update) return;
 
         if (update.sessionEnded) {
@@ -794,7 +958,7 @@ export function SessionGalleryClient({
         if (update.session) {
           mergeSessionIfChanged(update.session);
         }
-        if (update.photos) {
+        if (update.photos && isPinUnlocked) {
           applyFreshPhotos(update.photos);
         }
       } catch {
@@ -811,6 +975,7 @@ export function SessionGalleryClient({
           },
           {
             onPhotoInsert: (newPhoto) => {
+              if (!isPinUnlocked) return;
               if (knownPhotoIdsRef.current.has(newPhoto.id)) return;
               knownPhotoIdsRef.current.add(newPhoto.id);
               // Start downloading & decoding the newly captured camera shot thumbnail immediately
@@ -836,7 +1001,8 @@ export function SessionGalleryClient({
             onLiveStateChange: (live) => {
               isRealtimeLiveRef.current = live;
             },
-          }
+          },
+          { subscribePhotos: isPinUnlocked }
         )
       : () => {};
 
@@ -845,7 +1011,14 @@ export function SessionGalleryClient({
       clearInterval(pollInterval);
       unsubscribeRealtime();
     };
-  }, [flashNewlyAddedPhoto, hash, sessionEndedAt, sessionId, sessionIsActive]);
+  }, [
+    flashNewlyAddedPhoto,
+    hash,
+    isPinUnlocked,
+    sessionEndedAt,
+    sessionId,
+    sessionIsActive,
+  ]);
 
   // 3. Smart Download:
   //    - iPhone / iPad: opens native Share Sheet ("Lưu ảnh / Save Image" directly into Photos Album)
@@ -886,25 +1059,35 @@ export function SessionGalleryClient({
       imageUrl: string,
       filename?: string,
       filterId: PhotoFilterId = 'original',
-      intensity: number = 85
+      intensity: number = 85,
+      photoId?: string
     ) => {
       const fallbackName =
         filename || `shotdrop_${session?.qr_code_hash || 'photo'}.jpg`;
 
-      // Invoke Web Share synchronously when the matching filtered/decoded File is already cached
+      const recordDownload = () => {
+        if (session?.id) {
+          void trackPhotoDownload(session.id, photoId ?? null);
+        }
+      };
+
+      // Invoke Web Share synchronously when the matching filtered/watermarked/decoded File is already cached
       // so iOS Safari preserves the user-gesture window and opens Photos Save directly.
-      const cacheKey = `${imageUrl}::${filterId}::${intensity}`;
+      const cacheKey = `${imageUrl}::${filterId}::${intensity}::${watermarkCacheKey}`;
       const syncCached =
         fileCacheRef.current.get(cacheKey) ??
-        (filterId === 'original'
-          ? getCachedDecodedMedia(imageUrl)?.file
-          : getCachedFilteredMedia(imageUrl, filterId, intensity)?.file);
+        (!watermarkConfig.enabled
+          ? filterId === 'original'
+            ? getCachedDecodedMedia(imageUrl)?.file
+            : getCachedFilteredMedia(imageUrl, filterId, intensity)?.file
+          : undefined);
 
       if (isAppleMobile && syncCached) {
         if (canShareImageFiles([syncCached])) {
           showSaveToast('saving', 'Đang lưu ảnh vào Album...');
           try {
             await navigator.share({ files: [syncCached] });
+            recordDownload();
             showSaveToast('saved', 'Đã lưu ảnh!', 2600);
             return;
           } catch (shareErr) {
@@ -928,7 +1111,7 @@ export function SessionGalleryClient({
         setDownloadingId(imageUrl);
         showSaveToast(
           'saving',
-          filterId === 'original'
+          filterId === 'original' && !watermarkConfig.enabled
             ? 'Đang lưu ảnh...'
             : 'Đang xử lý & lưu ảnh...'
         );
@@ -944,6 +1127,7 @@ export function SessionGalleryClient({
             if (canShareImageFiles([file])) {
               try {
                 await navigator.share({ files: [file] });
+                recordDownload();
                 showSaveToast('saved', 'Đã lưu ảnh!', 2600);
                 return;
               } catch (shareErr) {
@@ -972,16 +1156,20 @@ export function SessionGalleryClient({
         const decodedAsset = await resolveDecodedMedia(imageUrl, fallbackName, {
           priority: 'high',
         });
-        if (filterId === 'original') {
-          triggerBlobDownload(decodedAsset.blob, decodedAsset.file.name);
-        } else {
-          const filteredAsset = await renderFilteredMediaAsset(
-            decodedAsset,
-            filterId,
-            intensity
-          );
-          triggerBlobDownload(filteredAsset.blob, filteredAsset.file.name);
-        }
+        const filteredAsset =
+          filterId === 'original'
+            ? decodedAsset
+            : await renderFilteredMediaAsset(decodedAsset, filterId, intensity);
+        const finalAsset = watermarkConfig.enabled
+          ? await applyWatermarkToBlob(
+              filteredAsset.blob,
+              filteredAsset.file.name,
+              watermarkConfig
+            )
+          : filteredAsset;
+
+        triggerBlobDownload(finalAsset.blob, finalAsset.file.name);
+        recordDownload();
         showSaveToast('saved', 'Đã lưu ảnh!', 2600);
       } catch {
         showSaveToast('error', 'Không tải trực tiếp được, đang mở ảnh gốc...', 3000);
@@ -995,8 +1183,11 @@ export function SessionGalleryClient({
       getCachedOrFetchFile,
       isAppleMobile,
       openIosFallbackModal,
+      session?.id,
       session?.qr_code_hash,
       showSaveToast,
+      watermarkCacheKey,
+      watermarkConfig,
     ]
   );
 
@@ -1025,8 +1216,8 @@ export function SessionGalleryClient({
   );
 
   const handleCardDownload = useCallback(
-    (imageUrl: string, filename: string) => {
-      void handleForceDownload(imageUrl, filename);
+    (imageUrl: string, filename: string, photoId: string) => {
+      void handleForceDownload(imageUrl, filename, 'original', 85, photoId);
     },
     [handleForceDownload]
   );
@@ -1036,10 +1227,13 @@ export function SessionGalleryClient({
   }, [selectLightboxPhoto]);
 
   const handleIosShareSuccess = useCallback(() => {
+    if (session?.id) {
+      void trackPhotoDownload(session.id, null);
+    }
     setSelectionMode(false);
     setSelectedPhotoIds([]);
     showSaveToast('saved', 'Đã lưu ảnh vào Album!', 2600);
-  }, [showSaveToast]);
+  }, [session?.id, showSaveToast]);
 
   const handleToggleSelectionMode = useCallback(() => {
     setSelectionMode((prev) => {
@@ -1049,21 +1243,117 @@ export function SessionGalleryClient({
   }, []);
 
   const handleSelectAllPhotos = useCallback(() => {
-    setSelectedPhotoIds(photos.map((p) => p.id));
-  }, [photos]);
+    setSelectedPhotoIds(visiblePhotos.map((p) => p.id));
+  }, [visiblePhotos]);
+
+  const handleDownloadAsZip = useCallback(
+    async (targets: Photo[]) => {
+      if (targets.length === 0 || zipExporting || batchSaving) return;
+      setZipExporting(true);
+      let completed = 0;
+      const total = targets.length;
+      showSaveToast('saving', `Đang chuẩn bị file ZIP (0/${total})...`);
+
+      try {
+        const entries = await runWithConcurrency(targets, 4, async (p, idx) => {
+          try {
+            const decoded = await resolveDecodedMedia(
+              p.image_url,
+              `shotdrop_${String(idx + 1).padStart(3, '0')}_${p.id.slice(0, 6)}.jpg`,
+              { priority: 'normal', generatePreview: false }
+            );
+            const finalAsset = watermarkConfig.enabled
+              ? await applyWatermarkToBlob(
+                  decoded.blob,
+                  decoded.file.name,
+                  watermarkConfig
+                )
+              : decoded;
+            const buf = await finalAsset.blob.arrayBuffer();
+            completed += 1;
+            showSaveToast(
+              'saving',
+              `Đang đóng gói ZIP (${completed}/${total} ảnh)...`
+            );
+            return {
+              photoId: p.id,
+              filename: finalAsset.file.name,
+              bytes: new Uint8Array(buf),
+            };
+          } catch {
+            return null;
+          }
+        });
+
+        const validEntries = entries.filter(
+          (e): e is NonNullable<typeof e> => e !== null
+        );
+        if (validEntries.length === 0) {
+          showSaveToast('error', 'Không tải được ảnh để tạo file ZIP.', 3000);
+          return;
+        }
+
+        const zipBlob = buildZipBlob(
+          validEntries.map(({ filename, bytes }) => ({ filename, bytes }))
+        );
+        const safeHash = (session?.qr_code_hash || 'album').replace(
+          /[^a-zA-Z0-9_-]/g,
+          ''
+        );
+        triggerBlobDownload(
+          zipBlob,
+          `shotdrop_${safeHash}_${validEntries.length}anh.zip`
+        );
+
+        if (session?.id) {
+          for (const item of validEntries) {
+            void trackPhotoDownload(session.id, item.photoId);
+          }
+        }
+
+        setSelectionMode(false);
+        setSelectedPhotoIds([]);
+        showSaveToast(
+          'saved',
+          `Đã tải file ZIP gồm ${validEntries.length} ảnh gốc!`,
+          3200
+        );
+      } catch {
+        showSaveToast('error', 'Không tạo được file ZIP. Vui lòng thử lại.', 3000);
+      } finally {
+        setZipExporting(false);
+      }
+    },
+    [
+      batchSaving,
+      session?.id,
+      session?.qr_code_hash,
+      showSaveToast,
+      watermarkConfig,
+      zipExporting,
+    ]
+  );
 
   const handleBatchSaveSelected = useCallback(async () => {
-    const selected = photos.filter((p) => selectedPhotoIdSet.has(p.id));
-    if (selected.length === 0 || batchSaving) return;
+    const selected = visiblePhotos.filter((p) => selectedPhotoIdSet.has(p.id));
+    if (selected.length === 0 || batchSaving || zipExporting) return;
+
+    // On Desktop / Android, package multiple selected photos cleanly into one single .ZIP file
+    if (!isAppleMobile && selected.length >= 2) {
+      await handleDownloadAsZip(selected);
+      return;
+    }
 
     if (isAppleMobile) {
       const batchSlice = selected.slice(0, 15);
       const syncFiles = batchSlice
         .map((p) => {
-          const cacheKey = `${p.image_url}::original::85`;
+          const cacheKey = `${p.image_url}::original::85::${watermarkCacheKey}`;
           return (
             fileCacheRef.current.get(cacheKey) ??
-            getCachedDecodedMedia(p.image_url)?.file
+            (!watermarkConfig.enabled
+              ? getCachedDecodedMedia(p.image_url)?.file
+              : undefined)
           );
         })
         .filter((f): f is File => Boolean(f));
@@ -1075,6 +1365,11 @@ export function SessionGalleryClient({
         showSaveToast('saving', `Đang lưu ${syncFiles.length} ảnh...`);
         try {
           await navigator.share({ files: syncFiles });
+          if (session?.id) {
+            for (const p of batchSlice) {
+              void trackPhotoDownload(session.id, p.id);
+            }
+          }
           setSelectionMode(false);
           setSelectedPhotoIds([]);
           showSaveToast('saved', `Đã lưu ${syncFiles.length} ảnh!`, 2800);
@@ -1128,6 +1423,11 @@ export function SessionGalleryClient({
         if (canShareImageFiles(fetchedFiles)) {
           try {
             await navigator.share({ files: fetchedFiles });
+            if (session?.id) {
+              for (const p of batchTargets) {
+                void trackPhotoDownload(session.id, p.id);
+              }
+            }
             setSelectionMode(false);
             setSelectedPhotoIds([]);
             showSaveToast('saved', `Đã lưu ${fetchedFiles.length} ảnh!`, 2800);
@@ -1164,7 +1464,17 @@ export function SessionGalleryClient({
             p.image_url,
             `shotdrop_${p.id}.jpg`
           );
-          triggerBlobDownload(decodedAsset.blob, decodedAsset.file.name);
+          const finalAsset = watermarkConfig.enabled
+            ? await applyWatermarkToBlob(
+                decodedAsset.blob,
+                decodedAsset.file.name,
+                watermarkConfig
+              )
+            : decodedAsset;
+          triggerBlobDownload(finalAsset.blob, finalAsset.file.name);
+          if (session?.id) {
+            void trackPhotoDownload(session.id, p.id);
+          }
           return true;
         } catch {
           return false;
@@ -1185,15 +1495,27 @@ export function SessionGalleryClient({
     batchSaving,
     dismissSaveToast,
     getCachedOrFetchFile,
+    handleDownloadAsZip,
     isAppleMobile,
     openIosFallbackModal,
-    photos,
     selectedPhotoIdSet,
+    session?.id,
     showSaveToast,
+    visiblePhotos,
+    watermarkCacheKey,
+    watermarkConfig,
+    zipExporting,
   ]);
 
   if (loading) {
     return <ShotDropLoadingSkeleton hash={hash} />;
+  }
+
+  // Album PIN Gate when protected and not yet unlocked in this browser tab
+  if (session && isPinRequired && !isPinUnlocked) {
+    return (
+      <SessionPinGate session={session} onUnlocked={handlePinUnlocked} />
+    );
   }
 
   const isStandby = !hash && !session;
@@ -1332,15 +1654,109 @@ export function SessionGalleryClient({
 
       {/* Direct Photo List (Masonry Grid — Mobile-First -> Tablet -> Desktop) */}
       <main className="max-w-7xl mx-auto px-3 sm:px-6 py-4 pb-28 sm:pb-24">
-        {/* Standalone Copy Album Link Button above grid */}
+        {/* Studio Branding Attribution Bar (when configured by photographer) */}
+        {(session?.brand_name || studioContactAction) && (
+          <section
+            aria-label="Thông tin Studio chụp ảnh"
+            className="mb-4 px-4 py-3 rounded-2xl bg-white border border-stone-200/90 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+          >
+            <div className="min-w-0">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-stone-500">
+                Thực hiện bởi
+              </div>
+              <div className="text-sm font-extrabold text-stone-900 truncate">
+                {session?.brand_name || 'ShotDropVN Studio'}
+              </div>
+            </div>
+            {studioContactAction && (
+              <a
+                href={studioContactAction.href}
+                target={studioContactAction.external ? '_blank' : undefined}
+                rel={
+                  studioContactAction.external
+                    ? 'noopener noreferrer'
+                    : undefined
+                }
+                className="min-h-[40px] px-4 py-2 rounded-full bg-stone-900 hover:bg-black text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 transition shrink-0"
+              >
+                <span>{studioContactAction.label}</span>
+                {studioContactAction.external && (
+                  <ExternalArrowIcon className="w-3.5 h-3.5" />
+                )}
+              </a>
+            )}
+          </section>
+        )}
+
+        {/* Guest Action Bar: AI Face Search + Batch ZIP + Share Link */}
         {!isSessionEnded && photos.length > 0 && (
-          <div className="mb-4 flex justify-end">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setIsFaceSearchOpen(true)}
+                className={`min-h-[44px] sm:min-h-[40px] px-3.5 py-2 rounded-full border text-xs font-extrabold inline-flex items-center gap-1.5 transition cursor-pointer ${
+                  faceMatchedIds !== null
+                    ? 'bg-emerald-600 border-emerald-600 text-white shadow-xs'
+                    : 'bg-white border-stone-300 hover:bg-stone-100 text-stone-900'
+                }`}
+              >
+                <FaceScanIcon className="w-4 h-4 shrink-0" />
+                <span>
+                  {faceMatchedIds !== null
+                    ? `Ảnh của bạn (${visiblePhotos.length})`
+                    : 'Tìm ảnh của tôi'}
+                </span>
+              </button>
+
+              {!isAppleMobile && visiblePhotos.length >= 2 && (
+                <button
+                  type="button"
+                  disabled={zipExporting || batchSaving}
+                  onClick={() => void handleDownloadAsZip(visiblePhotos)}
+                  className="min-h-[44px] sm:min-h-[40px] px-3.5 py-2 rounded-full bg-white border border-stone-300 hover:bg-stone-100 disabled:opacity-50 text-stone-800 text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer"
+                >
+                  <ArchiveZipIcon className="w-4 h-4 shrink-0" />
+                  <span>
+                    {zipExporting
+                      ? 'Đang đóng gói ZIP...'
+                      : `Tải ZIP (${visiblePhotos.length})`}
+                  </span>
+                </button>
+              )}
+            </div>
+
             <ShareLinkButton
               copied={copiedLink}
               onCopy={handleCopyLink}
               label="Sao chép link album"
               copiedLabel="Đã chép link album"
             />
+          </div>
+        )}
+
+        {/* Active AI Face Match Filter Banner */}
+        {faceMatchedIds !== null && (
+          <div className="mb-4 px-4 py-3 rounded-2xl bg-emerald-50 border border-emerald-200 flex flex-wrap items-center justify-between gap-2.5">
+            <div className="text-xs font-bold text-emerald-900 tabular-nums">
+              Đang hiển thị {visiblePhotos.length} / {photos.length} ảnh khớp khuôn mặt bạn
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setIsFaceSearchOpen(true)}
+                className="min-h-[36px] px-3 rounded-full bg-white border border-emerald-300 hover:bg-emerald-100 text-emerald-900 text-xs font-bold cursor-pointer transition"
+              >
+                Chỉnh độ nhạy
+              </button>
+              <button
+                type="button"
+                onClick={() => setFaceMatchedIds(null)}
+                className="min-h-[36px] px-3 rounded-full bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold cursor-pointer transition"
+              >
+                Xem tất cả
+              </button>
+            </div>
           </div>
         )}
         {/* Editorial Session Archive Banner when Session Ended and has photos */}
@@ -1445,6 +1861,34 @@ export function SessionGalleryClient({
               />
             </div>
           )
+        ) : visiblePhotos.length === 0 ? (
+          <div className="py-12 px-5 rounded-3xl bg-white border border-stone-200/90 shadow-2xs text-center flex flex-col items-center justify-center gap-3 mt-2 max-w-lg mx-auto">
+            <FaceScanIcon className="w-8 h-8 text-stone-400" />
+            <div className="space-y-1">
+              <p className="text-sm font-extrabold text-stone-900">
+                Chưa tìm thấy ảnh khớp ở độ nhạy này
+              </p>
+              <p className="text-xs text-stone-600">
+                Thử chuyển độ nhạy sang Mở rộng hoặc chụp lại selfie đủ sáng.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setIsFaceSearchOpen(true)}
+                className="min-h-[44px] px-4 rounded-full bg-stone-900 hover:bg-black text-white text-xs font-bold cursor-pointer transition"
+              >
+                Thử độ nhạy khác
+              </button>
+              <button
+                type="button"
+                onClick={() => setFaceMatchedIds(null)}
+                className="min-h-[44px] px-4 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-800 text-xs font-bold cursor-pointer transition"
+              >
+                Xem toàn bộ {photos.length} ảnh
+              </button>
+            </div>
+          </div>
         ) : (
           <div
             className={
@@ -1453,18 +1897,21 @@ export function SessionGalleryClient({
                 : 'columns-2 sm:columns-3 lg:columns-4 gap-2.5 sm:gap-3.5 lg:gap-4 space-y-2.5 sm:space-y-3.5 lg:space-y-4'
             }
           >
-            {photos.map((photo, index) => (
+            {visiblePhotos.map((photo, index) => (
               <PhotoGridCard
                 key={photo.id}
                 photo={photo}
                 index={index}
-                displayNumber={photos.length - index}
+                displayNumber={visiblePhotos.length - index}
                 isNew={photo.id === newlyAddedId}
                 isDownloading={downloadingId === photo.image_url}
                 isImageLoaded={Boolean(loadedMap[photo.id])}
                 isSelected={selectedPhotoIdSet.has(photo.id)}
                 selectionMode={selectionMode}
                 isAppleMobile={isAppleMobile}
+                watermarkText={
+                  watermarkConfig.enabled ? watermarkConfig.text : null
+                }
                 onImageLoaded={markImageLoaded}
                 onCardPress={handleCardPress}
                 onDownload={handleCardDownload}
@@ -1481,19 +1928,40 @@ export function SessionGalleryClient({
           thumbUrl={activePhoto.thumb_url}
           photoId={activePhoto.id}
           currentIndex={activePhotoIndex}
-          totalCount={photos.length}
+          totalCount={visiblePhotos.length}
           isAppleMobile={isAppleMobile}
           isDownloading={downloadingId === activePhoto.image_url}
           activeFilter={activeFilter}
           filterIntensity={filterIntensity}
+          watermarkConfig={watermarkConfig}
           onSelectFilter={setActiveFilter}
           onChangeFilterIntensity={setFilterIntensity}
           onClose={handleCloseLightbox}
           onPrev={handlePrevPhoto}
           onNext={handleNextPhoto}
-          onDownload={(imageUrl, filename, filterId, intensity) =>
-            void handleForceDownload(imageUrl, filename, filterId, intensity)
+          onDownload={(imageUrl, filename, filterId, intensity, photoId) =>
+            void handleForceDownload(
+              imageUrl,
+              filename,
+              filterId,
+              intensity,
+              photoId
+            )
           }
+        />
+      )}
+
+      {/* Client-side AI Selfie Face Search Modal */}
+      {isFaceSearchOpen && (
+        <SelfieFaceSearchModal
+          visible={isFaceSearchOpen}
+          photos={photos}
+          initialSensitivity={faceSensitivity}
+          onApplyResults={(ids, nextSensitivity) => {
+            setFaceSensitivity(nextSensitivity);
+            setFaceMatchedIds(ids);
+          }}
+          onClose={() => setIsFaceSearchOpen(false)}
         />
       )}
 
@@ -1524,19 +1992,21 @@ export function SessionGalleryClient({
             <button
               type="button"
               onClick={() => void handleBatchSaveSelected()}
-              disabled={selectedPhotoIds.length === 0 || batchSaving}
+              disabled={selectedPhotoIds.length === 0 || batchSaving || zipExporting}
               className="min-h-[38px] px-4 py-1.5 rounded-full bg-emerald-600 hover:bg-emerald-500 disabled:opacity-45 text-white text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer transition"
             >
-              {batchSaving ? (
+              {batchSaving || zipExporting ? (
                 <>
                   <span className="w-3.5 h-3.5 rounded-full border-2 border-white/35 border-t-white animate-spin" />
-                  <span>Đang xử lý...</span>
+                  <span>{zipExporting ? 'Đang tạo ZIP...' : 'Đang xử lý...'}</span>
                 </>
               ) : (
                 <span>
                   {isAppleMobile
                     ? `Lưu ${selectedPhotoIds.length} ảnh vào Album`
-                    : `Tải ${selectedPhotoIds.length} ảnh`}
+                    : selectedPhotoIds.length >= 2
+                      ? `Tải ZIP (${selectedPhotoIds.length} ảnh)`
+                      : `Tải ${selectedPhotoIds.length} ảnh`}
                 </span>
               )}
             </button>
