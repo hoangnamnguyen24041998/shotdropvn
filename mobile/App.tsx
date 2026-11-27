@@ -64,8 +64,8 @@ import { styles } from './src/styles/appStyles';
 import { colors, spacing } from './src/theme/tokens';
 import type { LocalPhotoItem } from './src/types';
 
-export const APP_VERSION = '1.3.0';
-export const APP_BUILD = 35;
+export const APP_VERSION = '1.4.0';
+export const APP_BUILD = 36;
 
 const photoKeyExtractor = (item: LocalPhotoItem) => item.id;
 

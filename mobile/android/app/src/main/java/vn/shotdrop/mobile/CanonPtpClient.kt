@@ -72,6 +72,7 @@ class CanonPtpClient(
     private const val OC_CANON_EOS_SET_EVENT_MODE = 0x9115
     private const val OC_CANON_EOS_GET_EVENT = 0x9116
     private const val OC_CANON_EOS_TRANSFER_COMPLETE = 0x9117
+    private const val OC_CANON_EOS_CANCEL_TRANSFER = 0x9118
     private const val OC_CANON_EOS_PC_HDD_CAPACITY = 0x911A
 
     // Canon EOS Event Codes (0xC1xx)
@@ -129,6 +130,8 @@ class CanonPtpClient(
   var isCanonEos: Boolean = false
     private set
   @Volatile var captureDestination: Int = 0
+    private set
+  @Volatile var hasMemoryCard: Boolean = true
     private set
 
   private val supportedOperations = HashSet<Int>()
@@ -224,10 +227,19 @@ class CanonPtpClient(
     drainCanonEvents()
 
     // If camera has no memory card installed, allow direct Host/SDRAM capture so shutter still works
+    ensureHostCaptureWhenNoCard()
+  }
+
+  fun ensureHostCaptureWhenNoCard(): Boolean {
     val storages = getStorageIds()
-    if (storages.isEmpty() && supportedOperations.contains(OC_CANON_EOS_SET_DEVICE_PROP_VALUE_EX)) {
-      setCanonPropertyInt32(DPC_CANON_EOS_CAPTURE_DESTINATION, CAPTURE_DEST_HD)
+    hasMemoryCard = storages.isNotEmpty()
+    if (!hasMemoryCard && supportedOperations.contains(OC_CANON_EOS_SET_DEVICE_PROP_VALUE_EX)) {
+      val rc = setCanonPropertyInt32(DPC_CANON_EOS_CAPTURE_DESTINATION, CAPTURE_DEST_HD)
+      if (rc == RC_OK) {
+        captureDestination = CAPTURE_DEST_HD
+      }
     }
+    return hasMemoryCard
   }
 
   fun close() {
@@ -297,17 +309,34 @@ class CanonPtpClient(
     }
   }
 
+  /**
+   * Releases a non-JPEG (e.g. CR2/CR3 RAW) SDRAM buffer object so Canon never stalls when
+   * shooting RAW+JPEG without a memory card.
+   */
+  fun releaseSkippedObject(handle: Int) {
+    if (!isHealthy() || !isCanonEos) return
+    if (supportedOperations.contains(OC_CANON_EOS_CANCEL_TRANSFER)) {
+      val rc = executeWithBusyRetry(OC_CANON_EOS_CANCEL_TRANSFER, intArrayOf(handle), maxAttempts = 3)
+      if (rc == RC_OK) return
+    }
+    transferComplete(handle)
+  }
+
   fun getStorageIds(): IntArray {
     if (!isHealthy()) return IntArray(0)
     val res = executeGetData(OC_GET_STORAGE_IDS, intArrayOf())
     if (res.responseCode != RC_OK || res.data.size < 4) return IntArray(0)
     val buf = ByteBuffer.wrap(res.data).order(ByteOrder.LITTLE_ENDIAN)
     val count = buf.int
-    if (count <= 0 || count > 64 || res.data.size < 4 + count * 4) return IntArray(0)
+    if (count <= 0 || count > 64 || res.data.size < 4 + count * 4) {
+      hasMemoryCard = false
+      return IntArray(0)
+    }
     val ids = IntArray(count)
     for (i in 0 until count) {
       ids[i] = buf.int
     }
+    hasMemoryCard = ids.isNotEmpty()
     return ids
   }
 

@@ -21,6 +21,7 @@ export interface UsbCameraStatus {
   deviceName: string | null;
   totalPhotosOnCard: number;
   isCanonEos?: boolean;
+  noMemoryCard?: boolean;
   diagnosticInfo?: string;
   error?: string;
 }

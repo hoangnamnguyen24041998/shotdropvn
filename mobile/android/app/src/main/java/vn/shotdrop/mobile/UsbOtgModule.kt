@@ -344,7 +344,8 @@ class UsbOtgModule(private val reactContext: ReactApplicationContext) :
     totalPhotosOnCard: Int,
     diagnosticInfo: String = "",
     error: String? = null,
-    isCanonEos: Boolean = false
+    isCanonEos: Boolean = false,
+    noMemoryCard: Boolean = false
   ): WritableMap {
     return Arguments.createMap().apply {
       putBoolean("connected", connected)
@@ -353,6 +354,7 @@ class UsbOtgModule(private val reactContext: ReactApplicationContext) :
       if (deviceName != null) putString("deviceName", deviceName) else putNull("deviceName")
       putInt("totalPhotosOnCard", totalPhotosOnCard)
       putBoolean("isCanonEos", isCanonEos)
+      putBoolean("noMemoryCard", noMemoryCard)
       if (diagnosticInfo.isNotBlank()) putString("diagnosticInfo", diagnosticInfo)
       if (!error.isNullOrBlank()) putString("error", error)
     }
@@ -600,7 +602,10 @@ class UsbOtgModule(private val reactContext: ReactApplicationContext) :
             val drained = ptpClient.drainCanonEvents()
             for (obj in drained.addedObjects) {
               if (!ptpClient.isJpegObject(obj)) {
-                if (!obj.needsTransferComplete) {
+                if (obj.needsTransferComplete) {
+                  // Release RAW/non-JPEG object from Canon SDRAM buffer so camera never stalls without SD card
+                  ptpClient.releaseSkippedObject(obj.handle)
+                } else {
                   ignoredNonJpegHandles.add(obj.handle)
                 }
                 continue
@@ -622,9 +627,19 @@ class UsbOtgModule(private val reactContext: ReactApplicationContext) :
           }
 
           val now = System.currentTimeMillis()
+          val isCanonNoCard = ptpClient.isCanonEos && !ptpClient.hasMemoryCard
+          if (isCanonNoCard && (manualRequest || (now - lastFullScanAtMs > 8000L))) {
+            ptpClient.ensureHostCaptureWhenNoCard()
+            lastFullScanAtMs = now
+          }
+
           val shouldRefreshCardHandles =
-            fetchRecentCount > 0 ||
-              (fetchRecentCount == 0 && (!ptpClient.isCanonEos || manualRequest || (now - lastFullScanAtMs > 3000L)))
+            if (ptpClient.isCanonEos && !ptpClient.hasMemoryCard) {
+              false
+            } else {
+              fetchRecentCount > 0 ||
+                (fetchRecentCount == 0 && (!ptpClient.isCanonEos || manualRequest || (now - lastFullScanAtMs > 3000L)))
+            }
 
           if (shouldRefreshCardHandles) {
             val allHandles = ptpClient.getAllJpegHandles(knownObjectHandles, ignoredNonJpegHandles)
@@ -646,7 +661,11 @@ class UsbOtgModule(private val reactContext: ReactApplicationContext) :
               }
             }
           } else {
-            totalJpegs = maxOf(lastKnownCardPhotoCount, knownObjectHandles.size)
+            totalJpegs = if (ptpClient.isCanonEos && !ptpClient.hasMemoryCard) {
+              0
+            } else {
+              maxOf(lastKnownCardPhotoCount, knownObjectHandles.size)
+            }
           }
 
           val resolvedName = ptpClient.modelName?.takeIf { it.isNotBlank() } ?: friendlyName
@@ -658,7 +677,7 @@ class UsbOtgModule(private val reactContext: ReactApplicationContext) :
             }
             if (ptpClient.isCanonEos) {
               if (isNotEmpty()) append(" • ")
-              append("CanonPTP")
+              append(if (ptpClient.hasMemoryCard) "CanonPTP" else "CanonPTP•NoCard•SDRAM")
             }
           }
 
@@ -671,7 +690,8 @@ class UsbOtgModule(private val reactContext: ReactApplicationContext) :
               deviceName = resolvedName,
               totalPhotosOnCard = totalJpegs,
               diagnosticInfo = diag,
-              isCanonEos = ptpClient.isCanonEos
+              isCanonEos = ptpClient.isCanonEos,
+              noMemoryCard = ptpClient.isCanonEos && !ptpClient.hasMemoryCard
             )
           )
           resultMap.putArray("newPhotos", importedItems)
