@@ -79,6 +79,13 @@ interface ShotDropUsbOtgNativeModule {
   selectOtgDirectory?(): Promise<SelectOtgDirectoryResult>;
   listOtgDirectoryJpegs?(directoryUri: string): Promise<string[]>;
   getSystemInsets?(): Promise<{ bottom?: number }>;
+  createThumbnailBase64?(
+    uriString: string,
+    maxEdgePx: number,
+    quality: number
+  ): Promise<string | null>;
+  startBackgroundSyncService?(title: string, subtitle: string): Promise<boolean>;
+  stopBackgroundSyncService?(): Promise<boolean>;
 }
 
 const NativeUsbOtg = NativeModules.ShotDropUsbOtg as
@@ -298,4 +305,65 @@ export async function getAndroidSystemBottomInset(): Promise<number> {
     // Fallback cleanly below
   }
   return Math.max(heuristicDiff, 48);
+}
+
+/**
+ * Generates a lightweight JPEG thumbnail (~640px, ~35-60 KB) natively on Android (BitmapFactory)
+ * and iOS (ImageIO CGImageSource) for Dual-Stream Web Gallery acceleration.
+ */
+export async function createUploadThumbnailBase64(
+  uri: string,
+  maxEdgePx = 640,
+  quality = 0.78
+): Promise<string | null> {
+  if (
+    !uri ||
+    !NativeUsbOtg ||
+    typeof NativeUsbOtg.createThumbnailBase64 !== 'function'
+  ) {
+    return null;
+  }
+  try {
+    const res = await NativeUsbOtg.createThumbnailBase64(
+      uri,
+      maxEdgePx,
+      quality
+    );
+    return typeof res === 'string' && res.length > 64 ? res : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function startBackgroundSyncService(
+  title: string,
+  subtitle: string
+): Promise<void> {
+  if (
+    Platform.OS !== 'android' ||
+    !NativeUsbOtg ||
+    typeof NativeUsbOtg.startBackgroundSyncService !== 'function'
+  ) {
+    return;
+  }
+  try {
+    await NativeUsbOtg.startBackgroundSyncService(title, subtitle);
+  } catch {
+    // Best-effort background keep-alive
+  }
+}
+
+export async function stopBackgroundSyncService(): Promise<void> {
+  if (
+    Platform.OS !== 'android' ||
+    !NativeUsbOtg ||
+    typeof NativeUsbOtg.stopBackgroundSyncService !== 'function'
+  ) {
+    return;
+  }
+  try {
+    await NativeUsbOtg.stopBackgroundSyncService();
+  } catch {
+    // Ignore stop error
+  }
 }

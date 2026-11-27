@@ -171,7 +171,7 @@ const PhotoGridCard = memo(function PhotoGridCard({
         )}
 
         <DecodedPhotoImg
-          src={photo.image_url}
+          src={photo.thumb_url || photo.image_url}
           alt={`Ảnh sự kiện ${displayNumber}`}
           filenameHint={`shotdrop_${photo.id}.jpg`}
           loading={isAboveFold || isNew ? 'eager' : 'lazy'}
@@ -677,9 +677,13 @@ export function SessionGalleryClient({
   useEffect(() => {
     if (hydratedHashRef.current === hash && initialSnapshot !== null) {
       hydratedHashRef.current = undefined;
-      // Immediately warm the first 4 above-the-fold images at high priority
+      // Immediately warm the first 4 above-the-fold grid thumbnails at high priority
       for (const p of (initialSnapshot.photos ?? []).slice(0, 4)) {
-        prefetchDecodedMedia(p.image_url, `shotdrop_${p.id}.jpg`, 'high');
+        prefetchDecodedMedia(
+          p.thumb_url || p.image_url,
+          `shotdrop_${p.id}.jpg`,
+          'high'
+        );
       }
       return;
     }
@@ -695,7 +699,11 @@ export function SessionGalleryClient({
         setSession(snapshot.session);
         setPhotos(snapshot.photos);
         for (const p of snapshot.photos.slice(0, 4)) {
-          prefetchDecodedMedia(p.image_url, `shotdrop_${p.id}.jpg`, 'high');
+          prefetchDecodedMedia(
+            p.thumb_url || p.image_url,
+            `shotdrop_${p.id}.jpg`,
+            'high'
+          );
         }
       } finally {
         if (isMounted) {
@@ -805,9 +813,9 @@ export function SessionGalleryClient({
             onPhotoInsert: (newPhoto) => {
               if (knownPhotoIdsRef.current.has(newPhoto.id)) return;
               knownPhotoIdsRef.current.add(newPhoto.id);
-              // Start downloading & decoding the newly captured camera shot immediately at high priority
+              // Start downloading & decoding the newly captured camera shot thumbnail immediately
               prefetchDecodedMedia(
-                newPhoto.image_url,
+                newPhoto.thumb_url || newPhoto.image_url,
                 `shotdrop_${newPhoto.id}.jpg`,
                 'high'
               );
@@ -1197,10 +1205,10 @@ export function SessionGalleryClient({
   const activeHash = session?.qr_code_hash || hash;
 
   return (
-    <div className="min-h-screen bg-[#F7F7F5] text-[#111110]">
+    <div className="min-h-screen bg-[#F7F7F5] text-[#111110] overflow-x-clip">
       {/* Sticky Editorial Glass Header */}
       <header className="sticky top-0 z-30 bg-[#F7F7F5]/92 backdrop-blur-md border-b border-stone-200/90">
-        <div className="max-w-6xl mx-auto px-3 sm:px-6 h-14 flex items-center justify-between gap-2">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 h-14 sm:h-15 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             <Link
               href="/"
@@ -1260,20 +1268,20 @@ export function SessionGalleryClient({
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             {photos.length > 1 && (
               <button
                 type="button"
                 onClick={handleToggleSelectionMode}
                 aria-pressed={selectionMode}
-                className={`min-h-[40px] px-3 py-1.5 rounded-full border text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer ${
+                className={`min-h-[44px] sm:min-h-[40px] px-2.5 sm:px-3 py-1.5 rounded-full border text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer ${
                   selectionMode
                     ? 'bg-stone-900 border-stone-900 text-white shadow-xs'
                     : 'bg-white border-stone-200/90 hover:bg-stone-100 text-stone-800'
                 }`}
               >
-                <CheckIcon className="w-3.5 h-3.5" />
-                <span>{selectionMode ? 'Xong' : isAppleMobile ? 'Lưu nhiều' : 'Chọn nhiều'}</span>
+                <CheckIcon className="w-3.5 h-3.5 shrink-0" />
+                <span>{selectionMode ? 'Xong' : isAppleMobile ? 'Lưu nhiều' : 'Chọn'}</span>
               </button>
             )}
 
@@ -1286,16 +1294,16 @@ export function SessionGalleryClient({
                     ? 'Chuyển sang lưới thu gọn'
                     : 'Chuyển sang lưới ảnh lớn'
                 }
-                className="min-h-[40px] px-3 py-1.5 rounded-full bg-white border border-stone-200/90 hover:bg-stone-100 text-xs font-bold text-stone-800 inline-flex items-center gap-1.5 transition cursor-pointer"
+                className="min-h-[44px] min-w-[44px] sm:min-h-[40px] sm:min-w-0 px-2.5 sm:px-3 py-1.5 rounded-full bg-white border border-stone-200/90 hover:bg-stone-100 text-xs font-bold text-stone-800 inline-flex items-center justify-center gap-1.5 transition cursor-pointer"
               >
-                <GridLayoutIcon largeMode={isLargeGrid} className="w-3.5 h-3.5 text-stone-700" />
-                <span className="hidden sm:inline">
+                <GridLayoutIcon largeMode={isLargeGrid} className="w-4 h-4 sm:w-3.5 sm:h-3.5 text-stone-700" />
+                <span className="hidden md:inline">
                   {isLargeGrid ? 'Lưới nhiều cột' : 'Xem ảnh lớn'}
                 </span>
               </button>
             )}
 
-            <span className="inline-flex items-center justify-center min-h-[32px] px-3 py-1 rounded-full bg-stone-200/80 text-xs font-extrabold text-stone-800 tabular-nums">
+            <span className="inline-flex items-center justify-center min-h-[32px] px-2.5 sm:px-3 py-1 rounded-full bg-stone-200/80 text-[11px] sm:text-xs font-extrabold text-stone-800 tabular-nums">
               {photos.length} ảnh
             </span>
           </div>
@@ -1322,8 +1330,8 @@ export function SessionGalleryClient({
         </div>
       )}
 
-      {/* Direct Photo List (Masonry Grid) */}
-      <main className="max-w-6xl mx-auto px-3 sm:px-6 py-4 pb-24">
+      {/* Direct Photo List (Masonry Grid — Mobile-First -> Tablet -> Desktop) */}
+      <main className="max-w-7xl mx-auto px-3 sm:px-6 py-4 pb-28 sm:pb-24">
         {/* Standalone Copy Album Link Button above grid */}
         {!isSessionEnded && photos.length > 0 && (
           <div className="mb-4 flex justify-end">
@@ -1441,8 +1449,8 @@ export function SessionGalleryClient({
           <div
             className={
               isLargeGrid
-                ? 'columns-1 sm:columns-2 gap-4 space-y-4'
-                : 'columns-2 sm:columns-3 md:columns-4 gap-3 sm:gap-4 space-y-3 sm:space-y-4'
+                ? 'columns-1 sm:columns-2 lg:columns-3 gap-3.5 sm:gap-4 space-y-3.5 sm:space-y-4'
+                : 'columns-2 sm:columns-3 lg:columns-4 gap-2.5 sm:gap-3.5 lg:gap-4 space-y-2.5 sm:space-y-3.5 lg:space-y-4'
             }
           >
             {photos.map((photo, index) => (
@@ -1470,6 +1478,7 @@ export function SessionGalleryClient({
       {activePhoto && (
         <PhotoLightboxModal
           imageUrl={activePhoto.image_url}
+          thumbUrl={activePhoto.thumb_url}
           photoId={activePhoto.id}
           currentIndex={activePhotoIndex}
           totalCount={photos.length}

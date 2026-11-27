@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Platform } from 'react-native';
+import { Alert, AppState, Platform } from 'react-native';
 import { pickMedia, type Asset as MediaPickerAsset } from 'react-native-media-picker-kit';
 import * as MediaLibrary from 'expo-media-library/legacy';
 import * as FileSystem from 'expo-file-system/legacy';
@@ -8,10 +8,19 @@ import {
   encodeBase64ForUpload,
   resolveRemotePhotoUriForDisplay,
 } from '../lib/mediaCodec';
+import {
+  clearOfflineQueueForSession,
+  enqueueOfflinePhoto,
+  loadOfflineQueue,
+  removeOfflinePhotoById,
+  toLocalPhotoItem,
+  type OfflineQueuedPhoto,
+} from '../lib/offlineUploadQueue';
 import { getBackendConfig, updateBackendConfig } from '../config/backendConfig';
 import { getSupabaseClient, isSupabaseReady } from '../lib/supabase';
 import { getStorageAdapter } from '../services/storageRepository';
 import {
+  createUploadThumbnailBase64,
   getCameraPhotosSummary,
   importCameraHandles,
   isNativeUsbOtgAvailable,
@@ -181,6 +190,11 @@ export function usePhotoSync({
   );
   const failedWifiPhotosRef = useRef<LocalPhotoItem[]>([]);
   failedWifiPhotosRef.current = failedWifiPhotos;
+
+  // Persistent Offline-First upload queue (survives network drops & app restarts)
+  const [offlineQueue, setOfflineQueue] = useState<OfflineQueuedPhoto[]>([]);
+  const offlineQueueRef = useRef<OfflineQueuedPhoto[]>([]);
+  offlineQueueRef.current = offlineQueue;
 
   // Refs to prevent stale closures and race conditions
   const uploadingRef = useRef<boolean>(uploading);
@@ -575,17 +589,25 @@ export function usePhotoSync({
               item.filename || `PHOTO_${Date.now()}.JPG`
             ).replace(/[^a-zA-Z0-9._-]/g, '_');
 
-            const encodedPayload = encodeBase64ForUpload(
-              base64Data,
-              cleanFilename
-            );
+            const [encodedPayload, thumbBase64] = await Promise.all([
+              Promise.resolve(encodeBase64ForUpload(base64Data, cleanFilename)),
+              createUploadThumbnailBase64(item.uri, 640, 0.78),
+            ]);
 
             const { storagePath } = await getStorageAdapter().uploadPhoto({
               session: currentSession,
               clientPhotoId: item.id,
               cleanFilename,
               payload: encodedPayload,
+              thumbBase64,
             });
+
+            // Remove from durable offline queue once upload succeeds
+            if (offlineQueueRef.current.some((q) => q.id === item.id)) {
+              void removeOfflinePhotoById(item.id).then((remaining) => {
+                setOfflineQueue(remaining);
+              });
+            }
 
             // Clear previous session photo tracking once on the first succeeded upload when detaching into a new QR
             const resetForNewSession = forceNew && !hasResetForNewSession;
@@ -633,6 +655,10 @@ export function usePhotoSync({
                 prev.some((p) => p.id === item.id) ? prev : [...prev, item]
               );
             }
+            // Persist failed upload to durable offline queue so shots are never lost on 4G drop
+            void enqueueOfflinePhoto(currentSession.id, item, lastItemError).then(
+              (updated) => setOfflineQueue(updated)
+            );
             console.warn('[ShotDropVN] Item upload failed:', lastItemError);
           }
 
@@ -1426,6 +1452,9 @@ export function usePhotoSync({
     setRecentPhotos([]);
     setSelectedPhotoIds([]);
     setFailedWifiPhotos([]);
+    void clearOfflineQueueForSession(activeSessionRef.current?.id ?? null).then(
+      (remaining) => setOfflineQueue(remaining)
+    );
     uploadedIdsSetRef.current.clear();
     uploadedUrisSetRef.current.clear();
     uploadedCameraKeysSetRef.current.clear();
@@ -1465,6 +1494,59 @@ export function usePhotoSync({
     await uploadPhotosBatch(retryItems);
   }, [uploadPhotosBatch]);
 
+  const flushOfflineQueue = useCallback(
+    async (forceImmediate = false) => {
+      if (uploadingRef.current) return;
+      const activeId = activeSessionRef.current?.id;
+      if (!activeId) return;
+      const now = Date.now();
+      const due = offlineQueueRef.current.filter(
+        (entry) =>
+          entry.sessionId === activeId &&
+          (forceImmediate || entry.nextRetryAt <= now)
+      );
+      if (due.length === 0) return;
+      await uploadPhotosBatch(due.map(toLocalPhotoItem));
+    },
+    [activeSessionRef, uploadPhotosBatch]
+  );
+
+  // Load persisted offline queue on mount / session change & auto-retry periodically + on app resume
+  useEffect(() => {
+    let alive = true;
+    void loadOfflineQueue().then((items) => {
+      if (!alive) return;
+      setOfflineQueue(items);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [activeSessionId]);
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      void flushOfflineQueue(false);
+    }, 15000);
+    const appSub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        void flushOfflineQueue(true);
+      }
+    });
+    return () => {
+      clearInterval(timer);
+      appSub.remove();
+    };
+  }, [flushOfflineQueue]);
+
+  const handleRetryOfflineQueue = useCallback(async () => {
+    await flushOfflineQueue(true);
+  }, [flushOfflineQueue]);
+
+  const activeOfflineCount = useMemo(() => {
+    if (!activeSessionId) return offlineQueue.length;
+    return offlineQueue.filter((q) => q.sessionId === activeSessionId).length;
+  }, [activeSessionId, offlineQueue]);
+
   return {
     recentPhotos,
     selectedPhotoIds,
@@ -1475,6 +1557,7 @@ export function usePhotoSync({
     isDeletingPhotos,
     deletingCount,
     failedWifiCount: failedWifiPhotos.length,
+    offlineQueueCount: activeOfflineCount,
     statusMessage,
     sessionPhotosCount,
     isCameraPickerVisible,
@@ -1495,6 +1578,7 @@ export function usePhotoSync({
     handlePullLatestFromOtgCard,
     handleIncomingWifiFtpPhotos,
     handleRetryFailedWifiPhotos,
+    handleRetryOfflineQueue,
     toggleSelectPhoto,
     handleLongPressPhoto,
     handleSelectAll,

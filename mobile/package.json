@@ -1,6 +1,6 @@
 {
   "name": "mobile",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "main": "index.ts",
   "dependencies": {
     "@nameisjayant/react-native-in-app-update": "^0.1.2",

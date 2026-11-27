@@ -10,6 +10,8 @@
   <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
   <uses-permission android:name="android.permission.VIBRATE"/>
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>
   <!-- These require runtime permissions on M -->
   <uses-permission android:name="android.permission.READ_MEDIA_IMAGES"/>
   <uses-permission android:name="android.permission.ACCESS_MEDIA_LOCATION"/>
@@ -69,5 +71,10 @@
     <receiver
       android:name=".ShotDropNotificationActionReceiver"
       android:exported="false"/>
+
+    <service
+      android:name=".ShotDropTetherService"
+      android:exported="false"
+      android:foregroundServiceType="dataSync"/>
   </application>
 </manifest>

@@ -10,6 +10,7 @@ import {
   Linking,
   Modal,
   Platform,
+  Pressable,
   StatusBar,
   Text,
   useWindowDimensions,
@@ -28,7 +29,11 @@ import { useUsbCamera } from './src/hooks/useUsbCamera';
 import { usePhotoSync } from './src/hooks/usePhotoSync';
 import { useWifiFtp } from './src/hooks/useWifiFtp';
 import { useStatusWidgetSettings } from './src/hooks/useStatusWidgetSettings';
-import { getAndroidSystemBottomInset } from './src/lib/usbOtg';
+import {
+  getAndroidSystemBottomInset,
+  startBackgroundSyncService,
+  stopBackgroundSyncService,
+} from './src/lib/usbOtg';
 
 // Navigation
 import {
@@ -64,8 +69,8 @@ import { styles } from './src/styles/appStyles';
 import { colors, spacing } from './src/theme/tokens';
 import type { LocalPhotoItem } from './src/types';
 
-export const APP_VERSION = '1.4.0';
-export const APP_BUILD = 36;
+export const APP_VERSION = '1.5.0';
+export const APP_BUILD = 37;
 
 const photoKeyExtractor = (item: LocalPhotoItem) => item.id;
 
@@ -299,6 +304,7 @@ export default function App() {
     isDeletingPhotos,
     deletingCount,
     failedWifiCount,
+    offlineQueueCount,
     statusMessage,
     sessionPhotosCount,
     isCameraPickerVisible,
@@ -317,6 +323,7 @@ export default function App() {
     handleImportSelectedCameraHandles,
     handleIncomingWifiFtpPhotos,
     handleRetryFailedWifiPhotos,
+    handleRetryOfflineQueue,
     toggleSelectPhoto,
     handleLongPressPhoto,
     handleSelectAll,
@@ -586,6 +593,41 @@ export default function App() {
     [floatingBarTotalClearance, hasSelectedPhotos, themeVersion]
   );
 
+  const isBackgroundSyncNeeded =
+    Platform.OS === 'android' &&
+    Boolean(authUser) &&
+    (isOtgConnected ||
+      (isWifiFtpEnabled && wifiFtpStatus.running) ||
+      offlineQueueCount > 0);
+
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    if (isBackgroundSyncNeeded) {
+      const modeLabel = isOtgConnected
+        ? 'USB OTG'
+        : isWifiFtpEnabled && wifiFtpStatus.running
+          ? 'Wi-Fi FTP'
+          : 'Hàng đợi ảnh';
+      const title = activeSession
+        ? `ShotDropVN • Đang đồng bộ #${activeSession.qr_code_hash}`
+        : `ShotDropVN • Đang kết nối ${modeLabel}`;
+      const subtitle =
+        offlineQueueCount > 0
+          ? `Còn ${offlineQueueCount} ảnh chờ mạng — tự đẩy bù khi có sóng`
+          : `Giữ ${modeLabel} ổn định khi khóa màn hình`;
+      void startBackgroundSyncService(title, subtitle);
+    } else {
+      void stopBackgroundSyncService();
+    }
+  }, [
+    activeSession,
+    isBackgroundSyncNeeded,
+    isOtgConnected,
+    isWifiFtpEnabled,
+    offlineQueueCount,
+    wifiFtpStatus.running,
+  ]);
+
   const bottomBarItems = useMemo(
     () =>
       buildAppBottomBarItems({
@@ -762,6 +804,69 @@ export default function App() {
                   }}
                   onCopySuccess={(msg) => showToast('success', msg, 1800)}
                 />
+
+                {offlineQueueCount > 0 && (
+                  <Pressable
+                    onPress={() => void handleRetryOfflineQueue()}
+                    disabled={isActionBusy}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Đẩy bù ${offlineQueueCount} ảnh đang chờ mạng`}
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 10,
+                      paddingHorizontal: 14,
+                      paddingVertical: 11,
+                      borderRadius: 14,
+                      backgroundColor: colors.warningSoft,
+                      borderWidth: 1,
+                      borderColor: colors.warningBorder,
+                    }}
+                  >
+                    <View style={{ flex: 1 }}>
+                      <Text
+                        style={{
+                          fontSize: 13,
+                          fontWeight: '700',
+                          color: colors.warningDark,
+                        }}
+                        numberOfLines={1}
+                      >
+                        {`Chờ mạng • ${offlineQueueCount} ảnh chưa lên QR`}
+                      </Text>
+                      <Text
+                        style={{
+                          fontSize: 11,
+                          fontWeight: '500',
+                          color: colors.textSecondary,
+                          marginTop: 2,
+                        }}
+                        numberOfLines={1}
+                      >
+                        Tự động đẩy bù khi có sóng hoặc chạm để thử ngay
+                      </Text>
+                    </View>
+                    <View
+                      style={{
+                        paddingHorizontal: 10,
+                        paddingVertical: 6,
+                        borderRadius: 999,
+                        backgroundColor: colors.warningDark,
+                      }}
+                    >
+                      <Text
+                        style={{
+                          fontSize: 11,
+                          fontWeight: '700',
+                          color: '#FFFFFF',
+                        }}
+                      >
+                        Đẩy lại
+                      </Text>
+                    </View>
+                  </Pressable>
+                )}
 
                 <PhotoGridHeader
                   totalCount={recentPhotos.length}

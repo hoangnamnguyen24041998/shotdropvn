@@ -9,6 +9,7 @@ export interface OutboxCandidate {
   encodedBase64: string;
   contentType: string;
   wasResized: boolean;
+  thumbBase64?: string | null;
 }
 
 export interface InboundSavedResult {

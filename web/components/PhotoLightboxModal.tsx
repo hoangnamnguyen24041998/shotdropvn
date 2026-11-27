@@ -21,6 +21,7 @@ import {
 
 interface PhotoLightboxModalProps {
   imageUrl: string;
+  thumbUrl?: string | null;
   photoId: string;
   currentIndex: number;
   totalCount: number;
@@ -43,6 +44,7 @@ interface PhotoLightboxModalProps {
 
 export function PhotoLightboxModal({
   imageUrl,
+  thumbUrl,
   photoId,
   currentIndex,
   totalCount,
@@ -58,18 +60,22 @@ export function PhotoLightboxModal({
   onDownload,
 }: PhotoLightboxModalProps) {
   const [comparingOriginal, setComparingOriginal] = useState(false);
-  const [decodedTick, setDecodedTick] = useState(0);
+  const [decodedUrl, setDecodedUrl] = useState<string | null>(null);
   const [detectedResult, setDetectedResult] = useState<{
     url: string;
     hasPerson: boolean;
   } | null>(null);
 
   const handleDecoded = useCallback(() => {
-    setDecodedTick((n) => n + 1);
-  }, []);
+    setDecodedUrl(imageUrl);
+  }, [imageUrl]);
 
-  const cachedDecoded = getCachedDecodedMedia(imageUrl);
-  const previewThumb = cachedDecoded?.objectUrl;
+  const cachedFull = getCachedDecodedMedia(imageUrl);
+  const cachedThumb = thumbUrl ? getCachedDecodedMedia(thumbUrl) : undefined;
+  const isFullReady = Boolean(cachedFull) || decodedUrl === imageUrl;
+  const instantPlaceholderUrl =
+    cachedThumb?.previewUrl ?? cachedThumb?.objectUrl ?? thumbUrl ?? undefined;
+  const previewThumb = cachedFull?.objectUrl ?? instantPlaceholderUrl;
   const cachedPerson = getCachedPersonDetection(imageUrl);
 
   const hasPerson =
@@ -87,7 +93,9 @@ export function PhotoLightboxModal({
       };
     }
 
-    const decodedObj = getCachedDecodedMedia(imageUrl)?.objectUrl;
+    const decodedObj =
+      getCachedDecodedMedia(imageUrl)?.objectUrl ??
+      (thumbUrl ? getCachedDecodedMedia(thumbUrl)?.objectUrl : undefined);
     void detectPersonInPhoto(imageUrl, decodedObj).then((foundPerson) => {
       if (!active) return;
       setDetectedResult({ url: imageUrl, hasPerson: foundPerson });
@@ -96,7 +104,7 @@ export function PhotoLightboxModal({
     return () => {
       active = false;
     };
-  }, [decodedTick, imageUrl]);
+  }, [decodedUrl, imageUrl, thumbUrl]);
 
   const effectiveFilter: PhotoFilterId = hasPerson ? activeFilter : 'original';
   const cssFilter = comparingOriginal
@@ -164,22 +172,44 @@ export function PhotoLightboxModal({
             </button>
           )}
 
-          <DecodedPhotoImg
-            src={imageUrl}
-            alt="Ảnh sự kiện kích thước gốc"
-            filenameHint={`shotdrop_${photoId}.jpg`}
-            loading="eager"
-            priority="high"
-            variant="full"
-            onDecoded={handleDecoded}
-            style={{
-              WebkitTouchCallout: 'default',
-              WebkitUserSelect: 'auto',
-              userSelect: 'auto',
-              filter: cssFilter,
-            }}
-            className="max-h-[58vh] sm:max-h-[68vh] w-auto max-w-full object-contain rounded-xl shadow-2xl transition-[filter] duration-150"
-          />
+          <div className="relative flex items-center justify-center w-full min-h-[42dvh]">
+            {!isFullReady && instantPlaceholderUrl && (
+              <>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={instantPlaceholderUrl}
+                  alt="Ảnh xem trước"
+                  style={{ filter: cssFilter }}
+                  className="max-h-[58dvh] sm:max-h-[66dvh] lg:max-h-[72dvh] w-auto max-w-full object-contain rounded-xl shadow-2xl"
+                />
+                <span className="absolute bottom-3 left-1/2 -translate-x-1/2 z-10 px-3 py-1 rounded-full bg-black/70 text-white/90 text-[11px] font-bold backdrop-blur-xs inline-flex items-center gap-1.5">
+                  <span className="w-3 h-3 rounded-full border-2 border-white/30 border-t-white animate-spin" />
+                  Đang tải ảnh gốc...
+                </span>
+              </>
+            )}
+
+            <DecodedPhotoImg
+              src={imageUrl}
+              alt="Ảnh sự kiện kích thước gốc"
+              filenameHint={`shotdrop_${photoId}.jpg`}
+              loading="eager"
+              priority="high"
+              variant="full"
+              onDecoded={handleDecoded}
+              style={{
+                WebkitTouchCallout: 'default',
+                WebkitUserSelect: 'auto',
+                userSelect: 'auto',
+                filter: cssFilter,
+              }}
+              className={`max-h-[58dvh] sm:max-h-[66dvh] lg:max-h-[72dvh] w-auto max-w-full object-contain rounded-xl shadow-2xl transition-[filter,opacity] duration-150 ${
+                !isFullReady && instantPlaceholderUrl
+                  ? 'absolute inset-0 m-auto opacity-0 pointer-events-none'
+                  : 'opacity-100'
+              }`}
+            />
+          </div>
 
           {totalCount > 1 && (
             <button

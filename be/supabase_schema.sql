@@ -168,6 +168,10 @@ create schema if not exists private;
 alter table public.photos
     add column if not exists uploaded_by uuid references auth.users(id) on delete set null default auth.uid();
 
+alter table public.photos
+    add column if not exists thumb_url text,
+    add column if not exists thumb_storage_path text;
+
 create index if not exists photos_uploaded_by_idx
     on public.photos (uploaded_by);
 

@@ -1287,6 +1287,71 @@ class ShotDropUsbOtg: RCTEventEmitter, UIDocumentPickerDelegate, ICDeviceBrowser
     }
   }
 
+  @objc(createThumbnailBase64:maxEdgePx:quality:resolver:rejecter:)
+  func createThumbnailBase64(
+    _ uriString: String,
+    maxEdgePx: NSNumber,
+    quality: NSNumber,
+    resolver resolve: @escaping RCTPromiseResolveBlock,
+    rejecter reject: @escaping RCTPromiseRejectBlock
+  ) {
+    let maxEdge = max(120, min(1600, maxEdgePx.intValue))
+    let q = max(0.3, min(0.95, quality.doubleValue))
+
+    DispatchQueue.global(qos: .userInitiated).async {
+      let fileUrl: URL
+      if uriString.hasPrefix("file://"), let parsed = URL(string: uriString) {
+        fileUrl = parsed
+      } else {
+        fileUrl = URL(fileURLWithPath: uriString)
+      }
+
+      guard FileManager.default.fileExists(atPath: fileUrl.path) else {
+        resolve(NSNull())
+        return
+      }
+
+      let srcOpts: [CFString: Any] = [kCGImageSourceShouldCache: false]
+      guard let source = CGImageSourceCreateWithURL(fileUrl as CFURL, srcOpts as CFDictionary) else {
+        resolve(NSNull())
+        return
+      }
+
+      let thumbOpts: [CFString: Any] = [
+        kCGImageSourceCreateThumbnailFromImageAlways: true,
+        kCGImageSourceThumbnailMaxPixelSize: maxEdge,
+        kCGImageSourceCreateThumbnailWithTransform: true,
+      ]
+      guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, thumbOpts as CFDictionary),
+            let jpegData = UIImage(cgImage: cgImage).jpegData(compressionQuality: CGFloat(q)),
+            !jpegData.isEmpty else {
+        resolve(NSNull())
+        return
+      }
+
+      resolve(jpegData.base64EncodedString())
+    }
+  }
+
+  @objc(startBackgroundSyncService:subtitle:resolver:rejecter:)
+  func startBackgroundSyncService(
+    _ title: String,
+    subtitle: String,
+    resolver resolve: @escaping RCTPromiseResolveBlock,
+    rejecter reject: @escaping RCTPromiseRejectBlock
+  ) {
+    // On iOS, background execution is managed by system scenes & Live Activity; resolve cleanly
+    resolve(true)
+  }
+
+  @objc(stopBackgroundSyncService:rejecter:)
+  func stopBackgroundSyncService(
+    _ resolve: @escaping RCTPromiseResolveBlock,
+    rejecter reject: @escaping RCTPromiseRejectBlock
+  ) {
+    resolve(true)
+  }
+
   // MARK: - UIDocumentPickerDelegate
 
   func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {

@@ -31,6 +31,7 @@ export interface PhotoRecord {
   id: string;
   session_id: string;
   image_url: string;
+  thumb_url?: string | null;
   created_at: string;
 }
 
@@ -113,7 +114,7 @@ export async function loadInitialSessionSnapshot(
 
   const { data: photosData } = await supabase
     .from(photosTable)
-    .select('id, session_id, image_url, created_at')
+    .select('id, session_id, image_url, thumb_url, created_at')
     .eq('session_id', sessionData.id)
     .order('created_at', { ascending: false });
 
@@ -156,7 +157,7 @@ export async function pollActiveSessionState(
         .maybeSingle(),
       supabase
         .from(photosTable)
-        .select('id, session_id, image_url, created_at')
+        .select('id, session_id, image_url, thumb_url, created_at')
         .eq('session_id', currentSessionId)
         .order('created_at', { ascending: false }),
     ]);
@@ -191,7 +192,7 @@ export async function pollActiveSessionState(
 
     const { data: freshPhotos } = await supabase
       .from(photosTable)
-      .select('id, session_id, image_url, created_at')
+      .select('id, session_id, image_url, thumb_url, created_at')
       .eq('session_id', activeData.id)
       .order('created_at', { ascending: false });
 

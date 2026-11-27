@@ -104,7 +104,7 @@ export const WebStudioHome: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#F7F7F5] text-[#111110]">
+    <div className="min-h-screen bg-[#F7F7F5] text-[#111110] overflow-x-clip">
       {/* Sticky Top Navigation */}
       <header className="sticky top-0 z-30 bg-[#F7F7F5]/92 backdrop-blur-md border-b border-stone-200/90">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 h-15 flex items-center justify-between gap-3">
@@ -343,7 +343,7 @@ export const WebStudioHome: React.FC = () => {
 
               <form
                 onSubmit={(e) => void handleCreateSession(e)}
-                className="flex gap-2"
+                className="flex flex-col sm:flex-row gap-2 w-full sm:w-auto"
               >
                 <input
                   type="text"
@@ -351,12 +351,12 @@ export const WebStudioHome: React.FC = () => {
                   value={newSessionTitle}
                   onChange={(e) => setNewSessionTitle(e.target.value)}
                   placeholder="Tên sự kiện mới..."
-                  className="h-9 px-3 rounded-xl bg-stone-50 border border-stone-300 text-xs text-stone-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:border-emerald-600"
+                  className="min-w-0 flex-1 sm:w-52 min-h-[44px] sm:min-h-[38px] px-3 rounded-xl bg-stone-50 border border-stone-300 text-sm sm:text-xs text-stone-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:border-emerald-600"
                 />
                 <button
                   type="submit"
                   disabled={loading}
-                  className="h-9 px-4 rounded-xl bg-stone-900 hover:bg-black text-white text-xs font-bold disabled:opacity-45 cursor-pointer shrink-0"
+                  className="min-h-[44px] sm:min-h-[38px] px-4 rounded-xl bg-stone-900 hover:bg-black text-white text-xs font-bold disabled:opacity-45 cursor-pointer shrink-0"
                 >
                   + Tạo phiên
                 </button>
@@ -402,17 +402,17 @@ export const WebStudioHome: React.FC = () => {
                       </span>
                     </div>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <Link
                         href={`/s/${sess.qr_code_hash}`}
-                        className="flex-1 h-9 rounded-lg bg-stone-900 hover:bg-black text-white text-xs font-bold inline-flex items-center justify-center transition"
+                        className="flex-1 min-w-[110px] min-h-[44px] sm:min-h-[38px] px-3 rounded-lg bg-stone-900 hover:bg-black text-white text-xs font-bold inline-flex items-center justify-center transition"
                       >
                         Mở Album
                       </Link>
                       <button
                         type="button"
                         onClick={() => void handleCopyLink(sess.qr_code_hash)}
-                        className="h-9 px-3 rounded-lg bg-white border border-stone-300 hover:bg-stone-100 text-xs font-semibold text-stone-800 inline-flex items-center gap-1.5 cursor-pointer"
+                        className="min-h-[44px] sm:min-h-[38px] px-3 rounded-lg bg-white border border-stone-300 hover:bg-stone-100 text-xs font-semibold text-stone-800 inline-flex items-center gap-1.5 cursor-pointer"
                       >
                         {copiedId === sess.qr_code_hash ? (
                           <>
@@ -429,7 +429,7 @@ export const WebStudioHome: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => handleRequestEndSession(sess.id)}
-                        className={`h-9 px-3 rounded-lg border text-xs font-semibold cursor-pointer transition-colors ${
+                        className={`min-h-[44px] sm:min-h-[38px] px-3 rounded-lg border text-xs font-semibold cursor-pointer transition-colors ${
                           confirmEndId === sess.id
                             ? 'bg-red-600 border-red-700 hover:bg-red-700 text-white'
                             : 'bg-red-50 border-red-200 hover:bg-red-100 text-red-700'

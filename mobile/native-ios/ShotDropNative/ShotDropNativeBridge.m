@@ -57,6 +57,20 @@ RCT_EXTERN_METHOD(listOtgDirectoryJpegs:(NSString *)directoryUri
 RCT_EXTERN_METHOD(getSystemInsets:(RCTPromiseResolveBlock)resolve
                   rejecter:(RCTPromiseRejectBlock)reject)
 
+RCT_EXTERN_METHOD(createThumbnailBase64:(NSString *)uriString
+                  maxEdgePx:(nonnull NSNumber)maxEdgePx
+                  quality:(nonnull NSNumber)quality
+                  resolver:(RCTPromiseResolveBlock)resolve
+                  rejecter:(RCTPromiseRejectBlock)reject)
+
+RCT_EXTERN_METHOD(startBackgroundSyncService:(NSString *)title
+                  subtitle:(NSString *)subtitle
+                  resolver:(RCTPromiseResolveBlock)resolve
+                  rejecter:(RCTPromiseRejectBlock)reject)
+
+RCT_EXTERN_METHOD(stopBackgroundSyncService:(RCTPromiseResolveBlock)resolve
+                  rejecter:(RCTPromiseRejectBlock)reject)
+
 @end
 
 @interface RCT_EXTERN_MODULE(ShotDropStatusWidget, NSObject)

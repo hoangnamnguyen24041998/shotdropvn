@@ -21,6 +21,7 @@ pub struct OutboxCandidate {
   pub encoded_base64: String,
   pub content_type: String,
   pub was_resized: bool,
+  pub thumb_base64: Option<String>,
 }
 
 #[derive(Clone, Serialize)]
@@ -254,11 +255,13 @@ pub fn prepare_file_for_upload(
 
   let mut upload_bytes = raw_bytes.clone();
   let mut was_resized = false;
+  let mut thumb_base64: Option<String> = None;
 
-  if let Some(max_dim) = max_edge_px {
-    if let Ok(img) = image::load_from_memory(&raw_bytes) {
-      let w = img.width();
-      let h = img.height();
+  if let Ok(img) = image::load_from_memory(&raw_bytes) {
+    let w = img.width();
+    let h = img.height();
+
+    if let Some(max_dim) = max_edge_px {
       if w.max(h) > max_dim {
         let resized = img.resize(max_dim, max_dim, image::imageops::FilterType::Lanczos3);
         let mut cursor = Cursor::new(Vec::new());
@@ -267,6 +270,19 @@ pub fn prepare_file_for_upload(
           was_resized = true;
         }
       }
+    }
+
+    // Generate lightweight 640px JPEG thumbnail (~35-60 KB) for instant Web gallery grid loading
+    let thumb_img = if w.max(h) > 640 {
+      img.resize(640, 640, image::imageops::FilterType::Triangle)
+    } else {
+      img
+    };
+    let rgb = thumb_img.to_rgb8();
+    let mut thumb_buf = Vec::new();
+    let mut encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut thumb_buf, 78);
+    if encoder.encode_image(&rgb).is_ok() && !thumb_buf.is_empty() {
+      thumb_base64 = Some(base64::engine::general_purpose::STANDARD.encode(&thumb_buf));
     }
   }
 
@@ -295,5 +311,6 @@ pub fn prepare_file_for_upload(
     encoded_base64,
     content_type,
     was_resized,
+    thumb_base64,
   })
 }

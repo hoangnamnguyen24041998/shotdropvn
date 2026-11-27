@@ -1,7 +1,14 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { WebOtaWatcher } from "@/components/WebOtaWatcher";
 import { webBackendConfig } from "@/config/backendConfig";
 import "./globals.css";
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: "#F7F7F5",
+};
 
 export const metadata: Metadata = {
   title: "ShotDropVN — Live Event Photo Gallery",

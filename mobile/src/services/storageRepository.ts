@@ -18,11 +18,14 @@ export interface UploadPhotoInput {
   clientPhotoId: string;
   cleanFilename: string;
   payload: EncodedMediaPayload;
+  thumbBase64?: string | null;
 }
 
 export interface UploadPhotoOutput {
   imageUrl: string;
   storagePath: string;
+  thumbUrl?: string | null;
+  thumbStoragePath?: string | null;
 }
 
 export interface CreateSessionOptions {
@@ -332,6 +335,7 @@ const supabaseAdapter: StorageBackendAdapter = {
     clientPhotoId,
     cleanFilename,
     payload,
+    thumbBase64,
   }: UploadPhotoInput): Promise<UploadPhotoOutput> {
     const cfg = getBackendConfig();
     const { url: supabaseUrl, anonKey, storageBucket, photosTable } =
@@ -342,18 +346,24 @@ const supabaseAdapter: StorageBackendAdapter = {
       .catch(() => ({ data: { session: null } }));
     const bearerToken = authSessData.session?.access_token || anonKey;
     const uploaderUserId = authSessData.session?.user?.id ?? null;
-    const storagePath = `${session.id}/${Date.now()}_${cleanFilename}`;
+    const ts = Date.now();
+    const storagePath = `${session.id}/${ts}_${cleanFilename}`;
+    const baseName = cleanFilename.replace(/\.[^.]+$/, '') || 'photo';
 
-    if (FileSystem.cacheDirectory) {
+    const uploadBinaryViaFs = async (
+      targetPath: string,
+      base64Content: string,
+      contentType: string
+    ): Promise<void> => {
       const tempUploadPath = `${FileSystem.cacheDirectory}shotdrop_up_${Date.now()}_${Math.random()
         .toString(36)
         .slice(2, 8)}.bin`;
       try {
-        await FileSystem.writeAsStringAsync(tempUploadPath, payload.base64, {
+        await FileSystem.writeAsStringAsync(tempUploadPath, base64Content, {
           encoding: FileSystem.EncodingType.Base64,
         });
 
-        const encodedPath = storagePath
+        const encodedPath = targetPath
           .split('/')
           .map((seg) => encodeURIComponent(seg))
           .join('/');
@@ -369,7 +379,7 @@ const supabaseAdapter: StorageBackendAdapter = {
             headers: {
               apikey: anonKey,
               Authorization: `Bearer ${bearerToken}`,
-              'Content-Type': payload.uploadContentType,
+              'Content-Type': contentType,
               'x-upsert': 'false',
             },
           }
@@ -395,6 +405,34 @@ const supabaseAdapter: StorageBackendAdapter = {
           () => undefined
         );
       }
+    };
+
+    let thumbUrl: string | null = null;
+    let thumbStoragePath: string | null = null;
+
+    const uploadTasks: Array<Promise<void>> = [];
+
+    if (FileSystem.cacheDirectory) {
+      uploadTasks.push(
+        uploadBinaryViaFs(storagePath, payload.base64, payload.uploadContentType)
+      );
+      if (thumbBase64) {
+        const candidateThumbPath = `${session.id}/thumbs/${ts}_${baseName}_thumb.jpg`;
+        uploadTasks.push(
+          uploadBinaryViaFs(candidateThumbPath, thumbBase64, 'image/jpeg')
+            .then(() => {
+              thumbStoragePath = candidateThumbPath;
+              const { data: thumbPub } = client.storage
+                .from(storageBucket)
+                .getPublicUrl(candidateThumbPath);
+              thumbUrl = thumbPub.publicUrl;
+            })
+            .catch(() => {
+              // Thumbnail upload is best-effort; never fail the full-res photo upload
+            })
+        );
+      }
+      await Promise.all(uploadTasks);
     } else {
       const { error: storageErr } = await client.storage
         .from(storageBucket)
@@ -425,13 +463,19 @@ const supabaseAdapter: StorageBackendAdapter = {
     if (uploaderUserId) {
       insertRow.uploaded_by = uploaderUserId;
     }
+    if (thumbUrl) {
+      insertRow.thumb_url = thumbUrl;
+    }
+    if (thumbStoragePath) {
+      insertRow.thumb_storage_path = thumbStoragePath;
+    }
 
     let { error: dbErr } = await client.from(photosTable).insert(insertRow);
     if (
       dbErr &&
       (dbErr.code === '42703' ||
         dbErr.code === 'PGRST204' ||
-        /uploaded_by|column/i.test(dbErr.message))
+        /uploaded_by|thumb_url|thumb_storage_path|column/i.test(dbErr.message))
     ) {
       const fallbackInsert = await client.from(photosTable).insert({
         session_id: session.id,
@@ -460,13 +504,19 @@ const supabaseAdapter: StorageBackendAdapter = {
           client_photo_id: clientPhotoId,
           filename: cleanFilename,
           image_url: urlData.publicUrl,
+          thumb_url: thumbUrl,
           codec_mode: payload.codecMode,
         }),
       },
       4000
     ).catch(() => undefined);
 
-    return { imageUrl: urlData.publicUrl, storagePath };
+    return {
+      imageUrl: urlData.publicUrl,
+      storagePath,
+      thumbUrl,
+      thumbStoragePath,
+    };
   },
 
   async deletePhotos(
@@ -483,13 +533,16 @@ const supabaseAdapter: StorageBackendAdapter = {
       try {
         const { data: dbRows } = await client
           .from(photosTable)
-          .select('id, storage_path, client_photo_id')
+          .select('id, storage_path, thumb_storage_path, client_photo_id')
           .in('client_photo_id', clientPhotoIds);
 
         const storagePaths = new Set<string>(knownStoragePaths);
         for (const row of dbRows ?? []) {
           if (row.storage_path) {
             storagePaths.add(row.storage_path as string);
+          }
+          if (row.thumb_storage_path) {
+            storagePaths.add(row.thumb_storage_path as string);
           }
         }
 
@@ -528,12 +581,20 @@ const supabaseAdapter: StorageBackendAdapter = {
 
     if (isSupabaseReady()) {
       const client = getSupabaseClient();
-      const { data: childFiles } = await client.storage
-        .from(storageBucket)
-        .list(sessionId, { limit: 1000 });
-      const paths = (childFiles ?? [])
-        .map((c) => (c.name ? `${sessionId}/${c.name}` : ''))
-        .filter(Boolean);
+      const [{ data: childFiles }, { data: thumbFiles }] = await Promise.all([
+        client.storage.from(storageBucket).list(sessionId, { limit: 1000 }),
+        client.storage
+          .from(storageBucket)
+          .list(`${sessionId}/thumbs`, { limit: 1000 }),
+      ]);
+      const paths = [
+        ...(childFiles ?? [])
+          .filter((c) => Boolean(c.name) && Boolean(c.id))
+          .map((c) => `${sessionId}/${c.name}`),
+        ...(thumbFiles ?? [])
+          .filter((c) => Boolean(c.name) && Boolean(c.id))
+          .map((c) => `${sessionId}/thumbs/${c.name}`),
+      ];
       for (let i = 0; i < paths.length; i += 100) {
         const chunk = paths.slice(i, i + 100);
         await client.storage.from(storageBucket).remove(chunk);

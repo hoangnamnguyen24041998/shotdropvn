@@ -5,13 +5,19 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
 import android.hardware.usb.UsbConstants
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbDeviceConnection
 import android.hardware.usb.UsbManager
+import android.media.ExifInterface
 import android.mtp.MtpConstants
 import android.mtp.MtpDevice
+import android.net.Uri
 import android.os.Build
+import android.util.Base64
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.facebook.react.bridge.Arguments
@@ -23,6 +29,7 @@ import com.facebook.react.bridge.ReactMethod
 import com.facebook.react.bridge.ReadableArray
 import com.facebook.react.bridge.WritableMap
 import com.facebook.react.modules.core.DeviceEventManagerModule
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
@@ -1291,6 +1298,151 @@ class UsbOtgModule(private val reactContext: ReactApplicationContext) :
           putDouble("bottom", 48.0)
         })
       }
+    }
+  }
+
+  @ReactMethod
+  fun createThumbnailBase64(
+    uriString: String,
+    maxEdgePx: Int,
+    quality: Double,
+    promise: Promise
+  ) {
+    executor.execute {
+      try {
+        val targetMax = maxEdgePx.coerceIn(120, 1600)
+        val jpegQuality = (quality.coerceIn(0.3, 0.95) * 100.0).toInt()
+        val parsedUri = if (uriString.startsWith("/")) {
+          Uri.fromFile(File(uriString))
+        } else {
+          Uri.parse(uriString)
+        }
+
+        val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        openUriInputStream(parsedUri)?.use { input ->
+          BitmapFactory.decodeStream(input, null, boundsOpts)
+        }
+        val origW = boundsOpts.outWidth
+        val origH = boundsOpts.outHeight
+        if (origW <= 0 || origH <= 0) {
+          promise.resolve(null)
+          return@execute
+        }
+
+        var sample = 1
+        while (maxOf(origW / (sample * 2), origH / (sample * 2)) >= targetMax) {
+          sample *= 2
+        }
+
+        val decodeOpts = BitmapFactory.Options().apply {
+          inSampleSize = sample
+          inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+        val decoded = openUriInputStream(parsedUri)?.use { input ->
+          BitmapFactory.decodeStream(input, null, decodeOpts)
+        }
+        if (decoded == null) {
+          promise.resolve(null)
+          return@execute
+        }
+
+        val rotationDeg = readExifRotationDegrees(parsedUri)
+        val longest = maxOf(decoded.width, decoded.height)
+        val scale = if (longest > targetMax) targetMax.toFloat() / longest.toFloat() else 1f
+        val finalBitmap = if (scale < 0.99f || rotationDeg != 0f) {
+          val matrix = Matrix()
+          if (scale < 0.99f) {
+            matrix.postScale(scale, scale)
+          }
+          if (rotationDeg != 0f) {
+            matrix.postRotate(rotationDeg)
+          }
+          val transformed = Bitmap.createBitmap(
+            decoded,
+            0,
+            0,
+            decoded.width,
+            decoded.height,
+            matrix,
+            true
+          )
+          if (transformed !== decoded) {
+            decoded.recycle()
+          }
+          transformed
+        } else {
+          decoded
+        }
+
+        val baos = ByteArrayOutputStream()
+        finalBitmap.compress(Bitmap.CompressFormat.JPEG, jpegQuality, baos)
+        finalBitmap.recycle()
+        val bytes = baos.toByteArray()
+        if (bytes.isEmpty()) {
+          promise.resolve(null)
+        } else {
+          promise.resolve(Base64.encodeToString(bytes, Base64.NO_WRAP))
+        }
+      } catch (_: Exception) {
+        promise.resolve(null)
+      }
+    }
+  }
+
+  private fun openUriInputStream(uri: Uri) =
+    if (uri.scheme == "file" || uri.scheme.isNullOrBlank()) {
+      val path = uri.path
+      if (!path.isNullOrBlank() && File(path).exists()) File(path).inputStream() else null
+    } else {
+      reactContext.contentResolver.openInputStream(uri)
+    }
+
+  private fun readExifRotationDegrees(uri: Uri): Float {
+    return try {
+      val orientation = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+        openUriInputStream(uri)?.use { stream ->
+          ExifInterface(stream).getAttributeInt(
+            ExifInterface.TAG_ORIENTATION,
+            ExifInterface.ORIENTATION_NORMAL
+          )
+        } ?: ExifInterface.ORIENTATION_NORMAL
+      } else if (uri.scheme == "file" && !uri.path.isNullOrBlank()) {
+        ExifInterface(uri.path!!).getAttributeInt(
+          ExifInterface.TAG_ORIENTATION,
+          ExifInterface.ORIENTATION_NORMAL
+        )
+      } else {
+        ExifInterface.ORIENTATION_NORMAL
+      }
+
+      when (orientation) {
+        ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+        ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+        ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+        else -> 0f
+      }
+    } catch (_: Exception) {
+      0f
+    }
+  }
+
+  @ReactMethod
+  fun startBackgroundSyncService(title: String, subtitle: String, promise: Promise) {
+    try {
+      ShotDropTetherService.start(reactContext, title, subtitle)
+      promise.resolve(true)
+    } catch (_: Exception) {
+      promise.resolve(false)
+    }
+  }
+
+  @ReactMethod
+  fun stopBackgroundSyncService(promise: Promise) {
+    try {
+      ShotDropTetherService.stop(reactContext)
+      promise.resolve(true)
+    } catch (_: Exception) {
+      promise.resolve(false)
     }
   }
 }

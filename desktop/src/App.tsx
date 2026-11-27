@@ -623,7 +623,9 @@ export default function App() {
     };
   }, [activeSessionId, handleInboundSave, pushActivity, refreshTeamCount]);
 
-  // Upload a single file path from Tauri Outbox/
+  const failedOutboxPathsRef = useRef<Set<string>>(new Set());
+
+  // Upload a single file path from Tauri Outbox/ (with Dual-Stream Thumbnail + Offline Retry tracking)
   const uploadLocalPathToActiveSession = useCallback(
     async (filePath: string) => {
       const sess = activeSessionRef.current;
@@ -637,22 +639,61 @@ export default function App() {
           encodeSdx: true,
           skipIfProcessed: true,
         });
-        if (!candidate) return;
+        if (!candidate) {
+          failedOutboxPathsRef.current.delete(filePath);
+          return;
+        }
 
+        const ts = Date.now();
         const cleanName = candidate.filename.replace(/[^a-zA-Z0-9._-]/g, '_');
-        const storagePath = `${sess.id}/${Date.now()}_${cleanName}`;
+        const baseName = cleanName.replace(/\.[^.]+$/, '') || 'photo';
+        const storagePath = `${sess.id}/${ts}_${cleanName}`;
         const rawBin = Uint8Array.from(
           atob(candidate.encodedBase64),
           (c) => c.charCodeAt(0)
         );
 
-        const { error: upErr } = await supabase.storage
-          .from(STORAGE_BUCKET)
-          .upload(storagePath, rawBin, {
-            contentType: candidate.contentType,
-            upsert: false,
-          });
-        if (upErr) throw upErr;
+        let thumbStoragePath: string | null = null;
+        let thumbUrl: string | null = null;
+
+        const uploadTasks: Array<Promise<void>> = [
+          (async () => {
+            const { error: upErr } = await supabase.storage
+              .from(STORAGE_BUCKET)
+              .upload(storagePath, rawBin, {
+                contentType: candidate.contentType,
+                upsert: false,
+              });
+            if (upErr) throw upErr;
+          })(),
+        ];
+
+        if (candidate.thumbBase64) {
+          const candidateThumbPath = `${sess.id}/thumbs/${ts}_${baseName}_thumb.jpg`;
+          const thumbBin = Uint8Array.from(
+            atob(candidate.thumbBase64),
+            (c) => c.charCodeAt(0)
+          );
+          uploadTasks.push(
+            (async () => {
+              const { error: thumbErr } = await supabase.storage
+                .from(STORAGE_BUCKET)
+                .upload(candidateThumbPath, thumbBin, {
+                  contentType: 'image/jpeg',
+                  upsert: false,
+                });
+              if (!thumbErr) {
+                thumbStoragePath = candidateThumbPath;
+                const { data: thumbPub } = supabase.storage
+                  .from(STORAGE_BUCKET)
+                  .getPublicUrl(candidateThumbPath);
+                thumbUrl = thumbPub.publicUrl;
+              }
+            })()
+          );
+        }
+
+        await Promise.all(uploadTasks);
 
         const { data: pubData } = supabase.storage
           .from(STORAGE_BUCKET)
@@ -669,6 +710,12 @@ export default function App() {
           uploaded_by: userIdRef.current,
           status: 'approved',
         };
+        if (thumbUrl) {
+          insertPayload.thumb_url = thumbUrl;
+        }
+        if (thumbStoragePath) {
+          insertPayload.thumb_storage_path = thumbStoragePath;
+        }
 
         let { error: dbErr } = await supabase
           .from('photos')
@@ -689,6 +736,8 @@ export default function App() {
         }
         if (dbErr) throw dbErr;
 
+        failedOutboxPathsRef.current.delete(filePath);
+
         await markUploadDone({
           sessionId: sess.id,
           sha256: candidate.sha256,
@@ -701,20 +750,41 @@ export default function App() {
           filename: candidate.filename,
           status: 'done',
           detail: candidate.wasResized
-            ? 'Đã nén 2560px & đẩy lên QR'
-            : 'Đã đẩy từ Outbox lên QR',
+            ? 'Đã nén 2560px + thumbnail & đẩy lên QR'
+            : 'Đã đẩy từ Outbox + thumbnail lên QR',
         });
       } catch (err) {
+        failedOutboxPathsRef.current.add(filePath);
         pushActivity({
           direction: 'outbound',
           filename: filePath.split(/[/\\]/).pop() || filePath,
           status: 'error',
-          detail: err instanceof Error ? err.message : 'Lỗi upload Outbox',
+          detail: `${err instanceof Error ? err.message : 'Lỗi upload Outbox'} (tự đẩy lại khi có mạng)`,
         });
       }
     },
     [pushActivity]
   );
+
+  // Auto-retry any failed Outbox uploads when network reconnects or every 20s
+  useEffect(() => {
+    if (!isTauriRuntime()) return;
+    const flushFailedOutbox = () => {
+      if (!activeSessionRef.current || failedOutboxPathsRef.current.size === 0) return;
+      const pending = Array.from(failedOutboxPathsRef.current);
+      void (async () => {
+        for (const p of pending) {
+          await uploadLocalPathToActiveSession(p);
+        }
+      })();
+    };
+    window.addEventListener('online', flushFailedOutbox);
+    const timer = window.setInterval(flushFailedOutbox, 20000);
+    return () => {
+      window.removeEventListener('online', flushFailedOutbox);
+      window.clearInterval(timer);
+    };
+  }, [uploadLocalPathToActiveSession]);
 
   // Listen to Tauri file watcher & built-in FTP events
   useEffect(() => {
@@ -988,12 +1058,20 @@ export default function App() {
         return;
       }
       try {
-        const { data: files } = await supabase.storage
-          .from(STORAGE_BUCKET)
-          .list(sess.id, { limit: 1000 });
-        const paths = (files ?? [])
-          .map((f) => (f.name ? `${sess.id}/${f.name}` : ''))
-          .filter(Boolean);
+        const [{ data: files }, { data: thumbFiles }] = await Promise.all([
+          supabase.storage.from(STORAGE_BUCKET).list(sess.id, { limit: 1000 }),
+          supabase.storage
+            .from(STORAGE_BUCKET)
+            .list(`${sess.id}/thumbs`, { limit: 1000 }),
+        ]);
+        const paths = [
+          ...(files ?? [])
+            .filter((f) => Boolean(f.name) && Boolean(f.id))
+            .map((f) => `${sess.id}/${f.name}`),
+          ...(thumbFiles ?? [])
+            .filter((f) => Boolean(f.name) && Boolean(f.id))
+            .map((f) => `${sess.id}/thumbs/${f.name}`),
+        ];
 
         await Promise.all([
           paths.length > 0
