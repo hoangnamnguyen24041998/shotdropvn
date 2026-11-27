@@ -1,0 +1,875 @@
+{
+  "schema": "rust-anything/analyze@1",
+  "language": "ts",
+  "summary": {
+    "packages": 1,
+    "source_files": 23,
+    "test_files": 0,
+    "ui_files": 22,
+    "loc": 16584,
+    "units": 11,
+    "ready": 6,
+    "caution": 2,
+    "blocked": 0,
+    "keep": 3,
+    "parse_errors": 0
+  },
+  "packages": [
+    {
+      "name": "mobile",
+      "dir": "",
+      "order": 1,
+      "runtime": "node",
+      "workspace_deps": [],
+      "test_files": 0,
+      "units": [
+        "App.tsx",
+        "index.ts",
+        "plugins/",
+        "src/components/",
+        "src/config/",
+        "src/hooks/",
+        "src/lib/",
+        "src/services/",
+        "src/styles/",
+        "src/theme/",
+        "src/types/"
+      ]
+    }
+  ],
+  "units": [
+    {
+      "id": "App.tsx",
+      "package": "mobile",
+      "files": [
+        "App.tsx"
+      ],
+      "loc": 903,
+      "wave": 6,
+      "readiness": 54,
+      "status": "keep",
+      "bridge": "keep-in-js",
+      "platforms": [
+        "ui"
+      ],
+      "risks": [
+        {
+          "risk": "async",
+          "severity": "medium",
+          "count": 11,
+          "samples": [
+            "App.tsx:198",
+            "App.tsx:404",
+            "App.tsx:424"
+          ]
+        },
+        {
+          "risk": "callbacks",
+          "severity": "medium",
+          "count": 4,
+          "samples": [
+            "App.tsx:104",
+            "App.tsx:194",
+            "App.tsx:195"
+          ]
+        },
+        {
+          "risk": "ordered-collections",
+          "severity": "medium",
+          "count": 1,
+          "samples": [
+            "App.tsx:370"
+          ]
+        }
+      ],
+      "internal_deps": [
+        "src/components/",
+        "src/hooks/",
+        "src/lib/",
+        "src/styles/",
+        "src/theme/",
+        "src/types/"
+      ],
+      "workspace_deps": [],
+      "external_deps": [
+        "expo-status-bar",
+        "react-native"
+      ],
+      "direct_tests": 0,
+      "fan_in": 1,
+      "density": 0.0,
+      "priority": 32,
+      "exports": 0,
+      "bridgeable": 0,
+      "notes": [
+        "UI code: keep in the original language.",
+        "2 npm dependencies not in the crate table: check them by hand."
+      ]
+    },
+    {
+      "id": "index.ts",
+      "package": "mobile",
+      "files": [
+        "index.ts"
+      ],
+      "loc": 7,
+      "wave": 7,
+      "readiness": 96,
+      "status": "ready",
+      "bridge": "napi-rs",
+      "platforms": [],
+      "risks": [],
+      "internal_deps": [
+        "App.tsx",
+        "src/lib/"
+      ],
+      "workspace_deps": [],
+      "external_deps": [
+        "expo"
+      ],
+      "direct_tests": 0,
+      "fan_in": 0,
+      "density": 0.0,
+      "priority": 49,
+      "exports": 0,
+      "bridgeable": 0,
+      "notes": [
+        "1 npm dependencies not in the crate table: check them by hand.",
+        "No tests found: write characterization tests against the original code first."
+      ]
+    },
+    {
+      "id": "plugins/",
+      "package": "mobile",
+      "files": [
+        "plugins/withIosNativeModules.js"
+      ],
+      "loc": 97,
+      "wave": 0,
+      "readiness": 91,
+      "status": "ready",
+      "bridge": "napi-rs",
+      "platforms": [
+        "node"
+      ],
+      "risks": [
+        {
+          "risk": "ordered-collections",
+          "severity": "medium",
+          "count": 1,
+          "samples": [
+            "plugins/withIosNativeModules.js:95"
+          ]
+        },
+        {
+          "risk": "exceptions",
+          "severity": "low",
+          "count": 1,
+          "samples": [
+            "plugins/withIosNativeModules.js:60"
+          ]
+        }
+      ],
+      "internal_deps": [],
+      "workspace_deps": [],
+      "external_deps": [
+        "expo"
+      ],
+      "direct_tests": 0,
+      "fan_in": 0,
+      "density": 4.1,
+      "priority": 64,
+      "exports": 0,
+      "bridgeable": 0,
+      "notes": [
+        "1 npm dependencies not in the crate table: check them by hand.",
+        "Leaf: imports no other unit.",
+        "No tests found: write characterization tests against the original code first."
+      ]
+    },
+    {
+      "id": "src/components/",
+      "package": "mobile",
+      "files": [
+        "src/components/AppDragSheet.tsx",
+        "src/components/AppHeader.tsx",
+        "src/components/CameraOtgPickerModal.tsx",
+        "src/components/ConnectionEmptyCard.tsx",
+        "src/components/ConnectionGuideModal.tsx",
+        "src/components/DeletingSpinnerModal.tsx",
+        "src/components/EmptyPhotoView.tsx",
+        "src/components/Icons.tsx",
+        "src/components/OtgTetherConsole.tsx",
+        "src/components/PhotoGridHeader.tsx",
+        "src/components/PhotoTile.tsx",
+        "src/components/ProSePayCheckout.tsx",
+        "src/components/QrStudioDeck.tsx",
+        "src/components/SelectionFloatingBar.tsx",
+        "src/components/SelectionMenuModal.tsx",
+        "src/components/SessionScheduleModal.tsx",
+        "src/components/SessionSwitcherModal.tsx",
+        "src/components/ToastBanner.tsx",
+        "src/components/UrlConfigModal.tsx",
+        "src/components/UserMenuModal.tsx",
+        "src/components/WifiFtpConsole.tsx"
+      ],
+      "loc": 7803,
+      "wave": 5,
+      "readiness": 0,
+      "status": "keep",
+      "bridge": "keep-in-js",
+      "platforms": [
+        "ui"
+      ],
+      "risks": [
+        {
+          "risk": "string-offsets",
+          "severity": "high",
+          "count": 16,
+          "samples": [
+            "src/components/AppHeader.tsx:35",
+            "src/components/CameraOtgPickerModal.tsx:174",
+            "src/components/SessionScheduleModal.tsx:94"
+          ]
+        },
+        {
+          "risk": "regex-syntax",
+          "severity": "high",
+          "count": 1,
+          "samples": [
+            "src/components/ProSePayCheckout.tsx:41"
+          ]
+        },
+        {
+          "risk": "callbacks",
+          "severity": "medium",
+          "count": 74,
+          "samples": [
+            "src/components/AppDragSheet.tsx:17",
+            "src/components/AppHeader.tsx:23",
+            "src/components/CameraOtgPickerModal.tsx:40"
+          ]
+        },
+        {
+          "risk": "async",
+          "severity": "medium",
+          "count": 21,
+          "samples": [
+            "src/components/CameraOtgPickerModal.tsx:180",
+            "src/components/CameraOtgPickerModal.tsx:183",
+            "src/components/ConnectionGuideModal.tsx:253"
+          ]
+        },
+        {
+          "risk": "ordered-collections",
+          "severity": "medium",
+          "count": 4,
+          "samples": [
+            "src/components/CameraOtgPickerModal.tsx:130",
+            "src/components/CameraOtgPickerModal.tsx:158",
+            "src/components/CameraOtgPickerModal.tsx:199"
+          ]
+        },
+        {
+          "risk": "clock-and-random",
+          "severity": "low",
+          "count": 9,
+          "samples": [
+            "src/components/QrStudioDeck.tsx:72",
+            "src/components/QrStudioDeck.tsx:76",
+            "src/components/QrStudioDeck.tsx:77"
+          ]
+        },
+        {
+          "risk": "exceptions",
+          "severity": "low",
+          "count": 7,
+          "samples": [
+            "src/components/ConnectionGuideModal.tsx:254",
+            "src/components/ProSePayCheckout.tsx:85",
+            "src/components/ProSePayCheckout.tsx:168"
+          ]
+        },
+        {
+          "risk": "number-semantics",
+          "severity": "low",
+          "count": 3,
+          "samples": [
+            "src/components/SessionScheduleModal.tsx:56",
+            "src/components/SessionScheduleModal.tsx:88",
+            "src/components/UserMenuModal.tsx:658"
+          ]
+        },
+        {
+          "risk": "json",
+          "severity": "low",
+          "count": 2,
+          "samples": [
+            "src/components/ConnectionGuideModal.tsx:258",
+            "src/components/ConnectionGuideModal.tsx:304"
+          ]
+        }
+      ],
+      "internal_deps": [
+        "src/hooks/",
+        "src/lib/",
+        "src/styles/",
+        "src/theme/",
+        "src/types/"
+      ],
+      "workspace_deps": [],
+      "external_deps": [
+        "expo-file-system",
+        "expo-media-library",
+        "react-native",
+        "react-native-drag-sheet",
+        "react-native-qrcode-svg",
+        "react-native-svg"
+      ],
+      "direct_tests": 0,
+      "fan_in": 1,
+      "density": 0.2,
+      "priority": 5,
+      "exports": 0,
+      "bridgeable": 0,
+      "notes": [
+        "UI code: keep in the original language.",
+        "6 npm dependencies not in the crate table: check them by hand.",
+        "1 imports use aliases or virtual modules and were not followed."
+      ]
+    },
+    {
+      "id": "src/config/",
+      "package": "mobile",
+      "files": [
+        "src/config/backendConfig.ts"
+      ],
+      "loc": 164,
+      "wave": 0,
+      "readiness": 91,
+      "status": "ready",
+      "bridge": "napi-rs",
+      "platforms": [
+        "node"
+      ],
+      "risks": [],
+      "internal_deps": [],
+      "workspace_deps": [],
+      "external_deps": [],
+      "direct_tests": 0,
+      "fan_in": 3,
+      "density": 0.0,
+      "priority": 56,
+      "exports": 4,
+      "bridgeable": 4,
+      "notes": [
+        "Leaf: imports no other unit.",
+        "No tests found: write characterization tests against the original code first."
+      ]
+    },
+    {
+      "id": "src/hooks/",
+      "package": "mobile",
+      "files": [
+        "src/hooks/useActiveSession.ts",
+        "src/hooks/useAuthAndPlan.ts",
+        "src/hooks/useOtaUpdates.ts",
+        "src/hooks/usePhotoSync.ts",
+        "src/hooks/useThemeSettings.ts",
+        "src/hooks/useToast.ts",
+        "src/hooks/useUsbCamera.ts",
+        "src/hooks/useUserMenuController.ts",
+        "src/hooks/useWifiFtp.ts"
+      ],
+      "loc": 3982,
+      "wave": 4,
+      "readiness": 0,
+      "status": "keep",
+      "bridge": "keep-in-js",
+      "platforms": [
+        "ui"
+      ],
+      "risks": [
+        {
+          "risk": "string-offsets",
+          "severity": "high",
+          "count": 9,
+          "samples": [
+            "src/hooks/useActiveSession.ts:25",
+            "src/hooks/useActiveSession.ts:32",
+            "src/hooks/usePhotoSync.ts:112"
+          ]
+        },
+        {
+          "risk": "regex-syntax",
+          "severity": "high",
+          "count": 1,
+          "samples": [
+            "src/hooks/useOtaUpdates.ts:55"
+          ]
+        },
+        {
+          "risk": "async",
+          "severity": "medium",
+          "count": 199,
+          "samples": [
+            "src/hooks/useActiveSession.ts:96",
+            "src/hooks/useActiveSession.ts:127",
+            "src/hooks/useActiveSession.ts:158"
+          ]
+        },
+        {
+          "risk": "callbacks",
+          "severity": "medium",
+          "count": 34,
+          "samples": [
+            "src/hooks/useActiveSession.ts:42",
+            "src/hooks/useActiveSession.ts:43",
+            "src/hooks/useActiveSession.ts:44"
+          ]
+        },
+        {
+          "risk": "ordered-collections",
+          "severity": "medium",
+          "count": 15,
+          "samples": [
+            "src/hooks/usePhotoSync.ts:188",
+            "src/hooks/usePhotoSync.ts:189",
+            "src/hooks/usePhotoSync.ts:190"
+          ]
+        },
+        {
+          "risk": "exceptions",
+          "severity": "low",
+          "count": 53,
+          "samples": [
+            "src/hooks/useActiveSession.ts:102",
+            "src/hooks/useActiveSession.ts:159",
+            "src/hooks/useActiveSession.ts:178"
+          ]
+        },
+        {
+          "risk": "clock-and-random",
+          "severity": "low",
+          "count": 19,
+          "samples": [
+            "src/hooks/useActiveSession.ts:25",
+            "src/hooks/useActiveSession.ts:32",
+            "src/hooks/useActiveSession.ts:555"
+          ]
+        },
+        {
+          "risk": "json",
+          "severity": "low",
+          "count": 12,
+          "samples": [
+            "src/hooks/useActiveSession.ts:110",
+            "src/hooks/useActiveSession.ts:123",
+            "src/hooks/useActiveSession.ts:183"
+          ]
+        }
+      ],
+      "internal_deps": [
+        "src/config/",
+        "src/lib/",
+        "src/services/",
+        "src/styles/",
+        "src/theme/",
+        "src/types/"
+      ],
+      "workspace_deps": [],
+      "external_deps": [
+        "@nameisjayant/react-native-in-app-update",
+        "base64-arraybuffer",
+        "expo",
+        "expo-file-system",
+        "expo-media-library",
+        "expo-updates",
+        "expo-web-browser",
+        "react-native",
+        "react-native-media-picker-kit"
+      ],
+      "direct_tests": 0,
+      "fan_in": 2,
+      "density": 0.7,
+      "priority": 6,
+      "exports": 0,
+      "bridgeable": 0,
+      "notes": [
+        "UI code: keep in the original language.",
+        "9 npm dependencies not in the crate table: check them by hand."
+      ]
+    },
+    {
+      "id": "src/lib/",
+      "package": "mobile",
+      "files": [
+        "src/lib/authHelpers.ts",
+        "src/lib/mediaCodec.ts",
+        "src/lib/sessionSchedule.ts",
+        "src/lib/supabase.ts",
+        "src/lib/suppressWarnings.ts",
+        "src/lib/usbOtg.ts",
+        "src/lib/wifiFtp.ts"
+      ],
+      "loc": 908,
+      "wave": 1,
+      "readiness": 10,
+      "status": "caution",
+      "bridge": "napi-rs",
+      "platforms": [],
+      "risks": [
+        {
+          "risk": "string-offsets",
+          "severity": "high",
+          "count": 7,
+          "samples": [
+            "src/lib/authHelpers.ts:7",
+            "src/lib/authHelpers.ts:58",
+            "src/lib/authHelpers.ts:59"
+          ]
+        },
+        {
+          "risk": "async",
+          "severity": "medium",
+          "count": 37,
+          "samples": [
+            "src/lib/authHelpers.ts:26",
+            "src/lib/authHelpers.ts:34",
+            "src/lib/authHelpers.ts:40"
+          ]
+        },
+        {
+          "risk": "callbacks",
+          "severity": "medium",
+          "count": 14,
+          "samples": [
+            "src/lib/usbOtg.ts:67",
+            "src/lib/usbOtg.ts:68",
+            "src/lib/usbOtg.ts:69"
+          ]
+        },
+        {
+          "risk": "ordered-collections",
+          "severity": "medium",
+          "count": 1,
+          "samples": [
+            "src/lib/mediaCodec.ts:263"
+          ]
+        },
+        {
+          "risk": "number-semantics",
+          "severity": "low",
+          "count": 55,
+          "samples": [
+            "src/lib/mediaCodec.ts:56",
+            "src/lib/mediaCodec.ts:74",
+            "src/lib/mediaCodec.ts:75"
+          ]
+        },
+        {
+          "risk": "exceptions",
+          "severity": "low",
+          "count": 17,
+          "samples": [
+            "src/lib/authHelpers.ts:31",
+            "src/lib/authHelpers.ts:56",
+            "src/lib/mediaCodec.ts:238"
+          ]
+        },
+        {
+          "risk": "clock-and-random",
+          "severity": "low",
+          "count": 6,
+          "samples": [
+            "src/lib/mediaCodec.ts:135",
+            "src/lib/mediaCodec.ts:136",
+            "src/lib/mediaCodec.ts:137"
+          ]
+        }
+      ],
+      "internal_deps": [
+        "src/config/"
+      ],
+      "workspace_deps": [],
+      "external_deps": [
+        "@supabase/supabase-js",
+        "base64-arraybuffer",
+        "expo-file-system",
+        "react-native"
+      ],
+      "direct_tests": 0,
+      "fan_in": 6,
+      "density": 1.1,
+      "priority": 12,
+      "exports": 34,
+      "bridgeable": 26,
+      "notes": [
+        "4 npm dependencies not in the crate table: check them by hand.",
+        "No tests found: write characterization tests against the original code first."
+      ]
+    },
+    {
+      "id": "src/services/",
+      "package": "mobile",
+      "files": [
+        "src/services/storageRepository.ts"
+      ],
+      "loc": 673,
+      "wave": 3,
+      "readiness": 36,
+      "status": "caution",
+      "bridge": "napi-rs",
+      "platforms": [],
+      "risks": [
+        {
+          "risk": "string-offsets",
+          "severity": "high",
+          "count": 3,
+          "samples": [
+            "src/services/storageRepository.ts:278",
+            "src/services/storageRepository.ts:449",
+            "src/services/storageRepository.ts:533"
+          ]
+        },
+        {
+          "risk": "async",
+          "severity": "medium",
+          "count": 61,
+          "samples": [
+            "src/services/storageRepository.ts:58",
+            "src/services/storageRepository.ts:66",
+            "src/services/storageRepository.ts:99"
+          ]
+        },
+        {
+          "risk": "callbacks",
+          "severity": "medium",
+          "count": 9,
+          "samples": [
+            "src/services/storageRepository.ts:34",
+            "src/services/storageRepository.ts:39",
+            "src/services/storageRepository.ts:43"
+          ]
+        },
+        {
+          "risk": "ordered-collections",
+          "severity": "medium",
+          "count": 3,
+          "samples": [
+            "src/services/storageRepository.ts:400",
+            "src/services/storageRepository.ts:491",
+            "src/services/storageRepository.ts:501"
+          ]
+        },
+        {
+          "risk": "class-inheritance",
+          "severity": "medium",
+          "count": 1,
+          "samples": [
+            "src/services/storageRepository.ts:89"
+          ]
+        },
+        {
+          "risk": "exceptions",
+          "severity": "low",
+          "count": 26,
+          "samples": [
+            "src/services/storageRepository.ts:65",
+            "src/services/storageRepository.ts:105",
+            "src/services/storageRepository.ts:148"
+          ]
+        },
+        {
+          "risk": "json",
+          "severity": "low",
+          "count": 10,
+          "samples": [
+            "src/services/storageRepository.ts:174",
+            "src/services/storageRepository.ts:311",
+            "src/services/storageRepository.ts:367"
+          ]
+        },
+        {
+          "risk": "clock-and-random",
+          "severity": "low",
+          "count": 5,
+          "samples": [
+            "src/services/storageRepository.ts:156",
+            "src/services/storageRepository.ts:159",
+            "src/services/storageRepository.ts:275"
+          ]
+        }
+      ],
+      "internal_deps": [
+        "src/config/",
+        "src/lib/",
+        "src/types/"
+      ],
+      "workspace_deps": [],
+      "external_deps": [
+        "expo-file-system"
+      ],
+      "direct_tests": 0,
+      "fan_in": 1,
+      "density": 1.3,
+      "priority": 26,
+      "exports": 2,
+      "bridgeable": 0,
+      "notes": [
+        "Every export is JS-shaped (functions, plugin objects, iterators): porting the logic means adding a data-only function, an API change.",
+        "1 npm dependencies not in the crate table: check them by hand.",
+        "No tests found: write characterization tests against the original code first."
+      ]
+    },
+    {
+      "id": "src/styles/",
+      "package": "mobile",
+      "files": [
+        "src/styles/appStyles.ts"
+      ],
+      "loc": 1659,
+      "wave": 1,
+      "readiness": 50,
+      "status": "ready",
+      "bridge": "napi-rs",
+      "platforms": [],
+      "risks": [],
+      "internal_deps": [
+        "src/theme/"
+      ],
+      "workspace_deps": [],
+      "external_deps": [
+        "react-native"
+      ],
+      "direct_tests": 0,
+      "fan_in": 3,
+      "density": 0.0,
+      "priority": 30,
+      "exports": 1,
+      "bridgeable": 1,
+      "notes": [
+        "1 npm dependencies not in the crate table: check them by hand.",
+        "No tests found: write characterization tests against the original code first."
+      ]
+    },
+    {
+      "id": "src/theme/",
+      "package": "mobile",
+      "files": [
+        "src/theme/tokens.ts"
+      ],
+      "loc": 333,
+      "wave": 0,
+      "readiness": 71,
+      "status": "ready",
+      "bridge": "napi-rs",
+      "platforms": [],
+      "risks": [
+        {
+          "risk": "string-offsets",
+          "severity": "high",
+          "count": 7,
+          "samples": [
+            "src/theme/tokens.ts:141",
+            "src/theme/tokens.ts:142",
+            "src/theme/tokens.ts:143"
+          ]
+        },
+        {
+          "risk": "number-semantics",
+          "severity": "low",
+          "count": 7,
+          "samples": [
+            "src/theme/tokens.ts:141",
+            "src/theme/tokens.ts:142",
+            "src/theme/tokens.ts:143"
+          ]
+        }
+      ],
+      "internal_deps": [],
+      "workspace_deps": [],
+      "external_deps": [],
+      "direct_tests": 0,
+      "fan_in": 4,
+      "density": 2.1,
+      "priority": 50,
+      "exports": 5,
+      "bridgeable": 5,
+      "notes": [
+        "Leaf: imports no other unit.",
+        "No tests found: write characterization tests against the original code first."
+      ]
+    },
+    {
+      "id": "src/types/",
+      "package": "mobile",
+      "files": [
+        "src/types/index.ts"
+      ],
+      "loc": 55,
+      "wave": 2,
+      "readiness": 93,
+      "status": "ready",
+      "bridge": "napi-rs",
+      "platforms": [],
+      "risks": [],
+      "internal_deps": [
+        "src/lib/"
+      ],
+      "workspace_deps": [],
+      "external_deps": [],
+      "direct_tests": 0,
+      "fan_in": 4,
+      "density": 0.0,
+      "priority": 53,
+      "exports": 0,
+      "bridgeable": 0,
+      "notes": [
+        "No tests found: write characterization tests against the original code first."
+      ]
+    }
+  ],
+  "start_here": [
+    "src/config/",
+    "src/theme/",
+    "src/styles/"
+  ],
+  "dependencies": [
+    {
+      "name": "expo",
+      "used_by": 2,
+      "crates": null,
+      "fit": "unknown",
+      "note": ""
+    },
+    {
+      "name": "expo-file-system",
+      "used_by": 2,
+      "crates": null,
+      "fit": "unknown",
+      "note": ""
+    },
+    {
+      "name": "react-native",
+      "used_by": 2,
+      "crates": null,
+      "fit": "unknown",
+      "note": ""
+    },
+    {
+      "name": "@supabase/supabase-js",
+      "used_by": 1,
+      "crates": null,
+      "fit": "unknown",
+      "note": ""
+    },
+    {
+      "name": "base64-arraybuffer",
+      "used_by": 1,
+      "crates": null,
+      "fit": "unknown",
+      "note": ""
+    }
+  ]
+}

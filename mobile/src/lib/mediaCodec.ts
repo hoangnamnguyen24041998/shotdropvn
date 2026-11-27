@@ -1,27 +1,19 @@
 import { decode, encode } from 'base64-arraybuffer';
 import * as FileSystem from 'expo-file-system/legacy';
 import { getBackendConfig, type MediaCodecMode } from '../config/backendConfig';
+import {
+  codeToExtension,
+  codeToMimeType,
+  guessImageContentType as guessImageContentTypeCore,
+  hashSecretFnv1a,
+  mimeToCode,
+  nextXorState,
+} from './sdxCodecCore';
 
 // 14-byte header: "SDX1" (4) + version (1) + mimeCode (1) + salt (4) + originalLengthLE (4)
 const MAGIC = [0x53, 0x44, 0x58, 0x31] as const;
 const FORMAT_VERSION = 1;
 const HEADER_SIZE = 14;
-
-const MIME_TO_CODE: Record<string, number> = {
-  'image/jpeg': 1,
-  'image/png': 2,
-  'image/webp': 3,
-  'image/heic': 4,
-  'image/heif': 5,
-};
-
-const CODE_TO_MIME: Record<number, { mimeType: string; ext: string }> = {
-  1: { mimeType: 'image/jpeg', ext: 'jpg' },
-  2: { mimeType: 'image/png', ext: 'png' },
-  3: { mimeType: 'image/webp', ext: 'webp' },
-  4: { mimeType: 'image/heic', ext: 'heic' },
-  5: { mimeType: 'image/heif', ext: 'heif' },
-};
 
 export interface EncodedMediaPayload {
   bytes: Uint8Array;
@@ -41,21 +33,7 @@ export interface DecodedMediaResult {
 }
 
 export function guessImageContentType(filename: string): string {
-  const lower = filename.toLowerCase();
-  if (lower.endsWith('.png')) return 'image/png';
-  if (lower.endsWith('.webp')) return 'image/webp';
-  if (lower.endsWith('.heic')) return 'image/heic';
-  if (lower.endsWith('.heif')) return 'image/heif';
-  return 'image/jpeg';
-}
-
-function hashSecretFnv1a(secret: string): number {
-  let hash = 0x811c9dc5;
-  for (let i = 0; i < secret.length; i++) {
-    hash ^= secret.charCodeAt(i);
-    hash = Math.imul(hash, 0x01000193) >>> 0;
-  }
-  return hash || 0x9e3779b9;
+  return guessImageContentTypeCore(filename);
 }
 
 function applyKeystreamXor(
@@ -77,10 +55,7 @@ function applyKeystreamXor(
 
   let i = 0;
   while (i + 3 < length) {
-    state ^= (state << 13) >>> 0;
-    state ^= state >>> 17;
-    state ^= (state << 5) >>> 0;
-    state = state >>> 0;
+    state = nextXorState(state);
 
     dst[dstOffset + i] = src[srcOffset + i] ^ (state & 0xff);
     dst[dstOffset + i + 1] = src[srcOffset + i + 1] ^ ((state >>> 8) & 0xff);
@@ -90,10 +65,7 @@ function applyKeystreamXor(
   }
 
   if (i < length) {
-    state ^= (state << 13) >>> 0;
-    state ^= state >>> 17;
-    state ^= (state << 5) >>> 0;
-    state = state >>> 0;
+    state = nextXorState(state);
     let shift = 0;
     while (i < length) {
       dst[dstOffset + i] = src[srcOffset + i] ^ ((state >>> shift) & 0xff);
@@ -143,7 +115,7 @@ export function encodeMediaBytes(
   out[2] = MAGIC[2];
   out[3] = MAGIC[3];
   out[4] = FORMAT_VERSION;
-  out[5] = MIME_TO_CODE[originalMimeType] ?? 1;
+  out[5] = mimeToCode(originalMimeType);
   out[6] = salt0;
   out[7] = salt1;
   out[8] = salt2;
@@ -219,13 +191,14 @@ export function decodeMediaBytes(
     return {
       bytes: inputBytes,
       mimeType: fallbackMime,
-      extension: CODE_TO_MIME[MIME_TO_CODE[fallbackMime] ?? 1].ext,
+      extension: codeToExtension(mimeToCode(fallbackMime)),
       wasEncoded: false,
     };
   }
 
   const secret = overrideSecret ?? getBackendConfig().codec.secret;
-  const mimeMeta = CODE_TO_MIME[inputBytes[5]] ?? CODE_TO_MIME[1];
+  const mimeType = codeToMimeType(inputBytes[5]);
+  const extension = codeToExtension(inputBytes[5]);
   const expectedLen =
     (inputBytes[10] |
       (inputBytes[11] << 8) |
@@ -254,8 +227,8 @@ export function decodeMediaBytes(
 
   return {
     bytes: out,
-    mimeType: mimeMeta.mimeType,
-    extension: mimeMeta.ext,
+    mimeType,
+    extension,
     wasEncoded: true,
   };
 }

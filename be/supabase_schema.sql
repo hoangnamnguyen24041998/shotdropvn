@@ -158,3 +158,34 @@ create policy "shotdrop_photos_update_public"
     to anon, authenticated
     using (bucket_id = 'shotdrop_photos')
     with check (bucket_id = 'shotdrop_photos');
+
+
+-- ---------------------------------------------------------
+-- 6. Team Session Collaboration (Multi-Photographer QR Join)
+-- ---------------------------------------------------------
+create schema if not exists private;
+
+alter table public.photos
+    add column if not exists uploaded_by uuid references auth.users(id) on delete set null default auth.uid();
+
+create index if not exists photos_uploaded_by_idx
+    on public.photos (uploaded_by);
+
+create table if not exists public.session_members (
+    session_id   uuid not null references public.sessions(id) on delete cascade,
+    user_id      uuid not null references auth.users(id) on delete cascade,
+    role         text not null default 'collaborator' check (role in ('owner', 'collaborator')),
+    display_name text,
+    is_active    boolean not null default true,
+    joined_at    timestamptz not null default now(),
+    left_at      timestamptz,
+    primary key (session_id, user_id)
+);
+
+create index if not exists session_members_user_id_active_idx
+    on public.session_members (user_id)
+    where is_active = true;
+
+alter table public.session_members replica identity full;
+alter table public.session_members enable row level security;
+grant select, insert, update on public.session_members to authenticated;

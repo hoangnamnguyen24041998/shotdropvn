@@ -1,0 +1,192 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "/Users/namnguyenne/Desktop/shotdropvn/mobile",
+  "unit": "src/lib/sdxCodecCore.ts",
+  "language": "ts",
+  "kind": "napi",
+  "crate_name": "sdxcodeccore-rs",
+  "exports": [
+    {
+      "name": "guessImageContentType",
+      "file": "src/lib/sdxCodecCore.ts",
+      "line": 7,
+      "params": [
+        {
+          "name": "filename",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "mimeToCode",
+      "file": "src/lib/sdxCodecCore.ts",
+      "line": 16,
+      "params": [
+        {
+          "name": "mimeType",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "number",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "codeToMimeType",
+      "file": "src/lib/sdxCodecCore.ts",
+      "line": 24,
+      "params": [
+        {
+          "name": "code",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "codeToExtension",
+      "file": "src/lib/sdxCodecCore.ts",
+      "line": 32,
+      "params": [
+        {
+          "name": "code",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "hashSecretFnv1a",
+      "file": "src/lib/sdxCodecCore.ts",
+      "line": 40,
+      "params": [
+        {
+          "name": "secret",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "number",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "nextXorState",
+      "file": "src/lib/sdxCodecCore.ts",
+      "line": 49,
+      "params": [
+        {
+          "name": "state",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "number",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "isSdxEncodedHex",
+      "file": "src/lib/sdxCodecCore.ts",
+      "line": 57,
+      "params": [
+        {
+          "name": "hexPayload",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "encodeSdxHexWithSalt",
+      "file": "src/lib/sdxCodecCore.ts",
+      "line": 65,
+      "params": [
+        {
+          "name": "rawHex",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "mimeType",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "secret",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "salt0",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "salt1",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "salt2",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "salt3",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    }
+  ],
+  "classes": [],
+  "js_only": []
+}

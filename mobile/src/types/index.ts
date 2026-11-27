@@ -41,6 +41,8 @@ export interface ActiveSession {
   pairing_code?: string | null;
   require_approval?: boolean;
   auto_end_at?: string | null;
+  joined_via_code?: boolean;
+  team_member_count?: number;
 }
 
 export interface LocalPhotoItem {

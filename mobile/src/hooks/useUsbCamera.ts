@@ -111,19 +111,23 @@ export function useUsbCamera(options?: {
 
     if (status.connected) {
       onStatusMessageRef.current?.(
-        `Đã kết nối OTG: ${status.deviceName ?? 'Máy ảnh'} (${status.totalPhotosOnCard} ảnh trên thẻ). Bấm chụp để tự động đẩy lên QR!`
+        status.noMemoryCard
+          ? `Đã kết nối OTG: ${status.deviceName ?? 'Máy ảnh'} (Không thẻ nhớ • Đồng bộ trực tiếp từ RAM). Bấm chụp để tự đẩy lên QR!`
+          : `Đã kết nối OTG: ${status.deviceName ?? 'Máy ảnh'} (${status.totalPhotosOnCard} ảnh trên thẻ). Bấm chụp để tự động đẩy lên QR!`
       );
     } else if (
       status.status === 'REQUESTING_PERMISSION' ||
       status.status === 'PERMISSION_DENIED'
     ) {
       onStatusMessageRef.current?.(
-        `Đang xin quyền USB cho ${status.deviceName ?? 'máy ảnh'} — hãy bấm "Cho phép" (OK) trên hộp thoại Android!`
+        Platform.OS === 'ios'
+          ? `Đang xin quyền truy cập máy ảnh USB (${status.deviceName ?? 'OTG'}) — hãy bấm "Cho phép" trên iPhone/iPad!`
+          : `Đang xin quyền USB cho ${status.deviceName ?? 'máy ảnh'} — hãy bấm "Cho phép" (OK) trên hộp thoại Android!`
       );
     } else if (status.status === 'HUB_ONLY') {
       Alert.alert(
         'Đã nhận Hub Type-C, chưa thấy máy ảnh',
-        `Android đã nhận ${status.deviceName ?? 'Hub Type-C'} nhưng chưa thấy máy ảnh qua cáp Mini-USB.\n\nHãy kiểm tra:\n1. Máy ảnh đã bật nguồn chưa.\n2. Tắt Wi-Fi trên máy ảnh (Canon sẽ khóa cổng USB khi bật Wi-Fi).\n3. Cáp Mini-USB phải là cáp truyền dữ liệu (không phải cáp chỉ sạc).`
+        `Thiết bị đã nhận ${status.deviceName ?? 'Hub USB'} nhưng chưa thấy máy ảnh qua cáp dữ liệu.\n\nHãy kiểm tra:\n1. Máy ảnh đã bật nguồn chưa.\n2. Tắt Wi-Fi trên máy ảnh (Canon sẽ khóa cổng USB khi bật Wi-Fi).\n3. Cáp USB phải là cáp truyền dữ liệu (không phải cáp chỉ sạc).`
       );
     } else if (status.status === 'MASS_STORAGE') {
       onStatusMessageRef.current?.(
@@ -137,12 +141,14 @@ export function useUsbCamera(options?: {
       Alert.alert(
         'Lỗi giao tiếp USB OTG',
         status.error ||
-          'Không mở được phiên PTP/MTP với máy ảnh. Hãy tắt Wi-Fi máy ảnh, đóng app Ảnh mặc định của máy rồi cắm lại cáp.'
+          'Không mở được phiên PTP/MTP với máy ảnh. Hãy tắt Wi-Fi máy ảnh, đóng app Ảnh mặc định rồi cắm lại cáp.'
       );
     } else if (status.status === 'NO_USB_DEVICE') {
       Alert.alert(
         'Chưa phát hiện thiết bị USB OTG',
-        'Hãy cắm Hub Type-C / cáp OTG vào điện thoại và bật tùy chọn "Kết nối OTG" trong Cài đặt hệ thống Android (nếu máy có mục này).'
+        Platform.OS === 'ios'
+          ? 'Hãy cắm máy ảnh Canon qua cáp USB-C / Lightning Camera Adapter (tắt Wi-Fi trên máy ảnh) rồi bấm Quét lại, hoặc chọn thư mục DCIM nếu dùng đầu đọc thẻ.'
+          : 'Hãy cắm Hub Type-C / cáp OTG vào điện thoại và bật tùy chọn "Kết nối OTG" trong Cài đặt hệ thống Android (nếu máy có mục này).'
       );
     }
   }, []);

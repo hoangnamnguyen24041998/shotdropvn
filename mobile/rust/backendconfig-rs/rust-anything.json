@@ -1,0 +1,77 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "/Users/namnguyenne/Desktop/shotdropvn/mobile",
+  "unit": "src/config/backendConfig.ts",
+  "language": "ts",
+  "kind": "napi",
+  "crate_name": "backendconfig-rs",
+  "exports": [
+    {
+      "name": "isUsablePublicWebOrigin",
+      "file": "src/config/backendConfig.ts",
+      "line": 54,
+      "params": [
+        {
+          "name": "url",
+          "ts_type": "string | null",
+          "optional": true,
+          "rest": false
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "isValidAnonKey",
+      "file": "src/config/backendConfig.ts",
+      "line": 73,
+      "params": [
+        {
+          "name": "key",
+          "ts_type": "string",
+          "optional": true,
+          "rest": false
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "getBackendConfig",
+      "file": "src/config/backendConfig.ts",
+      "line": 141,
+      "params": [],
+      "returns": "ShotDropBackendConfig",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "updateBackendConfig",
+      "file": "src/config/backendConfig.ts",
+      "line": 145,
+      "params": [
+        {
+          "name": "patch",
+          "ts_type": "Partial<{\n    provider: ('supabase' | 'custom-rest');\n    codecMode: ('none' | 'sdx-v1');\n    codecSecret: string;\n    supabaseAnonKey: string;\n    supabaseUrl: string;\n    storageBucket: string;\n    customRestBaseUrl: string;\n    customRestAuthToken: string;\n    webOrigin: string;\n  }>",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "void",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    }
+  ],
+  "classes": [],
+  "js_only": []
+}

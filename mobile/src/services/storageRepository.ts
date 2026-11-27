@@ -2,6 +2,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 import { getBackendConfig } from '../config/backendConfig';
 import { getSupabaseClient, isSupabaseReady } from '../lib/supabase';
 import type { EncodedMediaPayload } from '../lib/mediaCodec';
+import { parseJoinCodeInput } from '../lib/teamCodeHelpers';
 import type { ActiveSession } from '../types';
 
 export interface RemotePhotoRow {
@@ -41,6 +42,9 @@ export interface StorageBackendAdapter {
     autoEndAt: string | null
   ): Promise<ActiveSession | null>;
   getSessionById(sessionId: string): Promise<ActiveSession | null>;
+  joinSessionByCode(rawCode: string): Promise<ActiveSession>;
+  leaveJoinedSession(sessionId: string): Promise<void>;
+  getSessionTeamCount(sessionId: string): Promise<number>;
   listOwnedSessions(ownerId: string): Promise<ActiveSession[]>;
   listSessionPhotos(sessionId: string): Promise<RemotePhotoRow[]>;
   uploadPhoto(input: UploadPhotoInput): Promise<UploadPhotoOutput>;
@@ -222,6 +226,67 @@ const supabaseAdapter: StorageBackendAdapter = {
     return data as ActiveSession;
   },
 
+  async joinSessionByCode(rawCode: string): Promise<ActiveSession> {
+    if (!isSupabaseReady()) {
+      throw new SupabaseNotConfiguredError();
+    }
+    const parsed = parseJoinCodeInput(rawCode);
+    if (!parsed.candidate) {
+      throw new Error('Vui lòng nhập mã phòng Team hoặc dán link QR đang mở.');
+    }
+
+    const client = getSupabaseClient();
+    const { data, error } = await client.rpc('join_session_by_code', {
+      p_code: parsed.candidate,
+    });
+
+    if (error) {
+      // Clean Postgres exception prefix if present
+      const cleanMsg = error.message.replace(/^ERROR:\s*/i, '').trim();
+      throw new Error(
+        cleanMsg || 'Không tìm thấy phiên chụp đang mở với mã này.'
+      );
+    }
+
+    const matched = (Array.isArray(data) ? data[0] : data) as
+      | (ActiveSession & { is_active?: boolean; ended_at?: string | null })
+      | null;
+
+    if (!matched || !matched.id || matched.is_active === false || matched.ended_at != null) {
+      throw new Error(
+        `Không tìm thấy phiên QR đang mở với mã "${parsed.displayLabel || parsed.candidate}".`
+      );
+    }
+
+    return matched;
+  },
+
+  async leaveJoinedSession(sessionId: string): Promise<void> {
+    if (!isSupabaseReady() || !sessionId) return;
+    try {
+      await getSupabaseClient().rpc('leave_joined_session', {
+        p_session_id: sessionId,
+      });
+    } catch {
+      // Best-effort server detach; local state still detaches cleanly
+    }
+  },
+
+  async getSessionTeamCount(sessionId: string): Promise<number> {
+    if (!isSupabaseReady() || !sessionId) return 1;
+    try {
+      const { data, error } = await getSupabaseClient().rpc(
+        'get_session_team_count',
+        { p_session_id: sessionId }
+      );
+      if (error) return 1;
+      const num = Number(data);
+      return Number.isFinite(num) && num >= 1 ? num : 1;
+    } catch {
+      return 1;
+    }
+  },
+
   async listOwnedSessions(ownerId: string): Promise<ActiveSession[]> {
     if (!isSupabaseReady() || !ownerId) return [];
     const { sessionsTable } = getBackendConfig().supabase;
@@ -272,6 +337,11 @@ const supabaseAdapter: StorageBackendAdapter = {
     const { url: supabaseUrl, anonKey, storageBucket, photosTable } =
       cfg.supabase;
     const client = getSupabaseClient();
+    const { data: authSessData } = await client.auth
+      .getSession()
+      .catch(() => ({ data: { session: null } }));
+    const bearerToken = authSessData.session?.access_token || anonKey;
+    const uploaderUserId = authSessData.session?.user?.id ?? null;
     const storagePath = `${session.id}/${Date.now()}_${cleanFilename}`;
 
     if (FileSystem.cacheDirectory) {
@@ -298,7 +368,7 @@ const supabaseAdapter: StorageBackendAdapter = {
             sessionType: FileSystem.FileSystemSessionType.FOREGROUND,
             headers: {
               apikey: anonKey,
-              Authorization: `Bearer ${anonKey}`,
+              Authorization: `Bearer ${bearerToken}`,
               'Content-Type': payload.uploadContentType,
               'x-upsert': 'false',
             },
@@ -346,12 +416,31 @@ const supabaseAdapter: StorageBackendAdapter = {
       .from(storageBucket)
       .getPublicUrl(storagePath);
 
-    const { error: dbErr } = await client.from(photosTable).insert({
+    const insertRow: Record<string, unknown> = {
       session_id: session.id,
       image_url: urlData.publicUrl,
       client_photo_id: clientPhotoId,
       storage_path: storagePath,
-    });
+    };
+    if (uploaderUserId) {
+      insertRow.uploaded_by = uploaderUserId;
+    }
+
+    let { error: dbErr } = await client.from(photosTable).insert(insertRow);
+    if (
+      dbErr &&
+      (dbErr.code === '42703' ||
+        dbErr.code === 'PGRST204' ||
+        /uploaded_by|column/i.test(dbErr.message))
+    ) {
+      const fallbackInsert = await client.from(photosTable).insert({
+        session_id: session.id,
+        image_url: urlData.publicUrl,
+        client_photo_id: clientPhotoId,
+        storage_path: storagePath,
+      });
+      dbErr = fallbackInsert.error;
+    }
 
     if (dbErr) {
       throw new Error(
@@ -626,6 +715,40 @@ const customRestAdapter: StorageBackendAdapter = {
       return null;
     }
     return json.session;
+  },
+
+  async joinSessionByCode(rawCode: string): Promise<ActiveSession> {
+    const parsed = parseJoinCodeInput(rawCode);
+    if (!parsed.candidate) {
+      throw new Error('Vui lòng nhập mã phòng Team hoặc mã QR.');
+    }
+    const { endpoints } = getBackendConfig().customRest;
+    const res = await fetchWithTimeout(
+      `${customRestUrl(endpoints.getSession)}?code=${encodeURIComponent(parsed.candidate)}`,
+      { method: 'GET', headers: buildRestHeaders() }
+    );
+    if (!res.ok) {
+      throw new Error('Không tìm thấy phiên chụp đang mở với mã này.');
+    }
+    const json = (await res.json()) as {
+      session?: ActiveSession & { is_active?: boolean; ended_at?: string };
+    };
+    if (
+      !json.session ||
+      json.session.is_active === false ||
+      json.session.ended_at != null
+    ) {
+      throw new Error('Phiên chụp không tồn tại hoặc đã kết thúc.');
+    }
+    return json.session;
+  },
+
+  async leaveJoinedSession(): Promise<void> {
+    // No-op on stateless custom REST adapter
+  },
+
+  async getSessionTeamCount(): Promise<number> {
+    return 1;
   },
 
   async listOwnedSessions(): Promise<ActiveSession[]> {

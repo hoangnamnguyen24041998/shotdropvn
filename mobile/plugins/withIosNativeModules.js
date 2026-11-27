@@ -10,6 +10,8 @@ const {
 const NATIVE_FILES = [
   'ShotDropWifiFtp.swift',
   'ShotDropUsbOtg.swift',
+  'ShotDropWidgetShared.swift',
+  'ShotDropStatusWidget.swift',
   'ShotDropNativeBridge.m',
 ];
 

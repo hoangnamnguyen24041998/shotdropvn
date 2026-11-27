@@ -173,7 +173,9 @@ export const OtgTetherConsole: React.FC<OtgTetherConsoleProps> = ({
           </View>
 
           <Text style={styles.otgSubtext} numberOfLines={1}>
-            {`Thẻ nhớ: ${usbCameraStatus.totalPhotosOnCard} ảnh • Tự đồng bộ khi chụp`}
+            {usbCameraStatus.noMemoryCard
+              ? 'Không thẻ nhớ • Tự đồng bộ từ RAM máy ảnh'
+              : `Thẻ nhớ: ${usbCameraStatus.totalPhotosOnCard} ảnh • Tự đồng bộ khi chụp`}
           </Text>
         </View>
 

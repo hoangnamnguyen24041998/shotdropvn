@@ -1,0 +1,17 @@
+{
+  "unit": "src/lib/sdxCodecCore.ts",
+  "files": 1,
+  "fingerprint": "6f0d466b7da36ac3",
+  "coverage": {
+    "lines": 120,
+    "reached": 109,
+    "files": [
+      {
+        "file": "src/lib/sdxCodecCore.ts",
+        "lines": 120,
+        "reached": 109,
+        "missed": "106-116"
+      }
+    ]
+  }
+}

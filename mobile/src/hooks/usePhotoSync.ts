@@ -8,7 +8,8 @@ import {
   encodeBase64ForUpload,
   resolveRemotePhotoUriForDisplay,
 } from '../lib/mediaCodec';
-import { updateBackendConfig } from '../config/backendConfig';
+import { getBackendConfig, updateBackendConfig } from '../config/backendConfig';
+import { getSupabaseClient, isSupabaseReady } from '../lib/supabase';
 import { getStorageAdapter } from '../services/storageRepository';
 import {
   getCameraPhotosSummary,
@@ -126,11 +127,11 @@ async function readPhotoItemAsBase64(item: LocalPhotoItem): Promise<string> {
 }
 
 interface UsePhotoSyncOptions {
+  activeSessionId?: string | null;
   activeSessionRef: React.MutableRefObject<ActiveSession | null>;
   webOriginRef: React.MutableRefObject<string>;
   ensureActiveSession: (forceNew?: boolean) => Promise<ActiveSession>;
   onShowToast: (type: 'success' | 'error' | 'info', message: string) => void;
-  onRequestConfigureSupabase: () => void;
   isOtgLiveEnabled: boolean;
   otgDirectoryUri: string | null;
   usbCameraConnected: boolean;
@@ -138,11 +139,11 @@ interface UsePhotoSyncOptions {
 }
 
 export function usePhotoSync({
+  activeSessionId = null,
   activeSessionRef,
   webOriginRef,
   ensureActiveSession,
   onShowToast,
-  onRequestConfigureSupabase,
   isOtgLiveEnabled,
   otgDirectoryUri,
   usbCameraConnected,
@@ -150,8 +151,6 @@ export function usePhotoSync({
 }: UsePhotoSyncOptions) {
   const onShowToastRef = useRef(onShowToast);
   onShowToastRef.current = onShowToast;
-  const onRequestConfigureSupabaseRef = useRef(onRequestConfigureSupabase);
-  onRequestConfigureSupabaseRef.current = onRequestConfigureSupabase;
 
   // Strictly contains ONLY photos verified as uploaded in the current session
   const [recentPhotos, setRecentPhotos] = useState<LocalPhotoItem[]>([]);
@@ -692,13 +691,10 @@ export function usePhotoSync({
         console.error('[ShotDropVN] Upload to Supabase failed:', err);
         setStatusMessage(`Lỗi: ${msg}`);
         if (err instanceof SupabaseNotConfiguredError) {
-          Alert.alert('Chưa cấu hình Supabase', msg, [
-            { text: 'Để sau', style: 'cancel' },
-            {
-              text: 'Nhập Anon Key',
-              onPress: () => onRequestConfigureSupabaseRef.current(),
-            },
-          ]);
+          onShowToastRef.current(
+            'error',
+            'Không thể kết nối máy chủ lưu trữ. Vui lòng thử lại sau.'
+          );
         } else {
           onShowToastRef.current('error', `Lỗi tạo phiên/upload: ${msg}`);
         }
@@ -1267,6 +1263,129 @@ export function usePhotoSync({
       .map((p) => p.id);
     setSelectedPhotoIds(uploadedInGrid);
   }, [isPhotoUploaded]);
+
+  // Live Realtime sync for shared Team QR sessions: stream teammate photo inserts/deletes automatically
+  useEffect(() => {
+    if (
+      !activeSessionId ||
+      !isSupabaseReady() ||
+      getBackendConfig().provider !== 'supabase'
+    ) {
+      return;
+    }
+
+    let cancelled = false;
+    const client = getSupabaseClient();
+    const photosTable = getBackendConfig().supabase.photosTable;
+
+    const channel = client
+      .channel(`mobile_team_photos_${activeSessionId}`)
+      .on(
+        'postgres_changes',
+        {
+          event: 'INSERT',
+          schema: 'public',
+          table: photosTable,
+          filter: `session_id=eq.${activeSessionId}`,
+        },
+        (payload) => {
+          const newRow = (payload.new ?? null) as {
+            id?: string;
+            client_photo_id?: string | null;
+            image_url?: string;
+            storage_path?: string | null;
+            created_at?: string | null;
+          } | null;
+          if (!newRow?.image_url) return;
+
+          const itemId = newRow.client_photo_id || newRow.id;
+          if (!itemId) return;
+
+          // Skip if uploaded locally by this phone
+          if (
+            uploadedIdsSetRef.current.has(itemId) ||
+            recentPhotosRef.current.some((p) => p.id === itemId)
+          ) {
+            return;
+          }
+
+          void (async () => {
+            const displayUri = await resolveRemotePhotoUriForDisplay(
+              newRow.image_url!,
+              itemId
+            );
+            if (cancelled || activeSessionRef.current?.id !== activeSessionId) {
+              return;
+            }
+            if (uploadedIdsSetRef.current.has(itemId)) {
+              return;
+            }
+            uploadedIdsSetRef.current.add(itemId);
+            if (displayUri) {
+              uploadedUrisSetRef.current.add(displayUri);
+            }
+            uploadedMetaMapRef.current.set(itemId, {
+              storagePath: newRow.storage_path ?? undefined,
+            });
+
+            const remoteItem: LocalPhotoItem = {
+              id: itemId,
+              uri: displayUri,
+              filename:
+                newRow.storage_path?.split('/').pop() ||
+                `TEAM_${Date.now()}.JPG`,
+              creationTime: newRow.created_at
+                ? Date.parse(newRow.created_at) || Date.now()
+                : Date.now(),
+            };
+
+            setRecentPhotos((prev) =>
+              prev.some((p) => p.id === itemId) ? prev : [remoteItem, ...prev]
+            );
+          })();
+        }
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: 'DELETE',
+          schema: 'public',
+          table: photosTable,
+        },
+        (payload) => {
+          const oldRow = (payload.old ?? null) as {
+            id?: string;
+            client_photo_id?: string | null;
+          } | null;
+          if (!oldRow) return;
+          const targetIds = new Set<string>(
+            [oldRow.id, oldRow.client_photo_id].filter((v): v is string =>
+              Boolean(v)
+            )
+          );
+          if (targetIds.size === 0) return;
+
+          for (const tid of targetIds) {
+            uploadedIdsSetRef.current.delete(tid);
+            uploadedMetaMapRef.current.delete(tid);
+          }
+          setRecentPhotos((prev) => {
+            const hasMatch = prev.some((p) => targetIds.has(p.id));
+            return hasMatch ? prev.filter((p) => !targetIds.has(p.id)) : prev;
+          });
+          setSelectedPhotoIds((prev) => {
+            const hasMatch = prev.some((id) => targetIds.has(id));
+            return hasMatch ? prev.filter((id) => !targetIds.has(id)) : prev;
+          });
+        }
+      )
+      .subscribe();
+
+    return () => {
+      cancelled = true;
+      void client.removeChannel(channel);
+    };
+  }, [activeSessionId, activeSessionRef]);
 
   const clearSelection = useCallback(() => {
     setSelectedPhotoIds([]);

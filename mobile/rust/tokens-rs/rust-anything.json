@@ -1,0 +1,102 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "/Users/namnguyenne/Desktop/shotdropvn/mobile",
+  "unit": "src/theme/tokens.ts",
+  "language": "ts",
+  "kind": "napi",
+  "crate_name": "tokens-rs",
+  "exports": [
+    {
+      "name": "normalizeHexColor",
+      "file": "src/theme/tokens.ts",
+      "line": 122,
+      "params": [
+        {
+          "name": "raw",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "string | null",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "isDarkThemeMode",
+      "file": "src/theme/tokens.ts",
+      "line": 285,
+      "params": [
+        {
+          "name": "mode",
+          "ts_type": "('light' | 'dark' | 'cream' | 'slate')",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "buildThemeColors",
+      "file": "src/theme/tokens.ts",
+      "line": 289,
+      "params": [
+        {
+          "name": "pref",
+          "ts_type": "ThemePreference",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "ThemeColors",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "formatThemeSummary",
+      "file": "src/theme/tokens.ts",
+      "line": 315,
+      "params": [
+        {
+          "name": "pref",
+          "ts_type": "ThemePreference",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "applyGlobalThemeColors",
+      "file": "src/theme/tokens.ts",
+      "line": 329,
+      "params": [
+        {
+          "name": "next",
+          "ts_type": "ThemeColors",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "void",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    }
+  ],
+  "classes": [],
+  "js_only": []
+}

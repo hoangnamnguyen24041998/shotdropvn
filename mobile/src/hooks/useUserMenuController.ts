@@ -18,13 +18,16 @@ export type SheetScreen =
   | 'auth'
   | 'profile_edit'
   | 'pro_upgrade'
-  | 'theme_settings';
+  | 'theme_settings'
+  | 'status_widget';
 export type AuthView = 'signin' | 'signup' | 'email_otp' | 'reset';
 export type SignInMethod = 'account' | 'phone';
 
 export interface UseUserMenuControllerParams {
   visible: boolean;
+  embedded?: boolean;
   initialScreen?: SheetScreen;
+  initialScreenNonce?: number;
   user: AuthUserSummary | null;
   entitlements: UserEntitlements;
   isCheckingOta: boolean;
@@ -60,7 +63,9 @@ export interface UseUserMenuControllerParams {
 export function useUserMenuController(params: UseUserMenuControllerParams) {
   const {
     visible,
+    embedded = false,
     initialScreen = 'menu',
+    initialScreenNonce = 0,
     user,
     entitlements,
     isCheckingOta,
@@ -120,10 +125,12 @@ export function useUserMenuController(params: UseUserMenuControllerParams) {
 
   useEffect(() => {
     if (!visible) {
-      setScreen('menu');
-      setAuthView('signin');
-      setEditAvatarUri(null);
-      onClearFeedback();
+      if (!embedded) {
+        setScreen('menu');
+        setAuthView('signin');
+        setEditAvatarUri(null);
+        onClearFeedback();
+      }
       return;
     }
     if (initialScreen === 'auth' && !user) {
@@ -131,8 +138,16 @@ export function useUserMenuController(params: UseUserMenuControllerParams) {
       setAuthView('signin');
     } else if (initialScreen === 'pro_upgrade') {
       setScreen('pro_upgrade');
+    } else if (initialScreen === 'theme_settings') {
+      setScreen('theme_settings');
+    } else if (initialScreen === 'status_widget') {
+      setScreen('status_widget');
+    } else if (initialScreen === 'profile_edit' && user) {
+      setScreen('profile_edit');
+    } else if (initialScreenNonce > 0) {
+      setScreen('menu');
     }
-  }, [initialScreen, onClearFeedback, user, visible]);
+  }, [embedded, initialScreen, initialScreenNonce, onClearFeedback, user, visible]);
 
   useEffect(() => {
     const nextId = user?.id ?? null;
@@ -167,7 +182,8 @@ export function useUserMenuController(params: UseUserMenuControllerParams) {
     if (
       screen === 'profile_edit' ||
       screen === 'pro_upgrade' ||
-      screen === 'theme_settings'
+      screen === 'theme_settings' ||
+      screen === 'status_widget'
     ) {
       setScreen('menu');
       return;
@@ -189,11 +205,14 @@ export function useUserMenuController(params: UseUserMenuControllerParams) {
   useEffect(() => {
     if (!visible || Platform.OS !== 'android') return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (embedded && screenRef.current === 'menu') {
+        return false;
+      }
       handleBackPressRef.current();
       return true;
     });
     return () => sub.remove();
-  }, [visible]);
+  }, [embedded, visible]);
 
   const otaBusy = isCheckingOta || isDownloadingOta;
   const isPro = Boolean(user) && entitlements.plan === 'pro';
@@ -206,13 +225,14 @@ export function useUserMenuController(params: UseUserMenuControllerParams) {
     if (screen === 'profile_edit') return 'Sửa hồ sơ';
     if (screen === 'pro_upgrade') return 'Gói ShotDropVN Pro';
     if (screen === 'theme_settings') return 'Giao diện & Chủ đề';
+    if (screen === 'status_widget') return 'Status Menu & Widget';
     if (screen === 'auth') {
       if (authView === 'signup') return 'Đăng ký tài khoản';
       if (authView === 'email_otp') return 'OTP qua Email';
       if (authView === 'reset') return 'Khôi phục mật khẩu';
       return 'Đăng nhập';
     }
-    return 'Tài khoản';
+    return 'Cài đặt';
   }, [authView, screen]);
 
   const openSignIn = useCallback(() => {
@@ -272,6 +292,11 @@ export function useUserMenuController(params: UseUserMenuControllerParams) {
   const openThemeSettings = useCallback(() => {
     onClearFeedback();
     setScreen('theme_settings');
+  }, [onClearFeedback]);
+
+  const openStatusWidgetSettings = useCallback(() => {
+    onClearFeedback();
+    setScreen('status_widget');
   }, [onClearFeedback]);
 
   const openSessionsFromMenu = useCallback(() => {
@@ -478,6 +503,7 @@ export function useUserMenuController(params: UseUserMenuControllerParams) {
     openProfileEdit,
     openProUpgrade,
     openThemeSettings,
+    openStatusWidgetSettings,
     openSessionsFromMenu,
     selectSignInTab,
     selectSignUpTab,

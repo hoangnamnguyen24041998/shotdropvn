@@ -9,6 +9,7 @@
   <!-- OPTIONAL PERMISSIONS, REMOVE WHATEVER YOU DO NOT NEED -->
   <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
   <uses-permission android:name="android.permission.VIBRATE"/>
+  <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
   <!-- These require runtime permissions on M -->
   <uses-permission android:name="android.permission.READ_MEDIA_IMAGES"/>
   <uses-permission android:name="android.permission.ACCESS_MEDIA_LOCATION"/>
@@ -43,11 +44,30 @@
         <category android:name="android.intent.category.DEFAULT"/>
         <category android:name="android.intent.category.BROWSABLE"/>
         <data android:scheme="vn.shotdrop.mobile" android:host="auth-callback"/>
+        <data android:scheme="vn.shotdrop.mobile" android:host="session"/>
+        <data android:scheme="vn.shotdrop.mobile" android:host="connect"/>
+        <data android:scheme="vn.shotdrop.mobile" android:host="settings"/>
       </intent-filter>
       <intent-filter>
         <action android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED"/>
       </intent-filter>
       <meta-data android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED" android:resource="@xml/usb_device_filter"/>
     </activity>
+
+    <receiver
+      android:name=".ShotDropSessionWidgetProvider"
+      android:exported="true"
+      android:label="ShotDropVN Phiên QR">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+      </intent-filter>
+      <meta-data
+        android:name="android.appwidget.provider"
+        android:resource="@xml/shotdrop_session_widget_info"/>
+    </receiver>
+
+    <receiver
+      android:name=".ShotDropNotificationActionReceiver"
+      android:exported="false"/>
   </application>
 </manifest>

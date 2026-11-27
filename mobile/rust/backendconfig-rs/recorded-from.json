@@ -1,0 +1,17 @@
+{
+  "unit": "src/config/backendConfig.ts",
+  "files": 1,
+  "fingerprint": "f394635e5b4f1445",
+  "coverage": {
+    "lines": 164,
+    "reached": 154,
+    "files": [
+      {
+        "file": "src/config/backendConfig.ts",
+        "lines": 164,
+        "reached": 154,
+        "missed": "63-69, 86-87, 116"
+      }
+    ]
+  }
+}
