@@ -8,6 +8,7 @@ interface PhotoGridHeaderProps {
   totalCount: number;
   uploadedCount: number;
   selectedCount: number;
+  maxPhotosPerSession?: number | null;
   disabled?: boolean;
   onSelectAllUploaded: () => void;
   onSelectAll: () => void;
@@ -18,12 +19,19 @@ export const PhotoGridHeader: React.FC<PhotoGridHeaderProps> = ({
   totalCount,
   uploadedCount,
   selectedCount,
+  maxPhotosPerSession = null,
   disabled = false,
   onSelectAllUploaded,
   onSelectAll,
   onClearSelection,
 }) => {
   const isEmpty = totalCount === 0;
+  const isAtFreeLimit =
+    maxPhotosPerSession != null && totalCount >= maxPhotosPerSession;
+  const pillLabel =
+    maxPhotosPerSession != null
+      ? `${totalCount}/${maxPhotosPerSession} ảnh`
+      : `${totalCount} ảnh`;
 
   return (
     <View style={styles.gridHeaderRow}>
@@ -40,14 +48,21 @@ export const PhotoGridHeader: React.FC<PhotoGridHeaderProps> = ({
             style={[
               styles.gridCountPill,
               isEmpty && styles.gridCountPillEmpty,
+              isAtFreeLimit && {
+                backgroundColor: colors.warningSoft,
+                borderColor: colors.warningBorder,
+              },
             ]}
           >
             <Text
               style={[
                 styles.gridCountPillText,
                 isEmpty && styles.gridCountPillTextEmpty,
+                isAtFreeLimit && { color: colors.warningDark },
               ]}
-            >{`${totalCount} ảnh`}</Text>
+            >
+              {pillLabel}
+            </Text>
           </View>
         </View>
 

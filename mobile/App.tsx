@@ -372,6 +372,8 @@ export default function App() {
     otgDirectoryUri,
     usbCameraConnected: usbCameraStatus.connected && Boolean(authUser),
     setUsbCameraStatus,
+    maxPhotosPerSession: entitlements.maxPhotosPerSession,
+    onOpenProUpgrade: () => navigateToSettings('pro_upgrade'),
   });
 
   // Built-in Canon Wi-Fi FTP Receiver Hook
@@ -913,6 +915,7 @@ export default function App() {
                   totalCount={recentPhotos.length}
                   uploadedCount={uploadedPhotoIds.length}
                   selectedCount={selectedPhotoIds.length}
+                  maxPhotosPerSession={entitlements.maxPhotosPerSession}
                   disabled={isActionBusy}
                   onSelectAllUploaded={handleSelectAllUploaded}
                   onSelectAll={handleSelectAll}

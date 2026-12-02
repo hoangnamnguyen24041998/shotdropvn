@@ -488,7 +488,7 @@ export const SettingsTabScreen: React.FC<SettingsTabScreenProps> = ({
                     <Text style={s.rowSubtitle} numberOfLines={2}>
                       {isPro
                         ? `${sessionsCount}/${entitlements.maxActiveSessions} phiên • Không giới hạn ảnh • Desktop Sync`
-                        : '100.000đ/tháng • 20 phiên song song, hẹn giờ & Desktop Sync'}
+                        : `Gói Free tối đa ${entitlements.maxPhotosPerSession ?? 80} ảnh/phiên • Nâng cấp Pro không giới hạn`}
                     </Text>
                   </View>
                   <ChevronRightIcon size={16} color={colors.textMuted} />
