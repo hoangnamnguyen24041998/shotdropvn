@@ -330,6 +330,7 @@ export default function App() {
     longPressedPhotoId,
     setLongPressedPhotoId,
     uploading,
+    isImportingPhonePhotos,
     isDeletingPhotos,
     deletingCount,
     failedWifiCount,
@@ -1302,6 +1303,14 @@ export default function App() {
         title="Đang đăng nhập Google..."
         subtitle="Vui lòng hoàn tất xác thực trên trình duyệt"
         icon={<GoogleBrandIcon size={22} />}
+        themeVersion={themeVersion}
+      />
+
+      {/* Fullscreen Phone Album Upload Loading Overlay */}
+      <FullscreenLoadingModal
+        visible={isImportingPhonePhotos}
+        title="Đang tải ảnh lên..."
+        subtitle="Đang xử lý ảnh bạn vừa chọn từ thư viện"
         themeVersion={themeVersion}
       />
 

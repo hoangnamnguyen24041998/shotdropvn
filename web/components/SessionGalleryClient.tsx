@@ -1671,6 +1671,10 @@ export function SessionGalleryClient({
   }
 
   const isStandby = !hash && !session;
+  if (isStandby) {
+    return <main className="min-h-screen bg-[#F7F7F5]" />;
+  }
+
   const isSessionEnded =
     Boolean(sessionJustEndedNotice) ||
     session?.is_active === false ||

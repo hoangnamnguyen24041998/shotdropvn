@@ -112,7 +112,6 @@ jobs:
         with:
           appId: '1:980963365693:android:9adae73bb9f027e9e12b54'
           serviceCredentialsFileContent: ${{ secrets.FIREBASE_CREDENTIAL_FILE_CONTENT }}
-          groups: testers
           file: ShotDropVN-v${{ env.VERSION }}.apk
           releaseNotes: ${{ github.event.inputs.release_notes || format('ShotDropVN v{0} (Build {1}) - {2}', env.VERSION, env.BUILD, github.sha) }}
 
