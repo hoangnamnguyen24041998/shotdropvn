@@ -2,10 +2,13 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import {
+  ChatWishIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
   CloseIcon,
   DownloadIcon,
+  HeartIcon,
+  SparkleWandIcon,
 } from './WebIcons';
 import { DecodedPhotoImg } from './DecodedPhotoImg';
 import { FilterStrip } from './FilterStrip';
@@ -19,6 +22,7 @@ import {
   type PhotoFilterId,
 } from '@/lib/photoFilters';
 import type { WatermarkConfig } from '@/lib/watermarkRenderer';
+import type { EventFrameConfig } from '@/lib/eventFrameRenderer';
 
 interface PhotoLightboxModalProps {
   imageUrl: string;
@@ -26,13 +30,21 @@ interface PhotoLightboxModalProps {
   photoId: string;
   currentIndex: number;
   totalCount: number;
+  heartCount?: number;
+  isHearted?: boolean;
+  retouchRequested?: boolean;
+  retouchStatus?: 'none' | 'requested' | 'retouched';
   isAppleMobile: boolean;
   isDownloading: boolean;
   activeFilter: PhotoFilterId;
   filterIntensity: number;
   watermarkConfig?: WatermarkConfig;
+  eventFrameConfig?: EventFrameConfig;
   onSelectFilter: (filterId: PhotoFilterId) => void;
   onChangeFilterIntensity: (value: number) => void;
+  onHeartPhoto?: (photoId: string) => void;
+  onRequestRetouch?: (photoId: string) => void;
+  onOpenWishForPhoto?: (photoId: string) => void;
   onClose: () => void;
   onPrev: () => void;
   onNext: () => void;
@@ -51,13 +63,21 @@ export function PhotoLightboxModal({
   photoId,
   currentIndex,
   totalCount,
+  heartCount = 0,
+  isHearted = false,
+  retouchRequested = false,
+  retouchStatus = 'none',
   isAppleMobile,
   isDownloading,
   activeFilter,
   filterIntensity,
   watermarkConfig,
+  eventFrameConfig,
   onSelectFilter,
   onChangeFilterIntensity,
+  onHeartPhoto,
+  onRequestRetouch,
+  onOpenWishForPhoto,
   onClose,
   onPrev,
   onNext,
@@ -243,6 +263,15 @@ export function PhotoLightboxModal({
                 )}
               </div>
             )}
+
+            {eventFrameConfig?.enabled && eventFrameConfig.preset !== 'none' && (
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute top-3 left-3 px-2.5 py-1 rounded-full bg-black/65 text-white/90 text-[10px] font-bold backdrop-blur-xs"
+              >
+                Sẽ ghép khung sự kiện khi tải
+              </span>
+            )}
           </div>
 
           {totalCount > 1 && (
@@ -274,7 +303,60 @@ export function PhotoLightboxModal({
             />
           )}
 
-          <div className="max-w-sm w-full mx-auto space-y-1.5">
+          <div className="max-w-sm w-full mx-auto space-y-2">
+            {/* Interactive Guest Reactions Row: Heart + Priority Retouch + Wish */}
+            <div className="flex items-center justify-center gap-2 flex-wrap">
+              {onHeartPhoto && (
+                <button
+                  type="button"
+                  onClick={() => onHeartPhoto(photoId)}
+                  className={`min-h-[38px] px-3.5 py-1.5 rounded-full border text-xs font-extrabold inline-flex items-center gap-1.5 transition cursor-pointer tabular-nums ${
+                    isHearted
+                      ? 'bg-rose-500 border-rose-400 text-white shadow-sm'
+                      : 'bg-white/12 hover:bg-white/22 border-white/20 text-white'
+                  }`}
+                >
+                  <HeartIcon filled={isHearted} className="w-3.5 h-3.5" />
+                  <span>{heartCount > 0 ? heartCount : 'Thả tim'}</span>
+                </button>
+              )}
+
+              {onRequestRetouch && (
+                <button
+                  type="button"
+                  disabled={retouchRequested || retouchStatus !== 'none'}
+                  onClick={() => onRequestRetouch(photoId)}
+                  className={`min-h-[38px] px-3.5 py-1.5 rounded-full border text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer ${
+                    retouchStatus === 'retouched'
+                      ? 'bg-emerald-600/90 border-emerald-400 text-white'
+                      : retouchRequested || retouchStatus === 'requested'
+                        ? 'bg-amber-500/90 border-amber-400 text-white'
+                        : 'bg-white/12 hover:bg-white/22 border-white/20 text-white'
+                  }`}
+                >
+                  <SparkleWandIcon className="w-3.5 h-3.5" />
+                  <span>
+                    {retouchStatus === 'retouched'
+                      ? 'Đã Retouch'
+                      : retouchRequested || retouchStatus === 'requested'
+                        ? 'Đã báo Retouch'
+                        : 'Ưu tiên Retouch'}
+                  </span>
+                </button>
+              )}
+
+              {onOpenWishForPhoto && (
+                <button
+                  type="button"
+                  onClick={() => onOpenWishForPhoto(photoId)}
+                  className="min-h-[38px] px-3.5 py-1.5 rounded-full bg-white/12 hover:bg-white/22 border border-white/20 text-white text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer"
+                >
+                  <ChatWishIcon className="w-3.5 h-3.5" />
+                  <span>Gửi lời chúc</span>
+                </button>
+              )}
+            </div>
+
             {isAppleMobile && (
               <p className="text-[11px] text-white/80 text-center font-medium">
                 Bấm nút dưới rồi chọn{' '}

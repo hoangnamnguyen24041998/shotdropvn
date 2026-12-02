@@ -335,3 +335,117 @@ export function ExternalArrowIcon({ className = 'w-3.5 h-3.5' }: IconProps) {
     </svg>
   );
 }
+
+export function HeartIcon({
+  filled = false,
+  className = 'w-4 h-4',
+}: IconProps & { filled?: boolean }) {
+  return (
+    <svg
+      className={className}
+      fill={filled ? 'currentColor' : 'none'}
+      stroke="currentColor"
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+    >
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth={2}
+        d="M12 20.5l-1.35-1.22C5.4 14.54 2 11.46 2 7.75 2 4.72 4.38 2.5 7.35 2.5c1.7 0 3.33.8 4.65 2.08C13.32 3.3 14.95 2.5 16.65 2.5 19.62 2.5 22 4.72 22 7.75c0 3.71-3.4 6.79-8.65 11.53L12 20.5z"
+      />
+    </svg>
+  );
+}
+
+export function SparkleWandIcon({ className = 'w-4 h-4' }: IconProps) {
+  return (
+    <svg
+      className={className}
+      fill="none"
+      stroke="currentColor"
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+    >
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth={2}
+        d="M15 4V2m0 14v-2M8 9h2m10 0h2M17.8 6.2l1.4-1.4M17.8 11.8l1.4 1.4M12.2 6.2L10.8 4.8M3 21l9-9"
+      />
+    </svg>
+  );
+}
+
+export function FrameIcon({ className = 'w-4 h-4' }: IconProps) {
+  return (
+    <svg
+      className={className}
+      fill="none"
+      stroke="currentColor"
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+    >
+      <rect x="3" y="3" width="18" height="18" rx="2.5" strokeWidth={2} />
+      <rect x="7" y="7" width="10" height="10" rx="1" strokeWidth={1.8} />
+    </svg>
+  );
+}
+
+export function StripCollageIcon({ className = 'w-4 h-4' }: IconProps) {
+  return (
+    <svg
+      className={className}
+      fill="none"
+      stroke="currentColor"
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+    >
+      <rect x="6" y="2.5" width="12" height="19" rx="2" strokeWidth={2} />
+      <path
+        strokeLinecap="round"
+        strokeWidth={1.8}
+        d="M8.5 7.5h7M8.5 12h7M8.5 16.5h7"
+      />
+    </svg>
+  );
+}
+
+export function TvScreenIcon({ className = 'w-4 h-4' }: IconProps) {
+  return (
+    <svg
+      className={className}
+      fill="none"
+      stroke="currentColor"
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+    >
+      <rect x="2.5" y="4" width="19" height="13" rx="2" strokeWidth={2} />
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth={2}
+        d="M8 21h8m-4-4v4"
+      />
+    </svg>
+  );
+}
+
+export function ChatWishIcon({ className = 'w-4 h-4' }: IconProps) {
+  return (
+    <svg
+      className={className}
+      fill="none"
+      stroke="currentColor"
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+    >
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth={2}
+        d="M21 11.5a8.38 8.38 0 01-.9 3.8 8.5 8.5 0 01-7.6 4.7 8.38 8.38 0 01-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 01-.9-3.8 8.5 8.5 0 014.7-7.6 8.38 8.38 0 013.8-.9h.5a8.48 8.48 0 018 8v.5z"
+      />
+    </svg>
+  );
+}

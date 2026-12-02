@@ -22,6 +22,7 @@ import {
   loadInitialSessionSnapshot,
   loadSessionPhotosById,
   pollActiveSessionState,
+  reactToPhoto,
   subscribeToSessionRealtime,
   trackPhotoDownload,
   trackSessionView,
@@ -45,18 +46,26 @@ import {
   resolveStudioContactAction,
   type WatermarkConfig,
 } from '@/lib/watermarkRenderer';
+import {
+  applyEventFrameToBlob,
+  type EventFrameConfig,
+} from '@/lib/eventFrameRenderer';
 import { buildZipBlob } from '@/lib/zipExporter';
 import type { FaceMatchSensitivity } from '@/lib/faceSearch';
 import { DecodedPhotoImg } from '@/components/DecodedPhotoImg';
 import {
   ArchiveZipIcon,
+  ChatWishIcon,
   CheckIcon,
   CloseIcon,
   DownloadIcon,
   ExternalArrowIcon,
   FaceScanIcon,
   GridLayoutIcon,
+  HeartIcon,
   RefreshIcon,
+  StripCollageIcon,
+  TvScreenIcon,
 } from '@/components/WebIcons';
 import { GalleryStatusCard } from '@/components/GalleryStatusCard';
 import { ShareLinkButton } from '@/components/ShareLinkButton';
@@ -82,6 +91,17 @@ const SelfieFaceSearchModal = dynamic(
     import('@/components/SelfieFaceSearchModal').then(
       (m) => m.SelfieFaceSearchModal
     ),
+  { ssr: false }
+);
+
+const PhotostripModal = dynamic(
+  () =>
+    import('@/components/PhotostripModal').then((m) => m.PhotostripModal),
+  { ssr: false }
+);
+
+const GuestWishModal = dynamic(
+  () => import('@/components/GuestWishModal').then((m) => m.GuestWishModal),
   { ssr: false }
 );
 
@@ -118,9 +138,11 @@ interface PhotoGridCardProps {
   isSelected: boolean;
   selectionMode: boolean;
   isAppleMobile: boolean;
+  isHearted: boolean;
   watermarkText?: string | null;
   onImageLoaded: (photoId: string) => void;
   onCardPress: (photoId: string) => void;
+  onHeart: (photoId: string) => void;
   onDownload: (imageUrl: string, filename: string, photoId: string) => void;
 }
 
@@ -134,9 +156,11 @@ const PhotoGridCard = memo(function PhotoGridCard({
   isSelected,
   selectionMode,
   isAppleMobile,
+  isHearted,
   watermarkText,
   onImageLoaded,
   onCardPress,
+  onHeart,
   onDownload,
 }: PhotoGridCardProps) {
   const isAboveFold = index < 4;
@@ -228,32 +252,53 @@ const PhotoGridCard = memo(function PhotoGridCard({
       </span>
 
       {!selectionMode && (
-        <button
-          type="button"
-          aria-label={
-            isAppleMobile
-              ? `Lưu ảnh số ${displayNumber} vào Album`
-              : `Tải ảnh số ${displayNumber} về máy`
-          }
-          onClick={(e) => {
-            e.stopPropagation();
-            onDownload(photo.image_url, `shotdrop_${photo.id}.jpg`, photo.id);
-          }}
-          disabled={isDownloading}
-          className="absolute bottom-2.5 right-2.5 z-20 min-h-[40px] bg-stone-950/85 hover:bg-black text-white text-xs font-bold px-3.5 py-2 rounded-full backdrop-blur-xs flex items-center gap-1.5 shadow-sm transition-[background-color,transform,opacity] active:scale-95 disabled:opacity-50 cursor-pointer"
-        >
-          {isDownloading ? (
-            <>
-              <span className="w-3.5 h-3.5 rounded-full border-2 border-white/35 border-t-white animate-spin" />
-              <span>Đang tải</span>
-            </>
-          ) : (
-            <>
-              <DownloadIcon className="w-3.5 h-3.5" />
-              <span>{isAppleMobile ? 'Lưu ảnh' : 'Tải ảnh'}</span>
-            </>
-          )}
-        </button>
+        <div className="absolute bottom-2.5 right-2.5 z-20 flex items-center gap-1.5">
+          <button
+            type="button"
+            aria-label={`Thả tim ảnh số ${displayNumber}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              onHeart(photo.id);
+            }}
+            className={`min-h-[40px] px-2.5 py-2 rounded-full backdrop-blur-xs flex items-center gap-1 text-xs font-extrabold shadow-sm transition active:scale-95 cursor-pointer tabular-nums ${
+              isHearted
+                ? 'bg-rose-500 text-white'
+                : 'bg-stone-950/75 hover:bg-black text-white/90'
+            }`}
+          >
+            <HeartIcon filled={isHearted} className="w-3.5 h-3.5" />
+            {(photo.heart_count ?? 0) > 0 && (
+              <span>{photo.heart_count}</span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            aria-label={
+              isAppleMobile
+                ? `Lưu ảnh số ${displayNumber} vào Album`
+                : `Tải ảnh số ${displayNumber} về máy`
+            }
+            onClick={(e) => {
+              e.stopPropagation();
+              onDownload(photo.image_url, `shotdrop_${photo.id}.jpg`, photo.id);
+            }}
+            disabled={isDownloading}
+            className="min-h-[40px] bg-stone-950/85 hover:bg-black text-white text-xs font-bold px-3.5 py-2 rounded-full backdrop-blur-xs flex items-center gap-1.5 shadow-sm transition-[background-color,transform,opacity] active:scale-95 disabled:opacity-50 cursor-pointer"
+          >
+            {isDownloading ? (
+              <>
+                <span className="w-3.5 h-3.5 rounded-full border-2 border-white/35 border-t-white animate-spin" />
+                <span>Đang tải</span>
+              </>
+            ) : (
+              <>
+                <DownloadIcon className="w-3.5 h-3.5" />
+                <span>{isAppleMobile ? 'Lưu ảnh' : 'Tải ảnh'}</span>
+              </>
+            )}
+          </button>
+        </div>
       )}
     </article>
   );
@@ -448,6 +493,10 @@ export function SessionGalleryClient({
   const [faceSensitivity, setFaceSensitivity] =
     useState<FaceMatchSensitivity>('balanced');
   const [zipExporting, setZipExporting] = useState<boolean>(false);
+  const [isPhotostripOpen, setIsPhotostripOpen] = useState<boolean>(false);
+  const [wishTargetPhotoId, setWishTargetPhotoId] = useState<string | null>(null);
+  const [isWishModalOpen, setIsWishModalOpen] = useState<boolean>(false);
+  const [heartedMap, setHeartedMap] = useState<Record<string, boolean>>({});
 
   const selectLightboxPhoto = useCallback((photoId: string | null) => {
     setActivePhotoId(photoId);
@@ -662,6 +711,90 @@ export function SessionGalleryClient({
     ? `wm:${watermarkConfig.position}:${watermarkConfig.text}`
     : 'wm:off';
 
+  const eventFrameConfig = useMemo<EventFrameConfig>(
+    () => ({
+      enabled:
+        Boolean(session?.event_frame_enabled) &&
+        (session?.event_frame_preset ?? 'none') !== 'none',
+      preset: session?.event_frame_preset ?? 'none',
+      customFrameUrl: session?.event_frame_url,
+      eventName: session?.event_name,
+      brandName: session?.brand_name,
+      qrHash: session?.qr_code_hash,
+    }),
+    [session]
+  );
+
+  const eventFrameCacheKey = eventFrameConfig.enabled
+    ? `ef:${eventFrameConfig.preset}:${eventFrameConfig.customFrameUrl ?? ''}`
+    : 'ef:off';
+
+  const handleHeartPhoto = useCallback(
+    async (photoId: string) => {
+      if (!session?.id || heartedMap[photoId]) return;
+      setHeartedMap((prev) => ({ ...prev, [photoId]: true }));
+      setPhotos((prev) =>
+        prev.map((p) =>
+          p.id === photoId
+            ? { ...p, heart_count: (p.heart_count ?? 0) + 1 }
+            : p
+        )
+      );
+      const res = await reactToPhoto(session.id, photoId, false);
+      if (res) {
+        setPhotos((prev) =>
+          prev.map((p) =>
+            p.id === photoId
+              ? {
+                  ...p,
+                  heart_count: res.heart_count,
+                  retouch_requested: res.retouch_requested,
+                  retouch_status: res.retouch_status,
+                }
+              : p
+          )
+        );
+      }
+    },
+    [heartedMap, session?.id]
+  );
+
+  const handleRequestRetouch = useCallback(
+    async (photoId: string) => {
+      if (!session?.id) return;
+      setHeartedMap((prev) => ({ ...prev, [photoId]: true }));
+      setPhotos((prev) =>
+        prev.map((p) =>
+          p.id === photoId
+            ? {
+                ...p,
+                retouch_requested: true,
+                retouch_status:
+                  p.retouch_status === 'retouched' ? 'retouched' : 'requested',
+              }
+            : p
+        )
+      );
+      const res = await reactToPhoto(session.id, photoId, true);
+      if (res) {
+        setPhotos((prev) =>
+          prev.map((p) =>
+            p.id === photoId
+              ? {
+                  ...p,
+                  heart_count: res.heart_count,
+                  retouch_requested: res.retouch_requested,
+                  retouch_status: res.retouch_status,
+                }
+              : p
+          )
+        );
+      }
+      showSaveToast('saved', 'Đã gửi yêu cầu ưu tiên Retouch tới Studio!', 2600);
+    },
+    [session?.id, showSaveToast]
+  );
+
   const studioContactAction = useMemo(
     () => resolveStudioContactAction(session?.brand_contact),
     [session?.brand_contact]
@@ -694,7 +827,7 @@ export function SessionGalleryClient({
       filterId: PhotoFilterId = 'original',
       intensity: number = 85
     ): Promise<File> => {
-      const cacheKey = `${imageUrl}::${filterId}::${intensity}::${watermarkCacheKey}`;
+      const cacheKey = `${imageUrl}::${filterId}::${intensity}::${watermarkCacheKey}::${eventFrameCacheKey}`;
       const existing = fileCacheRef.current.get(cacheKey);
       if (existing) return existing;
 
@@ -706,13 +839,20 @@ export function SessionGalleryClient({
         filterId,
         intensity
       );
-      const finalAsset = watermarkConfig.enabled
-        ? await applyWatermarkToBlob(
+      const framedAsset = eventFrameConfig.enabled
+        ? await applyEventFrameToBlob(
             rendered.blob,
             rendered.file.name,
-            watermarkConfig
+            eventFrameConfig
           )
         : rendered;
+      const finalAsset = watermarkConfig.enabled
+        ? await applyWatermarkToBlob(
+            framedAsset.blob,
+            framedAsset.file.name,
+            watermarkConfig
+          )
+        : framedAsset;
 
       if (fileCacheRef.current.size >= 24) {
         const oldestKey = fileCacheRef.current.keys().next().value;
@@ -721,7 +861,7 @@ export function SessionGalleryClient({
       fileCacheRef.current.set(cacheKey, finalAsset.file);
       return finalAsset.file;
     },
-    [watermarkCacheKey, watermarkConfig]
+    [eventFrameCacheKey, eventFrameConfig, watermarkCacheKey, watermarkConfig]
   );
 
   const activePhotoUrl = activePhoto?.image_url ?? null;
@@ -1160,13 +1300,20 @@ export function SessionGalleryClient({
           filterId === 'original'
             ? decodedAsset
             : await renderFilteredMediaAsset(decodedAsset, filterId, intensity);
-        const finalAsset = watermarkConfig.enabled
-          ? await applyWatermarkToBlob(
+        const framedAsset = eventFrameConfig.enabled
+          ? await applyEventFrameToBlob(
               filteredAsset.blob,
               filteredAsset.file.name,
-              watermarkConfig
+              eventFrameConfig
             )
           : filteredAsset;
+        const finalAsset = watermarkConfig.enabled
+          ? await applyWatermarkToBlob(
+              framedAsset.blob,
+              framedAsset.file.name,
+              watermarkConfig
+            )
+          : framedAsset;
 
         triggerBlobDownload(finalAsset.blob, finalAsset.file.name);
         recordDownload();
@@ -1262,13 +1409,20 @@ export function SessionGalleryClient({
               `shotdrop_${String(idx + 1).padStart(3, '0')}_${p.id.slice(0, 6)}.jpg`,
               { priority: 'normal', generatePreview: false }
             );
-            const finalAsset = watermarkConfig.enabled
-              ? await applyWatermarkToBlob(
+            const framed = eventFrameConfig.enabled
+              ? await applyEventFrameToBlob(
                   decoded.blob,
                   decoded.file.name,
-                  watermarkConfig
+                  eventFrameConfig
                 )
               : decoded;
+            const finalAsset = watermarkConfig.enabled
+              ? await applyWatermarkToBlob(
+                  framed.blob,
+                  framed.file.name,
+                  watermarkConfig
+                )
+              : framed;
             const buf = await finalAsset.blob.arrayBuffer();
             completed += 1;
             showSaveToast(
@@ -1688,7 +1842,7 @@ export function SessionGalleryClient({
           </section>
         )}
 
-        {/* Guest Action Bar: AI Face Search + Batch ZIP + Share Link */}
+        {/* Guest Action Bar: AI Face Search + Photostrip + Wish + Live Wall + Batch ZIP */}
         {!isSessionEnded && photos.length > 0 && (
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
@@ -1708,6 +1862,44 @@ export function SessionGalleryClient({
                     : 'Tìm ảnh của tôi'}
                 </span>
               </button>
+
+              {visiblePhotos.length >= 2 && (
+                <button
+                  type="button"
+                  onClick={() => setIsPhotostripOpen(true)}
+                  className="min-h-[44px] sm:min-h-[40px] px-3.5 py-2 rounded-full bg-white border border-stone-300 hover:bg-stone-100 text-stone-800 text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer"
+                >
+                  <StripCollageIcon className="w-4 h-4 shrink-0" />
+                  <span>Ghép Photostrip</span>
+                </button>
+              )}
+
+              {session?.live_wall_enabled !== false && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setWishTargetPhotoId(null);
+                      setIsWishModalOpen(true);
+                    }}
+                    className="min-h-[44px] sm:min-h-[40px] px-3.5 py-2 rounded-full bg-white border border-stone-300 hover:bg-stone-100 text-stone-800 text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer"
+                  >
+                    <ChatWishIcon className="w-4 h-4 shrink-0 text-rose-500" />
+                    <span>Gửi lời chúc LED</span>
+                  </button>
+
+                  {activeHash && (
+                    <Link
+                      href={`/s/${activeHash}/live`}
+                      className="min-h-[44px] sm:min-h-[40px] px-3.5 py-2 rounded-full bg-stone-900 hover:bg-black text-white text-xs font-bold inline-flex items-center gap-1.5 transition"
+                    >
+                      <TvScreenIcon className="w-4 h-4 shrink-0 text-emerald-400" />
+                      <span className="hidden sm:inline">Màn hình LED</span>
+                      <span className="sm:hidden">LED</span>
+                    </Link>
+                  )}
+                </>
+              )}
 
               {!isAppleMobile && visiblePhotos.length >= 2 && (
                 <button
@@ -1909,11 +2101,13 @@ export function SessionGalleryClient({
                 isSelected={selectedPhotoIdSet.has(photo.id)}
                 selectionMode={selectionMode}
                 isAppleMobile={isAppleMobile}
+                isHearted={Boolean(heartedMap[photo.id])}
                 watermarkText={
                   watermarkConfig.enabled ? watermarkConfig.text : null
                 }
                 onImageLoaded={markImageLoaded}
                 onCardPress={handleCardPress}
+                onHeart={(pid) => void handleHeartPhoto(pid)}
                 onDownload={handleCardDownload}
               />
             ))}
@@ -1929,13 +2123,24 @@ export function SessionGalleryClient({
           photoId={activePhoto.id}
           currentIndex={activePhotoIndex}
           totalCount={visiblePhotos.length}
+          heartCount={activePhoto.heart_count ?? 0}
+          isHearted={Boolean(heartedMap[activePhoto.id])}
+          retouchRequested={Boolean(activePhoto.retouch_requested)}
+          retouchStatus={activePhoto.retouch_status ?? 'none'}
           isAppleMobile={isAppleMobile}
           isDownloading={downloadingId === activePhoto.image_url}
           activeFilter={activeFilter}
           filterIntensity={filterIntensity}
           watermarkConfig={watermarkConfig}
+          eventFrameConfig={eventFrameConfig}
           onSelectFilter={setActiveFilter}
           onChangeFilterIntensity={setFilterIntensity}
+          onHeartPhoto={(pid) => void handleHeartPhoto(pid)}
+          onRequestRetouch={(pid) => void handleRequestRetouch(pid)}
+          onOpenWishForPhoto={(pid) => {
+            setWishTargetPhotoId(pid);
+            setIsWishModalOpen(true);
+          }}
           onClose={handleCloseLightbox}
           onPrev={handlePrevPhoto}
           onNext={handleNextPhoto}
@@ -1948,6 +2153,52 @@ export function SessionGalleryClient({
               photoId
             )
           }
+        />
+      )}
+
+      {/* Photostrip Story Builder Modal */}
+      {isPhotostripOpen && (
+        <PhotostripModal
+          visible={isPhotostripOpen}
+          session={session}
+          photos={visiblePhotos}
+          initialSelectedIds={
+            selectedPhotoIds.length > 0 ? selectedPhotoIds : undefined
+          }
+          isAppleMobile={isAppleMobile}
+          onClose={() => setIsPhotostripOpen(false)}
+          onSaved={(msg) => showSaveToast('saved', msg, 2800)}
+        />
+      )}
+
+      {/* Guest Live Wish Modal */}
+      {isWishModalOpen && session?.id && (
+        <GuestWishModal
+          visible={isWishModalOpen}
+          sessionId={session.id}
+          eventName={session.event_name}
+          targetPhoto={
+            wishTargetPhotoId
+              ? (() => {
+                  const found = photos.find((p) => p.id === wishTargetPhotoId);
+                  return found
+                    ? {
+                        id: found.id,
+                        thumbUrl: found.thumb_url,
+                        imageUrl: found.image_url,
+                      }
+                    : null;
+                })()
+              : null
+          }
+          onSubmitted={() =>
+            showSaveToast(
+              'saved',
+              'Đã gửi lời chúc lên màn hình LED sự kiện!',
+              2800
+            )
+          }
+          onClose={() => setIsWishModalOpen(false)}
         />
       )}
 
@@ -1988,6 +2239,17 @@ export function SessionGalleryClient({
                 </button>
               )}
             </div>
+
+            {selectedPhotoIds.length >= 2 && (
+              <button
+                type="button"
+                onClick={() => setIsPhotostripOpen(true)}
+                className="min-h-[38px] px-3.5 py-1.5 rounded-full bg-white/15 hover:bg-white/25 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition"
+              >
+                <StripCollageIcon className="w-3.5 h-3.5" />
+                <span>Ghép Story</span>
+              </button>
+            )}
 
             <button
               type="button"

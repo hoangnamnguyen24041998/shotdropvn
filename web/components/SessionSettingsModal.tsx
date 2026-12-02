@@ -1,21 +1,33 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import {
   BarChartIcon,
   CheckIcon,
   CloseIcon,
+  FrameIcon,
   LockIcon,
   RefreshIcon,
   SlidersIcon,
+  TvScreenIcon,
 } from './WebIcons';
 import {
   getSessionAnalytics,
+  loadSessionWishes,
+  moderateGuestWish,
   updateSessionBrandingAndPin,
+  updateSessionPhase3Settings,
+  uploadSessionFramePng,
+  type PhotoWishRecord,
   type SessionAnalyticsData,
   type SessionRecord,
 } from '@/services/sessionRepository';
 import type { WatermarkPosition } from '@/lib/watermarkRenderer';
+import {
+  EVENT_FRAME_PRESETS,
+  type EventFramePreset,
+} from '@/lib/eventFrameRenderer';
 
 interface SessionSettingsModalProps {
   visible: boolean;
@@ -26,7 +38,7 @@ interface SessionSettingsModalProps {
   onClose: () => void;
 }
 
-type ModalTab = 'branding' | 'pin' | 'analytics';
+type ModalTab = 'branding' | 'frame_led' | 'pin' | 'analytics';
 
 const WATERMARK_POSITIONS: Array<{ id: WatermarkPosition; label: string }> = [
   { id: 'bottom-right', label: 'Góc phải dưới' },
@@ -59,6 +71,18 @@ export function SessionSettingsModal({
   const [analytics, setAnalytics] = useState<SessionAnalyticsData | null>(null);
   const [loadingAnalytics, setLoadingAnalytics] = useState(false);
 
+  // Phase 3: Event Frame & LED Live Wall
+  const frameUploadRef = useRef<HTMLInputElement | null>(null);
+  const [eventFrameEnabled, setEventFrameEnabled] = useState(false);
+  const [eventFramePreset, setEventFramePreset] =
+    useState<EventFramePreset>('wedding-editorial');
+  const [eventFrameUrl, setEventFrameUrl] = useState('');
+  const [uploadingFrame, setUploadingFrame] = useState(false);
+  const [liveWallEnabled, setLiveWallEnabled] = useState(true);
+  const [liveWallShowWishes, setLiveWallShowWishes] = useState(true);
+  const [liveWallShowQr, setLiveWallShowQr] = useState(true);
+  const [wishes, setWishes] = useState<PhotoWishRecord[]>([]);
+
   const sessionId = session?.id ?? null;
 
   useEffect(() => {
@@ -71,9 +95,24 @@ export function SessionSettingsModal({
       session.watermark_text ?? session.brand_name ?? defaultStudioName ?? ''
     );
     setWatermarkPosition(session.watermark_position ?? 'bottom-right');
+    setEventFrameEnabled(Boolean(session.event_frame_enabled));
+    setEventFramePreset(
+      session.event_frame_preset && session.event_frame_preset !== 'none'
+        ? session.event_frame_preset
+        : 'wedding-editorial'
+    );
+    setEventFrameUrl(session.event_frame_url ?? '');
+    setLiveWallEnabled(session.live_wall_enabled !== false);
+    setLiveWallShowWishes(session.live_wall_show_wishes !== false);
+    setLiveWallShowQr(session.live_wall_show_qr !== false);
     setPinInput('');
     setFeedback(null);
   }, [defaultContact, defaultStudioName, session, visible]);
+
+  useEffect(() => {
+    if (!visible || activeTab !== 'frame_led' || !sessionId) return;
+    void loadSessionWishes(sessionId, 20).then(setWishes);
+  }, [activeTab, sessionId, visible]);
 
   const fetchAnalytics = useCallback(async () => {
     if (!sessionId) return;
@@ -130,6 +169,78 @@ export function SessionSettingsModal({
       });
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleUploadFramePng = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !session) return;
+    setUploadingFrame(true);
+    setFeedback(null);
+    try {
+      const publicUrl = await uploadSessionFramePng(session.id, file);
+      setEventFrameUrl(publicUrl);
+      setEventFramePreset('custom');
+      setEventFrameEnabled(true);
+      setFeedback({
+        type: 'success',
+        message: 'Đã tải lên khung PNG sự kiện! Nhấn Lưu để áp dụng.',
+      });
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        message:
+          err instanceof Error ? err.message : 'Không tải lên được khung PNG.',
+      });
+    } finally {
+      setUploadingFrame(false);
+    }
+  };
+
+  const handleSaveFrameAndLed = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    setFeedback(null);
+    try {
+      const updated = await updateSessionPhase3Settings({
+        sessionId: session.id,
+        eventFrameEnabled,
+        eventFramePreset: eventFrameEnabled ? eventFramePreset : 'none',
+        eventFrameUrl: eventFrameUrl.trim(),
+        liveWallEnabled,
+        liveWallShowWishes,
+        liveWallShowQr,
+      });
+      onUpdated(updated);
+      setFeedback({
+        type: 'success',
+        message: 'Đã lưu cấu hình Khung sự kiện & Màn hình LED!',
+      });
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        message:
+          err instanceof Error
+            ? err.message
+            : 'Không lưu được cấu hình Khung & LED.',
+      });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleToggleWishVisibility = async (wish: PhotoWishRecord) => {
+    const nextStatus = wish.status === 'approved' ? 'hidden' : 'approved';
+    try {
+      await moderateGuestWish(wish.id, nextStatus);
+      setWishes((prev) =>
+        prev.map((w) => (w.id === wish.id ? { ...w, status: nextStatus } : w))
+      );
+    } catch {
+      // Ignore error
     }
   };
 
@@ -232,21 +343,36 @@ export function SessionSettingsModal({
 
         {/* Tab Bar */}
         <div className="px-5 pt-3 pb-1 shrink-0">
-          <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-stone-100 border border-stone-200/80">
+          <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-stone-100 border border-stone-200/80">
             <button
               type="button"
               onClick={() => {
                 setActiveTab('branding');
                 setFeedback(null);
               }}
-              className={`min-h-[38px] px-2 rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1.5 transition cursor-pointer ${
+              className={`min-h-[38px] px-1.5 rounded-lg text-[11px] sm:text-xs font-bold inline-flex items-center justify-center gap-1 transition cursor-pointer ${
                 activeTab === 'branding'
                   ? 'bg-white text-stone-900 shadow-2xs'
                   : 'text-stone-600 hover:text-stone-900'
               }`}
             >
               <SlidersIcon className="w-3.5 h-3.5 shrink-0" />
-              <span>Thương hiệu</span>
+              <span className="truncate">Thương hiệu</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('frame_led');
+                setFeedback(null);
+              }}
+              className={`min-h-[38px] px-1.5 rounded-lg text-[11px] sm:text-xs font-bold inline-flex items-center justify-center gap-1 transition cursor-pointer ${
+                activeTab === 'frame_led'
+                  ? 'bg-white text-stone-900 shadow-2xs'
+                  : 'text-stone-600 hover:text-stone-900'
+              }`}
+            >
+              <FrameIcon className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">Khung &amp; LED</span>
             </button>
             <button
               type="button"
@@ -254,14 +380,14 @@ export function SessionSettingsModal({
                 setActiveTab('pin');
                 setFeedback(null);
               }}
-              className={`min-h-[38px] px-2 rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1.5 transition cursor-pointer ${
+              className={`min-h-[38px] px-1.5 rounded-lg text-[11px] sm:text-xs font-bold inline-flex items-center justify-center gap-1 transition cursor-pointer ${
                 activeTab === 'pin'
                   ? 'bg-white text-stone-900 shadow-2xs'
                   : 'text-stone-600 hover:text-stone-900'
               }`}
             >
               <LockIcon className="w-3.5 h-3.5 shrink-0" />
-              <span>Mã PIN</span>
+              <span className="truncate">Mã PIN</span>
             </button>
             <button
               type="button"
@@ -269,14 +395,14 @@ export function SessionSettingsModal({
                 setActiveTab('analytics');
                 setFeedback(null);
               }}
-              className={`min-h-[38px] px-2 rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1.5 transition cursor-pointer ${
+              className={`min-h-[38px] px-1.5 rounded-lg text-[11px] sm:text-xs font-bold inline-flex items-center justify-center gap-1 transition cursor-pointer ${
                 activeTab === 'analytics'
                   ? 'bg-white text-stone-900 shadow-2xs'
                   : 'text-stone-600 hover:text-stone-900'
               }`}
             >
               <BarChartIcon className="w-3.5 h-3.5 shrink-0" />
-              <span>Thống kê</span>
+              <span className="truncate">Thống kê</span>
             </button>
           </div>
         </div>
@@ -443,6 +569,212 @@ export function SessionSettingsModal({
                 className="w-full min-h-[46px] rounded-xl bg-stone-900 hover:bg-black disabled:opacity-50 text-white text-sm font-extrabold cursor-pointer transition"
               >
                 {saving ? 'Đang lưu...' : 'Lưu cài đặt thương hiệu'}
+              </button>
+            </form>
+          )}
+
+          {activeTab === 'frame_led' && (
+            <form
+              onSubmit={(e) => void handleSaveFrameAndLed(e)}
+              className="space-y-4"
+            >
+              <input
+                ref={frameUploadRef}
+                type="file"
+                accept="image/png"
+                onChange={(e) => void handleUploadFramePng(e)}
+                className="hidden"
+              />
+
+              {/* Event Frame Box */}
+              <div className="rounded-2xl bg-stone-50 border border-stone-200 p-4 space-y-3">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <div className="text-sm font-bold text-stone-900">
+                      Khung ảnh Sự kiện (Event Frame)
+                    </div>
+                    <p className="text-xs text-stone-600">
+                      Tự động lồng khung sự kiện khi khách tải ảnh về
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={eventFrameEnabled}
+                    onClick={() => setEventFrameEnabled((v) => !v)}
+                    className={`w-12 h-7 rounded-full p-0.5 transition-colors cursor-pointer shrink-0 ${
+                      eventFrameEnabled ? 'bg-emerald-600' : 'bg-stone-300'
+                    }`}
+                  >
+                    <span
+                      className={`block w-6 h-6 rounded-full bg-white shadow-xs transition-transform ${
+                        eventFrameEnabled ? 'translate-x-5' : 'translate-x-0'
+                      }`}
+                    />
+                  </button>
+                </div>
+
+                {eventFrameEnabled && (
+                  <div className="space-y-2.5">
+                    <div className="grid grid-cols-2 gap-2">
+                      {EVENT_FRAME_PRESETS.map((preset) => {
+                        const active = eventFramePreset === preset.id;
+                        return (
+                          <button
+                            key={preset.id}
+                            type="button"
+                            onClick={() => setEventFramePreset(preset.id)}
+                            className={`min-h-[48px] px-3 py-2 rounded-xl border text-left transition cursor-pointer ${
+                              active
+                                ? 'bg-stone-900 border-stone-900 text-white'
+                                : 'bg-white border-stone-300 text-stone-800 hover:bg-stone-100'
+                            }`}
+                          >
+                            <div className="text-xs font-extrabold">
+                              {preset.label}
+                            </div>
+                            <div
+                              className={`text-[10px] ${
+                                active ? 'text-white/75' : 'text-stone-500'
+                              }`}
+                            >
+                              {preset.hint}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {eventFramePreset === 'custom' && (
+                      <div className="space-y-2 pt-1">
+                        <button
+                          type="button"
+                          disabled={uploadingFrame}
+                          onClick={() => frameUploadRef.current?.click()}
+                          className="w-full min-h-[42px] px-3 rounded-xl bg-white hover:bg-stone-100 border border-stone-300 text-xs font-bold text-stone-900 cursor-pointer transition"
+                        >
+                          {uploadingFrame
+                            ? 'Đang tải khung PNG...'
+                            : eventFrameUrl
+                              ? 'Đổi file khung PNG khác'
+                              : 'Chọn file khung PNG trong suốt'}
+                        </button>
+                        {eventFrameUrl && (
+                          <p className="text-[11px] font-semibold text-emerald-700 truncate">
+                            Đã gắn khung PNG riêng
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Interactive LED Live Wall Box */}
+              <div className="rounded-2xl bg-stone-50 border border-stone-200 p-4 space-y-3">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <div className="text-sm font-bold text-stone-900">
+                      Màn hình LED / TV Tương tác
+                    </div>
+                    <p className="text-xs text-stone-600">
+                      Chiếu ảnh Live kèm lời chúc &amp; QR quét tại sân khấu
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={liveWallEnabled}
+                    onClick={() => setLiveWallEnabled((v) => !v)}
+                    className={`w-12 h-7 rounded-full p-0.5 transition-colors cursor-pointer shrink-0 ${
+                      liveWallEnabled ? 'bg-emerald-600' : 'bg-stone-300'
+                    }`}
+                  >
+                    <span
+                      className={`block w-6 h-6 rounded-full bg-white shadow-xs transition-transform ${
+                        liveWallEnabled ? 'translate-x-5' : 'translate-x-0'
+                      }`}
+                    />
+                  </button>
+                </div>
+
+                {liveWallEnabled && (
+                  <div className="space-y-2.5 pt-1">
+                    <label className="flex items-center justify-between gap-2 text-xs font-semibold text-stone-800 cursor-pointer">
+                      <span>Hiển thị lời chúc khách mời lên LED</span>
+                      <input
+                        type="checkbox"
+                        checked={liveWallShowWishes}
+                        onChange={(e) => setLiveWallShowWishes(e.target.checked)}
+                        className="w-4 h-4 accent-emerald-600"
+                      />
+                    </label>
+                    <label className="flex items-center justify-between gap-2 text-xs font-semibold text-stone-800 cursor-pointer">
+                      <span>Hiển thị mã QR góc màn hình LED</span>
+                      <input
+                        type="checkbox"
+                        checked={liveWallShowQr}
+                        onChange={(e) => setLiveWallShowQr(e.target.checked)}
+                        className="w-4 h-4 accent-emerald-600"
+                      />
+                    </label>
+                    <Link
+                      href={`/s/${session.qr_code_hash}/live`}
+                      target="_blank"
+                      className="w-full min-h-[42px] px-3 rounded-xl bg-white hover:bg-stone-100 border border-stone-300 text-xs font-extrabold text-stone-900 flex items-center justify-center gap-2 transition"
+                    >
+                      <TvScreenIcon className="w-4 h-4 text-emerald-700" />
+                      <span>Mở Màn hình LED (/s/{session.qr_code_hash}/live)</span>
+                    </Link>
+                  </div>
+                )}
+              </div>
+
+              {/* Quick Wish Moderation */}
+              {wishes.length > 0 && (
+                <div className="space-y-2">
+                  <div className="text-xs font-bold text-stone-700">
+                    Kiểm duyệt lời chúc ({wishes.length})
+                  </div>
+                  <div className="space-y-1.5 max-h-40 overflow-y-auto">
+                    {wishes.map((w) => (
+                      <div
+                        key={w.id}
+                        className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-stone-50 border border-stone-200 text-xs"
+                      >
+                        <div className="min-w-0">
+                          <strong className="text-stone-900">
+                            {w.guest_name}:
+                          </strong>{' '}
+                          <span
+                            className={
+                              w.status === 'hidden'
+                                ? 'line-through text-stone-400'
+                                : 'text-stone-700'
+                            }
+                          >
+                            {w.message}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => void handleToggleWishVisibility(w)}
+                          className="px-2.5 py-1 rounded-lg bg-white border border-stone-300 text-[11px] font-bold text-stone-800 shrink-0 cursor-pointer"
+                        >
+                          {w.status === 'approved' ? 'Ẩn' : 'Hiện'}
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={saving || uploadingFrame}
+                className="w-full min-h-[46px] rounded-xl bg-stone-900 hover:bg-black disabled:opacity-50 text-white text-sm font-extrabold cursor-pointer transition"
+              >
+                {saving ? 'Đang lưu...' : 'Lưu cài đặt Khung & LED'}
               </button>
             </form>
           )}

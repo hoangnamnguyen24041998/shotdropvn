@@ -223,3 +223,35 @@ create table if not exists private.session_pins (
 );
 
 revoke all on table private.session_pins from public, anon, authenticated;
+
+-- ---------------------------------------------------------
+-- 8. Phase 3: Event Frames, Guest Hearts, Wishes & Live Wall
+-- ---------------------------------------------------------
+alter table public.sessions
+    add column if not exists event_frame_enabled boolean not null default false,
+    add column if not exists event_frame_preset text not null default 'none',
+    add column if not exists event_frame_url text,
+    add column if not exists live_wall_enabled boolean not null default true,
+    add column if not exists live_wall_show_wishes boolean not null default true,
+    add column if not exists live_wall_show_qr boolean not null default true;
+
+alter table public.photos
+    add column if not exists heart_count integer not null default 0,
+    add column if not exists retouch_requested boolean not null default false,
+    add column if not exists retouch_status text not null default 'none';
+
+create table if not exists public.photo_wishes (
+    id          uuid primary key default gen_random_uuid(),
+    session_id  uuid not null references public.sessions(id) on delete cascade,
+    photo_id    uuid references public.photos(id) on delete cascade,
+    guest_name  text not null check (char_length(trim(guest_name)) between 1 and 60),
+    message     text not null check (char_length(trim(message)) between 1 and 180),
+    status      text not null default 'approved' check (status in ('approved', 'hidden')),
+    created_at  timestamptz not null default now()
+);
+
+create index if not exists photo_wishes_session_created_idx
+    on public.photo_wishes (session_id, created_at desc);
+
+alter table public.photo_wishes replica identity full;
+alter table public.photo_wishes enable row level security;

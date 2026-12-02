@@ -135,7 +135,7 @@ export function useWebAuth() {
       const { data } = await supabase
         .from('sessions')
         .select(
-          'id, event_name, qr_code_hash, created_at, is_active, ended_at, auto_end_at, owner_id, pairing_code, pin_required, brand_name, brand_contact, watermark_enabled, watermark_text, watermark_position, view_count, download_count'
+          'id, event_name, qr_code_hash, created_at, is_active, ended_at, auto_end_at, owner_id, pairing_code, pin_required, brand_name, brand_contact, watermark_enabled, watermark_text, watermark_position, view_count, download_count, event_frame_enabled, event_frame_preset, event_frame_url, live_wall_enabled, live_wall_show_wishes, live_wall_show_qr'
         )
         .eq('owner_id', uid)
         .eq('is_active', true)
