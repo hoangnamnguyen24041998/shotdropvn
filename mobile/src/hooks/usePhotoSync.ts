@@ -167,6 +167,8 @@ export function usePhotoSync({
   recentPhotosRef.current = recentPhotos;
 
   const [selectedPhotoIds, setSelectedPhotoIds] = useState<string[]>([]);
+  const [isImportingPhonePhotos, setIsImportingPhonePhotos] =
+    useState<boolean>(false);
   const uploadedPhotoIds = useMemo(
     () => recentPhotos.map((p) => p.id),
     [recentPhotos]
@@ -851,7 +853,12 @@ export function usePhotoSync({
         return;
       }
 
-      await uploadPhotosBatch(pickedItems);
+      setIsImportingPhonePhotos(true);
+      try {
+        await uploadPhotosBatch(pickedItems);
+      } finally {
+        setIsImportingPhonePhotos(false);
+      }
     } catch (err) {
       const msg =
         err instanceof Error ? err.message : 'Không thể mở thư viện ảnh điện thoại';
@@ -1554,6 +1561,7 @@ export function usePhotoSync({
     longPressedPhotoId,
     setLongPressedPhotoId,
     uploading,
+    isImportingPhonePhotos,
     isDeletingPhotos,
     deletingCount,
     failedWifiCount: failedWifiPhotos.length,
