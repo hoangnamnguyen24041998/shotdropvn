@@ -270,7 +270,7 @@ export const SettingsTabScreen: React.FC<SettingsTabScreenProps> = ({
   const previewQrUrl =
     liveWidgetPayload.hasSession && liveWidgetPayload.qrUrl
       ? liveWidgetPayload.qrUrl
-      : `${(webOrigin || 'https://web-six-alpha-35.vercel.app').replace(/\/+$/, '')}/s/${previewHash}`;
+      : `${(webOrigin || 'https://shotdropvn.onrender.com').replace(/\/+$/, '')}/s/${previewHash}`;
   const previewPhotoCount = liveWidgetPayload.hasSession
     ? liveWidgetPayload.photoCount
     : 24;

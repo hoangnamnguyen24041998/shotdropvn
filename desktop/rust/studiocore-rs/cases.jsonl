@@ -1186,7 +1186,7 @@
 {"fn":"summarizePhotoCounts","args":[[],["a😀b😀c"]],"ok":{"total":0,"mobile":0,"desktop":0,"ftp":0,"pending":0}}
 {"fn":"summarizePhotoCounts","args":[["b","a","B","é","10","9","a"],["İstanbul","src/a/b.ts","abc"]],"ok":{"total":3,"mobile":3,"desktop":0,"ftp":0,"pending":0}}
 {"fn":"summarizePhotoCounts","args":[[],["b","a","B","é","10","9","a"]],"ok":{"total":0,"mobile":0,"desktop":0,"ftp":0,"pending":0}}
-{"fn":"parseDesktopJoinCode","args":["https://web-six-alpha-35.vercel.app/s/8f3k2a?utm=qr#top"],"ok":{"kind":"url","candidate":"8f3k2a","displayLabel":"#8f3k2a"}}
+{"fn":"parseDesktopJoinCode","args":["https://shotdropvn.onrender.com/s/8f3k2a?utm=qr#top"],"ok":{"kind":"url","candidate":"8f3k2a","displayLabel":"#8f3k2a"}}
 {"fn":"parseDesktopJoinCode","args":["#8F3K2A"],"ok":{"kind":"hash","candidate":"8f3k2a","displayLabel":"#8f3k2a"}}
 {"fn":"parseDesktopJoinCode","args":["k7m-9p2"],"ok":{"kind":"team_code","candidate":"K7M9P2","displayLabel":"K7M9P2"}}
 {"fn":"parseDesktopJoinCode","args":["ab01cd"],"ok":{"kind":"team_code","candidate":"ab01cd","displayLabel":"ab01cd"}}
