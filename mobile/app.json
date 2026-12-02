@@ -3,13 +3,13 @@
     "name": "ShotDropVN",
     "slug": "shotdropvn",
     "scheme": "vn.shotdrop.mobile",
-    "version": "1.6.0",
-    "runtimeVersion": "1.6.0",
+    "version": "1.6.1",
+    "runtimeVersion": "1.6.1",
     "updates": {
       "enabled": true,
       "checkAutomatically": "ON_LOAD",
       "fallbackToCacheTimeout": 0,
-      "url": "https://web-six-alpha-35.vercel.app/api/ota/manifest",
+      "url": "https://shotdropvn.onrender.com/api/ota/manifest",
       "requestHeaders": {
         "expo-channel-name": "production"
       }
@@ -25,7 +25,7 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "vn.shotdrop.mobile",
-      "buildNumber": "38",
+      "buildNumber": "39",
       "googleServicesFile": "./ios/ShotDropVN/GoogleService-Info.plist"
     },
     "android": {
@@ -46,7 +46,7 @@
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
-      "versionCode": 38
+      "versionCode": 39
     },
     "web": {
       "favicon": "./assets/favicon.png"

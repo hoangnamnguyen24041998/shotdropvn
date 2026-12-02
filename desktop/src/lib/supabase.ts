@@ -6,7 +6,7 @@ export const SUPABASE_ANON_KEY =
   import.meta.env.VITE_SUPABASE_ANON_KEY ||
   'sb_publishable_Xdor_OSHSSVTzoauwrzdyg_eEMr4QeN';
 export const STORAGE_BUCKET = 'shotdrop_photos';
-export const GUEST_WEB_ORIGIN = 'https://web-six-alpha-35.vercel.app';
+export const GUEST_WEB_ORIGIN = 'https://shotdropvn.onrender.com';
 
 export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
   auth: {

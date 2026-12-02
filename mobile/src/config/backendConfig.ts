@@ -49,7 +49,7 @@ export const DEFAULT_SUPABASE_PUBLISHABLE_KEY =
 export const DEFAULT_MEDIA_CODEC_SECRET =
   process.env.EXPO_PUBLIC_MEDIA_SECRET?.trim() || 'shotdrop-sdx-v1-2026';
 
-export const PRODUCTION_WEB_URL = 'https://web-six-alpha-35.vercel.app';
+export const PRODUCTION_WEB_URL = 'https://shotdropvn.onrender.com';
 
 export function isUsablePublicWebOrigin(url?: string | null): boolean {
   const normalized = (url ?? '').trim().replace(/\/$/, '');

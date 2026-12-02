@@ -7,7 +7,7 @@ use std::cell::RefCell;
 const DEFAULT_SUPABASE_PROJECT_URL: &str = "https://larjhgvrctokpwfhrlpc.supabase.co";
 const DEFAULT_SUPABASE_PUBLISHABLE_KEY: &str = "sb_publishable_Xdor_OSHSSVTzoauwrzdyg_eEMr4QeN";
 const DEFAULT_MEDIA_CODEC_SECRET: &str = "shotdrop-sdx-v1-2026";
-const PRODUCTION_WEB_URL: &str = "https://web-six-alpha-35.vercel.app";
+const PRODUCTION_WEB_URL: &str = "https://shotdropvn.onrender.com";
 
 fn js_trim(s: &str) -> &str {
     s.trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}')

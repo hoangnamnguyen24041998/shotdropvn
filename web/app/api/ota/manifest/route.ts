@@ -75,7 +75,7 @@ function resolvePublicOrigin(request: NextRequest): string {
     const proto = host.startsWith('localhost') || host.startsWith('127.0.0.1') ? 'http' : 'https';
     return `${proto}://${host}`;
   }
-  return 'https://web-six-alpha-35.vercel.app';
+  return 'https://shotdropvn.onrender.com';
 }
 
 function toAssetUrl(origin: string, assetPath: string): string {
