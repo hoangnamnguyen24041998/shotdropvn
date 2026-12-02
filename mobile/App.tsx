@@ -280,6 +280,7 @@ export default function App() {
     leaveTeamSession,
     updateSessionAutoEnd,
     updateSessionBranding,
+    updateSessionPhase3,
     handleEndSession,
     endSessionById,
     clearLocalSessions,
@@ -1245,6 +1246,7 @@ export default function App() {
         androidBottomInset={androidBottomInset}
         themeVersion={themeVersion}
         onSaveBranding={updateSessionBranding}
+        onSavePhase3={updateSessionPhase3}
         onShowToast={showToast}
         onClose={() => setIsBrandingModalVisible(false)}
       />

@@ -22,12 +22,20 @@ import { colors, radii, spacing } from '../theme/tokens';
 import { getStorageAdapter } from '../services/storageRepository';
 import type {
   ActiveSession,
+  EventFramePreset,
   SessionAnalyticsSummary,
   UpdateSessionBrandingInput,
+  UpdateSessionPhase3Input,
   WatermarkPosition,
 } from '../types';
 
-type TabKey = 'branding' | 'pin' | 'analytics';
+type TabKey = 'branding' | 'frame_led' | 'pin' | 'analytics';
+
+const FRAME_PRESETS: Array<{ id: EventFramePreset; label: string }> = [
+  { id: 'wedding-editorial', label: 'Cưới Kem Gold' },
+  { id: 'polaroid-classic', label: 'Polaroid' },
+  { id: 'party-neon', label: 'Tiệc Đêm' },
+];
 
 const WATERMARK_POSITIONS: Array<{ id: WatermarkPosition; label: string }> = [
   { id: 'bottom-right', label: 'Phải dưới' },
@@ -44,6 +52,7 @@ interface SessionBrandingModalProps {
   androidBottomInset?: number;
   themeVersion?: number;
   onSaveBranding: (input: UpdateSessionBrandingInput) => Promise<boolean>;
+  onSavePhase3?: (input: UpdateSessionPhase3Input) => Promise<boolean>;
   onShowToast?: (type: 'success' | 'error' | 'info', message: string) => void;
   onClose: () => void;
 }
@@ -56,6 +65,7 @@ export const SessionBrandingModal: React.FC<SessionBrandingModalProps> = ({
   androidBottomInset = 0,
   themeVersion = 0,
   onSaveBranding,
+  onSavePhase3,
   onShowToast,
   onClose,
 }) => {
@@ -72,6 +82,12 @@ export const SessionBrandingModal: React.FC<SessionBrandingModalProps> = ({
   const [watermarkPosition, setWatermarkPosition] =
     useState<WatermarkPosition>('bottom-right');
   const [pinInput, setPinInput] = useState('');
+  const [eventFrameEnabled, setEventFrameEnabled] = useState(false);
+  const [eventFramePreset, setEventFramePreset] =
+    useState<EventFramePreset>('wedding-editorial');
+  const [liveWallEnabled, setLiveWallEnabled] = useState(true);
+  const [liveWallShowWishes, setLiveWallShowWishes] = useState(true);
+  const [liveWallShowQr, setLiveWallShowQr] = useState(true);
   const [saving, setSaving] = useState(false);
   const [analytics, setAnalytics] = useState<SessionAnalyticsSummary | null>(
     null
@@ -90,6 +106,15 @@ export const SessionBrandingModal: React.FC<SessionBrandingModalProps> = ({
       session.watermark_text ?? session.brand_name ?? defaultStudioName ?? ''
     );
     setWatermarkPosition(session.watermark_position ?? 'bottom-right');
+    setEventFrameEnabled(Boolean(session.event_frame_enabled));
+    setEventFramePreset(
+      session.event_frame_preset && session.event_frame_preset !== 'none'
+        ? session.event_frame_preset
+        : 'wedding-editorial'
+    );
+    setLiveWallEnabled(session.live_wall_enabled !== false);
+    setLiveWallShowWishes(session.live_wall_show_wishes !== false);
+    setLiveWallShowQr(session.live_wall_show_qr !== false);
     setPinInput('');
   }, [defaultContact, defaultStudioName, session, visible]);
 
@@ -169,6 +194,27 @@ export const SessionBrandingModal: React.FC<SessionBrandingModalProps> = ({
     }
   };
 
+  const handleSaveFrameAndLed = async () => {
+    if (!session || saving || !onSavePhase3) return;
+    setSaving(true);
+    try {
+      const ok = await onSavePhase3({
+        sessionId: session.id,
+        eventFrameEnabled,
+        eventFramePreset: eventFrameEnabled ? eventFramePreset : 'none',
+        liveWallEnabled,
+        liveWallShowWishes,
+        liveWallShowQr,
+      });
+      if (ok) {
+        onShowToast?.('success', 'Đã lưu cài đặt Khung sự kiện & Màn hình LED!');
+        onClose();
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
   return (
     <AppDragSheet
       visible={Boolean(visible && session)}
@@ -209,7 +255,7 @@ export const SessionBrandingModal: React.FC<SessionBrandingModalProps> = ({
         </Pressable>
       </View>
 
-      {/* 3-Tab Switcher */}
+      {/* 4-Tab Switcher */}
       <View style={modalStyles.tabBar}>
         <Pressable
           onPress={() => setTab('branding')}
@@ -218,17 +264,32 @@ export const SessionBrandingModal: React.FC<SessionBrandingModalProps> = ({
             tab === 'branding' && modalStyles.tabItemActive,
           ]}
         >
-          <PaletteIcon
-            size={14}
-            color={tab === 'branding' ? colors.textPrimary : colors.textSecondary}
-          />
           <Text
             style={[
               modalStyles.tabLabel,
               tab === 'branding' && modalStyles.tabLabelActive,
             ]}
+            numberOfLines={1}
           >
             Thương hiệu
+          </Text>
+        </Pressable>
+
+        <Pressable
+          onPress={() => setTab('frame_led')}
+          style={[
+            modalStyles.tabItem,
+            tab === 'frame_led' && modalStyles.tabItemActive,
+          ]}
+        >
+          <Text
+            style={[
+              modalStyles.tabLabel,
+              tab === 'frame_led' && modalStyles.tabLabelActive,
+            ]}
+            numberOfLines={1}
+          >
+            Khung &amp; LED
           </Text>
         </Pressable>
 
@@ -239,15 +300,12 @@ export const SessionBrandingModal: React.FC<SessionBrandingModalProps> = ({
             tab === 'pin' && modalStyles.tabItemActive,
           ]}
         >
-          <LockClosedIcon
-            size={14}
-            color={tab === 'pin' ? colors.textPrimary : colors.textSecondary}
-          />
           <Text
             style={[
               modalStyles.tabLabel,
               tab === 'pin' && modalStyles.tabLabelActive,
             ]}
+            numberOfLines={1}
           >
             Mã PIN
           </Text>
@@ -260,15 +318,12 @@ export const SessionBrandingModal: React.FC<SessionBrandingModalProps> = ({
             tab === 'analytics' && modalStyles.tabItemActive,
           ]}
         >
-          <BarChartIcon
-            size={14}
-            color={tab === 'analytics' ? colors.textPrimary : colors.textSecondary}
-          />
           <Text
             style={[
               modalStyles.tabLabel,
               tab === 'analytics' && modalStyles.tabLabelActive,
             ]}
+            numberOfLines={1}
           >
             Thống kê
           </Text>
@@ -385,6 +440,130 @@ export const SessionBrandingModal: React.FC<SessionBrandingModalProps> = ({
               ) : (
                 <Text style={modalStyles.primaryBtnText}>
                   Lưu thương hiệu &amp; Watermark
+                </Text>
+              )}
+            </Pressable>
+          </>
+        )}
+
+        {tab === 'frame_led' && (
+          <>
+            <View style={modalStyles.cardBox}>
+              <View style={modalStyles.switchRow}>
+                <View style={modalStyles.switchTextCol}>
+                  <Text style={modalStyles.cardTitle}>Khung ảnh Sự kiện</Text>
+                  <Text style={modalStyles.cardSub}>
+                    Tự lồng khung sự kiện khi khách tải ảnh về máy
+                  </Text>
+                </View>
+                <Switch
+                  value={eventFrameEnabled}
+                  onValueChange={setEventFrameEnabled}
+                  trackColor={{ false: colors.borderStrong, true: colors.live }}
+                  thumbColor="#FFFFFF"
+                />
+              </View>
+
+              {eventFrameEnabled && (
+                <View style={modalStyles.posGrid}>
+                  {FRAME_PRESETS.map((preset) => {
+                    const active = eventFramePreset === preset.id;
+                    return (
+                      <Pressable
+                        key={preset.id}
+                        onPress={() => setEventFramePreset(preset.id)}
+                        style={[
+                          modalStyles.posChip,
+                          active && modalStyles.posChipActive,
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            modalStyles.posChipText,
+                            active && modalStyles.posChipTextActive,
+                          ]}
+                        >
+                          {preset.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              )}
+            </View>
+
+            <View style={modalStyles.cardBox}>
+              <View style={modalStyles.switchRow}>
+                <View style={modalStyles.switchTextCol}>
+                  <Text style={modalStyles.cardTitle}>
+                    Màn hình LED / TV Live Wall
+                  </Text>
+                  <Text style={modalStyles.cardSub}>
+                    Bật chế độ trình chiếu /s/{session?.qr_code_hash}/live
+                  </Text>
+                </View>
+                <Switch
+                  value={liveWallEnabled}
+                  onValueChange={setLiveWallEnabled}
+                  trackColor={{ false: colors.borderStrong, true: colors.live }}
+                  thumbColor="#FFFFFF"
+                />
+              </View>
+
+              {liveWallEnabled && (
+                <>
+                  <View style={modalStyles.switchRow}>
+                    <View style={modalStyles.switchTextCol}>
+                      <Text style={modalStyles.fieldLabel}>
+                        Hiện lời chúc khách trên LED
+                      </Text>
+                    </View>
+                    <Switch
+                      value={liveWallShowWishes}
+                      onValueChange={setLiveWallShowWishes}
+                      trackColor={{
+                        false: colors.borderStrong,
+                        true: colors.live,
+                      }}
+                      thumbColor="#FFFFFF"
+                    />
+                  </View>
+
+                  <View style={modalStyles.switchRow}>
+                    <View style={modalStyles.switchTextCol}>
+                      <Text style={modalStyles.fieldLabel}>
+                        Hiện mã QR góc màn hình LED
+                      </Text>
+                    </View>
+                    <Switch
+                      value={liveWallShowQr}
+                      onValueChange={setLiveWallShowQr}
+                      trackColor={{
+                        false: colors.borderStrong,
+                        true: colors.live,
+                      }}
+                      thumbColor="#FFFFFF"
+                    />
+                  </View>
+                </>
+              )}
+            </View>
+
+            <Pressable
+              onPress={() => void handleSaveFrameAndLed()}
+              disabled={saving}
+              accessibilityRole="button"
+              style={({ pressed }) => [
+                modalStyles.primaryBtn,
+                saving && modalStyles.disabled,
+                pressed && modalStyles.pressed,
+              ]}
+            >
+              {saving ? (
+                <ActivityIndicator size="small" color={colors.textInverse} />
+              ) : (
+                <Text style={modalStyles.primaryBtnText}>
+                  Lưu cài đặt Khung &amp; LED
                 </Text>
               )}
             </Pressable>

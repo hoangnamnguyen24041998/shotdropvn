@@ -7,6 +7,7 @@ import type {
   ActiveSession,
   SessionAnalyticsSummary,
   UpdateSessionBrandingInput,
+  UpdateSessionPhase3Input,
 } from '../types';
 
 export interface RemotePhotoRow {
@@ -50,6 +51,9 @@ export interface StorageBackendAdapter {
   ): Promise<ActiveSession | null>;
   updateSessionBrandingAndPin(
     input: UpdateSessionBrandingInput
+  ): Promise<ActiveSession | null>;
+  updateSessionPhase3Settings(
+    input: UpdateSessionPhase3Input
   ): Promise<ActiveSession | null>;
   getSessionAnalytics(
     sessionId: string
@@ -250,6 +254,42 @@ const supabaseAdapter: StorageBackendAdapter = {
     if (error) {
       const clean = error.message.replace(/^ERROR:\s*/i, '').trim();
       throw new Error(clean || 'Không lưu được cài đặt phiên.');
+    }
+    const row = (Array.isArray(data) ? data[0] : data) as ActiveSession | null;
+    return row ?? null;
+  },
+
+  async updateSessionPhase3Settings(
+    input: UpdateSessionPhase3Input
+  ): Promise<ActiveSession | null> {
+    if (!isSupabaseReady()) {
+      throw new SupabaseNotConfiguredError();
+    }
+    const { data, error } = await getSupabaseClient().rpc(
+      'update_session_phase3_settings',
+      {
+        p_session_id: input.sessionId,
+        p_event_frame_enabled:
+          input.eventFrameEnabled !== undefined
+            ? input.eventFrameEnabled
+            : null,
+        p_event_frame_preset:
+          input.eventFramePreset !== undefined ? input.eventFramePreset : null,
+        p_event_frame_url: null,
+        p_live_wall_enabled:
+          input.liveWallEnabled !== undefined ? input.liveWallEnabled : null,
+        p_live_wall_show_wishes:
+          input.liveWallShowWishes !== undefined
+            ? input.liveWallShowWishes
+            : null,
+        p_live_wall_show_qr:
+          input.liveWallShowQr !== undefined ? input.liveWallShowQr : null,
+      }
+    );
+
+    if (error) {
+      const clean = error.message.replace(/^ERROR:\s*/i, '').trim();
+      throw new Error(clean || 'Không lưu được cài đặt Khung & LED.');
     }
     const row = (Array.isArray(data) ? data[0] : data) as ActiveSession | null;
     return row ?? null;
@@ -823,6 +863,10 @@ const customRestAdapter: StorageBackendAdapter = {
   },
 
   async updateSessionBrandingAndPin(): Promise<ActiveSession | null> {
+    return null;
+  },
+
+  async updateSessionPhase3Settings(): Promise<ActiveSession | null> {
     return null;
   },
 

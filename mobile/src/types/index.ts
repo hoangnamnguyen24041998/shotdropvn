@@ -38,6 +38,13 @@ export type WatermarkPosition =
   | 'bottom-center'
   | 'tiled';
 
+export type EventFramePreset =
+  | 'none'
+  | 'wedding-editorial'
+  | 'polaroid-classic'
+  | 'party-neon'
+  | 'custom';
+
 export interface ActiveSession {
   id: string;
   event_name: string;
@@ -57,6 +64,21 @@ export interface ActiveSession {
   watermark_position?: WatermarkPosition;
   view_count?: number;
   download_count?: number;
+  event_frame_enabled?: boolean;
+  event_frame_preset?: EventFramePreset;
+  event_frame_url?: string | null;
+  live_wall_enabled?: boolean;
+  live_wall_show_wishes?: boolean;
+  live_wall_show_qr?: boolean;
+}
+
+export interface UpdateSessionPhase3Input {
+  sessionId: string;
+  eventFrameEnabled?: boolean;
+  eventFramePreset?: EventFramePreset;
+  liveWallEnabled?: boolean;
+  liveWallShowWishes?: boolean;
+  liveWallShowQr?: boolean;
 }
 
 export interface UpdateSessionBrandingInput {

@@ -4,6 +4,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 import type {
   ActiveSession,
   UpdateSessionBrandingInput,
+  UpdateSessionPhase3Input,
   UserEntitlements,
 } from '../types';
 import {
@@ -615,6 +616,46 @@ export function useActiveSession(options?: {
     [persistSessionsState]
   );
 
+  const updateSessionPhase3 = useCallback(
+    async (input: UpdateSessionPhase3Input): Promise<boolean> => {
+      try {
+        const updated =
+          await getStorageAdapter().updateSessionPhase3Settings(input);
+        if (!updated) return false;
+
+        const nextList = sessionsRef.current.map((s) =>
+          s.id === input.sessionId ? { ...s, ...updated } : s
+        );
+        sessionsRef.current = nextList;
+        setSessions(nextList);
+
+        if (activeSessionRef.current?.id === input.sessionId) {
+          const nextActive =
+            nextList.find((s) => s.id === input.sessionId) ?? {
+              ...activeSessionRef.current,
+              ...updated,
+            };
+          activeSessionRef.current = nextActive;
+          setActiveSession(nextActive);
+        }
+
+        await persistSessionsState(
+          nextList,
+          activeSessionRef.current?.id ?? null
+        );
+        return true;
+      } catch (err) {
+        const msg =
+          err instanceof Error
+            ? err.message
+            : 'Không lưu được cài đặt Khung sự kiện & LED.';
+        onShowToastRef.current?.('error', msg);
+        return false;
+      }
+    },
+    [persistSessionsState]
+  );
+
   const hasScheduledSession = sessions.some((s) => Boolean(s.auto_end_at));
 
   // Auto-end any active session whose Pro custom auto_end_at time has arrived
@@ -821,6 +862,7 @@ export function useActiveSession(options?: {
     leaveTeamSession,
     updateSessionAutoEnd,
     updateSessionBranding,
+    updateSessionPhase3,
     handleEndSession,
     endSessionById,
     clearLocalSessions,
