@@ -335,9 +335,7 @@ function ShotDropLogoSpinner({
         {/* Outer static subtle track */}
         <div className="absolute inset-0 rounded-full border-2 border-stone-200/90" />
         {/* Spinning dual-tone ring (Ink #111110 + Live Emerald #16A34A) */}
-        <div className="absolute inset-0 rounded-full border-2 border-transparent border-t-[#16A34A] border-r-[#111110] animate-spin" />
-        {/* Soft glowing pulse halo */}
-        <div className="absolute inset-1.5 rounded-full bg-emerald-500/10 animate-ping" />
+        <div className="absolute inset-0 rounded-full border-2 border-transparent border-t-[#16A34A] border-r-[#111110] animate-spin motion-reduce:animate-none" />
         {/* Center ShotDropVN Logo */}
         <Image
           src="/icon.png"

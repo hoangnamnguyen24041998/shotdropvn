@@ -1,6 +1,6 @@
 import React from 'react';
 import { Text, View } from 'react-native';
-import { CheckIcon, CloseIcon, SparklesIcon } from './Icons';
+import { CheckIcon, CloseIcon } from './Icons';
 import { styles } from '../styles/appStyles';
 import type { ToastMessage } from '../types';
 
@@ -22,12 +22,10 @@ export const ToastBanner: React.FC<ToastBannerProps> = ({ toast }) => {
       ]}
     >
       <View style={styles.toastIconBox}>
-        {toast.type === 'success' ? (
-          <CheckIcon size={15} color="#FFFFFF" />
-        ) : toast.type === 'error' ? (
+        {toast.type === 'error' ? (
           <CloseIcon size={15} color="#FFFFFF" />
         ) : (
-          <SparklesIcon size={15} color="#FFFFFF" />
+          <CheckIcon size={15} color="#FFFFFF" />
         )}
       </View>
       <Text style={styles.toastMessageText} numberOfLines={2}>

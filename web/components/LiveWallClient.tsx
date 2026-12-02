@@ -343,7 +343,7 @@ export function LiveWallClient({
       {activePhoto && (
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 opacity-30 blur-3xl scale-110 transition-all duration-700"
+          className="pointer-events-none absolute inset-0 opacity-30 blur-3xl scale-110 transition-opacity duration-700 motion-reduce:transition-none"
           style={{
             backgroundImage: `url(${activePhoto.thumb_url || activePhoto.image_url})`,
             backgroundSize: 'cover',
@@ -361,7 +361,7 @@ export function LiveWallClient({
         <div className="min-w-0">
           <div className="flex items-center gap-2.5">
             <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-xs font-extrabold">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse motion-reduce:animate-none" />
               LIVE WALL
             </span>
             {session.brand_name && (

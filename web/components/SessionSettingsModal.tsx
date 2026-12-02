@@ -310,15 +310,18 @@ export function SessionSettingsModal({
       role="dialog"
       aria-modal="true"
       aria-label={`Cài đặt phiên ${session.event_name}`}
-      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-y-auto"
-      onClick={() => {
-        if (!saving) onClose();
-      }}
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-y-auto"
     >
-      <div
-        className="w-full sm:max-w-lg max-h-[92dvh] flex flex-col rounded-t-3xl sm:rounded-3xl bg-white border border-stone-200/90 shadow-2xl overflow-hidden"
-        onClick={(e) => e.stopPropagation()}
-      >
+      <button
+        type="button"
+        tabIndex={-1}
+        aria-label="Đóng cài đặt phiên"
+        onClick={() => {
+          if (!saving) onClose();
+        }}
+        className="fixed inset-0 w-full h-full bg-black/60 backdrop-blur-xs border-0 p-0 cursor-default"
+      />
+      <div className="relative z-10 w-full sm:max-w-lg max-h-[92dvh] flex flex-col rounded-t-3xl sm:rounded-3xl bg-white border border-stone-200/90 shadow-2xl overflow-hidden">
         {/* Header */}
         <div className="px-5 pt-5 pb-3.5 border-b border-stone-200/80 flex items-center justify-between gap-3 shrink-0">
           <div className="min-w-0">

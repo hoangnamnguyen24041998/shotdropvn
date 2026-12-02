@@ -141,7 +141,7 @@ export function FilterStrip({
                     alt=""
                     aria-hidden="true"
                     style={{ filter: thumbFilter }}
-                    className="w-full h-full object-cover transition-transform duration-200 group-hover:scale-105"
+                    className="w-full h-full object-cover transition-opacity duration-200 group-hover:opacity-90"
                   />
                 ) : (
                   <SampleStudioPreview filter={thumbFilter} />
