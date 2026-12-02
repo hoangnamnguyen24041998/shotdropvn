@@ -145,6 +145,8 @@ interface UsePhotoSyncOptions {
   otgDirectoryUri: string | null;
   usbCameraConnected: boolean;
   setUsbCameraStatus: React.Dispatch<React.SetStateAction<UsbCameraStatus>>;
+  maxPhotosPerSession?: number | null;
+  onOpenProUpgrade?: () => void;
 }
 
 export function usePhotoSync({
@@ -157,9 +159,36 @@ export function usePhotoSync({
   otgDirectoryUri,
   usbCameraConnected,
   setUsbCameraStatus,
+  maxPhotosPerSession = null,
+  onOpenProUpgrade,
 }: UsePhotoSyncOptions) {
   const onShowToastRef = useRef(onShowToast);
   onShowToastRef.current = onShowToast;
+  const maxPhotosRef = useRef<number | null>(maxPhotosPerSession);
+  maxPhotosRef.current = maxPhotosPerSession;
+  const onOpenProUpgradeRef = useRef(onOpenProUpgrade);
+  onOpenProUpgradeRef.current = onOpenProUpgrade;
+  const lastLimitAlertAtRef = useRef<number>(0);
+
+  const showPhotoLimitAlert = useCallback(
+    (limit: number, currentCount: number) => {
+      const now = Date.now();
+      if (now - lastLimitAlertAtRef.current < 3000) return;
+      lastLimitAlertAtRef.current = now;
+      Alert.alert(
+        `Đã đạt giới hạn ${limit} ảnh/phiên`,
+        `Gói Free hỗ trợ tối đa ${limit} ảnh cho 1 phiên chụp (hiện có ${currentCount}/${limit} ảnh). Nâng cấp gói Pro để tăng dung lượng upload không giới hạn.`,
+        [
+          { text: 'Để sau', style: 'cancel' },
+          {
+            text: 'Đổi gói Pro',
+            onPress: () => onOpenProUpgradeRef.current?.(),
+          },
+        ]
+      );
+    },
+    []
+  );
 
   // Strictly contains ONLY photos verified as uploaded in the current session
   const [recentPhotos, setRecentPhotos] = useState<LocalPhotoItem[]>([]);
@@ -535,6 +564,27 @@ export function usePhotoSync({
             )
         );
         if (freshItems.length > 0) {
+          const limit = maxPhotosRef.current;
+          if (limit != null) {
+            const occupied =
+              recentPhotosRef.current.length +
+              pendingUploadQueueRef.current.length;
+            const remaining = Math.max(0, limit - occupied);
+            if (remaining <= 0) {
+              showPhotoLimitAlert(limit, recentPhotosRef.current.length);
+              return;
+            }
+            if (freshItems.length > remaining) {
+              pendingUploadQueueRef.current.push(
+                ...freshItems.slice(0, remaining)
+              );
+              showPhotoLimitAlert(limit, limit);
+              setStatusMessage(
+                `Đang xếp hàng +${pendingUploadQueueRef.current.length} ảnh vào phiên QR...`
+              );
+              return;
+            }
+          }
           pendingUploadQueueRef.current.push(...freshItems);
           setStatusMessage(
             `Đang xếp hàng +${pendingUploadQueueRef.current.length} ảnh vào phiên QR...`
@@ -545,6 +595,20 @@ export function usePhotoSync({
 
       const workQueue = dedupeAgainstUploaded(itemsToUpload);
       if (workQueue.length === 0) return;
+
+      const limit = maxPhotosRef.current;
+      if (limit != null) {
+        const baseCount = forceNew ? 0 : recentPhotosRef.current.length;
+        const remaining = Math.max(0, limit - baseCount);
+        if (remaining <= 0) {
+          showPhotoLimitAlert(limit, baseCount);
+          return;
+        }
+        if (workQueue.length > remaining) {
+          workQueue.splice(remaining);
+          showPhotoLimitAlert(limit, limit);
+        }
+      }
 
       uploadingRef.current = true;
       setUploading(true);

@@ -477,7 +477,7 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
                       >
                         {isPro
                           ? `Đang có ${sessionsCount}/${entitlements.maxActiveSessions} phiên • Không giới hạn ảnh • Desktop Sync`
-                          : 'Tạo mã QR & tải ảnh trực tiếp • Nâng cấp Pro để quản lý & tính phiên'}
+                          : `Tối đa ${entitlements.maxPhotosPerSession ?? 80} ảnh/phiên • Nâng cấp Pro để không giới hạn`}
                       </Text>
                     </View>
                   </View>
