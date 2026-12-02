@@ -10,13 +10,18 @@ on:
       - 'version.json'
       - '.github/workflows/build-apk.yml'
   workflow_dispatch:
+    inputs:
+      release_notes:
+        description: 'Ghi chú phát hành gửi lên Firebase App Distribution'
+        required: false
+        default: 'Bản build tự động từ GitHub Actions'
 
 permissions:
   contents: write
 
 jobs:
   build:
-    name: Build Release APK
+    name: Build Release APK & Distribute
     runs-on: ubuntu-latest
 
     steps:
@@ -44,8 +49,8 @@ jobs:
       - name: Read Current Version
         id: version
         run: |
-          VERSION=$(node -e "try { console.log(require('./version.json').version); } catch { console.log('1.2.1'); }")
-          BUILD=$(node -e "try { console.log(require('./version.json').buildNumber); } catch { console.log('4'); }")
+          VERSION=$(node -e "try { console.log(require('./mobile/app.json').expo.version); } catch { console.log(require('./version.json').version); }")
+          BUILD=$(node -e "try { console.log(require('./mobile/app.json').expo.android.versionCode); } catch { console.log(require('./version.json').buildNumber); }")
           echo "VERSION=$VERSION" >> $GITHUB_ENV
           echo "BUILD=$BUILD" >> $GITHUB_ENV
           echo "Current Version: $VERSION (Build $BUILD)"
@@ -55,9 +60,12 @@ jobs:
           cd mobile
           npm ci --prefer-offline --no-audit
 
-      - name: Prepare Android Keystore & Environment
+      - name: Verify Firebase Google Services Config
         run: |
-          echo "Using default debug signing config for release APK distribution"
+          if [ ! -f "mobile/android/app/google-services.json" ]; then
+            echo "Error: Missing mobile/android/app/google-services.json"
+            exit 1
+          fi
 
       - name: Build Release APK with Gradle
         run: |
@@ -85,6 +93,16 @@ jobs:
           name: ShotDropVN-v${{ env.VERSION }}
           path: ShotDropVN-v${{ env.VERSION }}.apk
           retention-days: 30
+
+      - name: Distribute Release APK to Firebase App Distribution
+        if: ${{ secrets.FIREBASE_CREDENTIAL_FILE_CONTENT != '' }}
+        uses: wzieba/Firebase-Distribution-Github-Action@v1
+        with:
+          appId: ${{ secrets.FIREBASE_ANDROID_APP_ID != '' && secrets.FIREBASE_ANDROID_APP_ID || '1:980963365693:android:9adae73bb9f027e9e12b54' }}
+          serviceCredentialsFileContent: ${{ secrets.FIREBASE_CREDENTIAL_FILE_CONTENT }}
+          groups: testers
+          file: ShotDropVN-v${{ env.VERSION }}.apk
+          releaseNotes: ${{ github.event.inputs.release_notes || format('ShotDropVN v{0} (Build {1}) - {2}', env.VERSION, env.BUILD, github.sha) }}
 
       - name: Create or Update GitHub Release
         uses: softprops/action-gh-release@v2

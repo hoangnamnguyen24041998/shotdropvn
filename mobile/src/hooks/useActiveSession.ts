@@ -19,6 +19,7 @@ import {
 } from '../services/storageRepository';
 import { formatAutoEndDateTime } from '../lib/sessionSchedule';
 import { isTeamCollaboratorSession } from '../lib/teamCodeHelpers';
+import { logAnalyticsEvent } from '../lib/analytics';
 
 const ACTIVE_SESSION_FILE = 'shotdrop_active_session.json';
 const SESSIONS_V2_FILE = 'shotdrop_sessions_v2.json';
@@ -282,6 +283,9 @@ export function useActiveSession(options?: {
         activeSessionRef.current = createdSession;
         setActiveSession(createdSession);
         await persistSessionsState(nextList, createdSession.id);
+        logAnalyticsEvent('session_created', {
+          qr_hash: createdSession.qr_code_hash,
+        });
         return createdSession;
       })();
 
@@ -438,6 +442,10 @@ export function useActiveSession(options?: {
             ? `Đang ở phiên #${joinedSession.qr_code_hash}`
             : `Đã ghép vào QR #${joinedSession.qr_code_hash} — ảnh sẽ đẩy chung vào phiên này!`
         );
+        logAnalyticsEvent('team_session_joined', {
+          qr_hash: joinedSession.qr_code_hash,
+          is_host: keepAsHost,
+        });
         return joinedSession;
       } finally {
         setJoiningSession(false);
