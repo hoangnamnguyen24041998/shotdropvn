@@ -94,11 +94,23 @@ jobs:
           path: ShotDropVN-v${{ env.VERSION }}.apk
           retention-days: 30
 
+      - name: Check Firebase Distribution Secret
+        id: firebase_check
+        env:
+          FIREBASE_CRED: ${{ secrets.FIREBASE_CREDENTIAL_FILE_CONTENT }}
+        run: |
+          if [ -n "$FIREBASE_CRED" ]; then
+            echo "enabled=true" >> $GITHUB_OUTPUT
+          else
+            echo "enabled=false" >> $GITHUB_OUTPUT
+            echo "::warning::FIREBASE_CREDENTIAL_FILE_CONTENT secret is not set. Skipping Firebase App Distribution."
+          fi
+
       - name: Distribute Release APK to Firebase App Distribution
-        if: ${{ secrets.FIREBASE_CREDENTIAL_FILE_CONTENT != '' }}
+        if: steps.firebase_check.outputs.enabled == 'true'
         uses: wzieba/Firebase-Distribution-Github-Action@v1
         with:
-          appId: ${{ secrets.FIREBASE_ANDROID_APP_ID != '' && secrets.FIREBASE_ANDROID_APP_ID || '1:980963365693:android:9adae73bb9f027e9e12b54' }}
+          appId: '1:980963365693:android:9adae73bb9f027e9e12b54'
           serviceCredentialsFileContent: ${{ secrets.FIREBASE_CREDENTIAL_FILE_CONTENT }}
           groups: testers
           file: ShotDropVN-v${{ env.VERSION }}.apk
