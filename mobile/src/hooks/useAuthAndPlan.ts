@@ -125,6 +125,7 @@ export function useAuthAndPlan(options?: {
     DEFAULT_FREE_ENTITLEMENTS
   );
   const [authLoading, setAuthLoading] = useState<boolean>(false);
+  const [oauthLoading, setOauthLoading] = useState<boolean>(false);
   const [signingOut, setSigningOut] = useState<boolean>(false);
   const [authFeedback, setAuthFeedback] = useState<AuthFeedback | null>(null);
   const feedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -384,7 +385,7 @@ export function useAuthAndPlan(options?: {
         return;
       }
 
-      setAuthLoading(true);
+      setOauthLoading(true);
       try {
         const client = getSupabaseClient();
         if (parsed.code) {
@@ -421,7 +422,7 @@ export function useAuthAndPlan(options?: {
       } catch (err) {
         notifyAuth('error', mapAuthErrorMessage(err));
       } finally {
-        setAuthLoading(false);
+        setOauthLoading(false);
       }
     },
     [applyAuthenticatedSession, notifyAuth]
@@ -797,7 +798,7 @@ export function useAuthAndPlan(options?: {
         notifyAuth('error', 'Chưa cấu hình Supabase.');
         return false;
       }
-      setAuthLoading(true);
+      setOauthLoading(true);
       setAuthFeedback(null);
       try {
         const cfg = getBackendConfig();
@@ -858,7 +859,7 @@ export function useAuthAndPlan(options?: {
         notifyAuth('error', mapAuthErrorMessage(err));
         return false;
       } finally {
-        setAuthLoading(false);
+        setOauthLoading(false);
       }
     },
     [handleOAuthDeepLink, notifyAuth]
@@ -999,6 +1000,7 @@ export function useAuthAndPlan(options?: {
     user,
     entitlements,
     authLoading,
+    oauthLoading,
     signingOut,
     authFeedback,
     clearAuthFeedback,
