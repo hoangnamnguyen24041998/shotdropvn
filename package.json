@@ -3,6 +3,10 @@
   "version": "1.2.1",
   "private": true,
   "scripts": {
+    "postinstall": "cd web && npm ci --include=dev && npm run build",
+    "build": "cd web && npm ci --include=dev && npm run build",
+    "start": "cd web && npm run start",
+    "dev": "cd web && npm run start",
     "bump": "node scripts/bump-version.js patch",
     "bump:minor": "node scripts/bump-version.js minor",
     "bump:major": "node scripts/bump-version.js major",
