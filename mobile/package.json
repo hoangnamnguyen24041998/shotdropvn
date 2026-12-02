@@ -4,6 +4,8 @@
   "main": "index.ts",
   "dependencies": {
     "@nameisjayant/react-native-in-app-update": "^0.1.2",
+    "@react-native-firebase/analytics": "^27.2.0",
+    "@react-native-firebase/app": "^27.2.0",
     "@supabase/supabase-js": "^2.119.0",
     "base64-arraybuffer": "^1.0.2",
     "expo": "~58.0.23",

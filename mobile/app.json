@@ -3,8 +3,8 @@
     "name": "ShotDropVN",
     "slug": "shotdropvn",
     "scheme": "vn.shotdrop.mobile",
-    "version": "1.5.0",
-    "runtimeVersion": "1.5.0",
+    "version": "1.6.0",
+    "runtimeVersion": "1.6.0",
     "updates": {
       "enabled": true,
       "checkAutomatically": "ON_LOAD",
@@ -25,10 +25,12 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "vn.shotdrop.mobile",
-      "buildNumber": "37"
+      "buildNumber": "38",
+      "googleServicesFile": "./ios/ShotDropVN/GoogleService-Info.plist"
     },
     "android": {
       "package": "vn.shotdrop.mobile",
+      "googleServicesFile": "./android/app/google-services.json",
       "permissions": [
         "READ_MEDIA_IMAGES",
         "READ_EXTERNAL_STORAGE",
@@ -44,7 +46,7 @@
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
-      "versionCode": 37
+      "versionCode": 38
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -70,6 +72,7 @@
         }
       ],
       "./plugins/withIosNativeModules",
+      "@react-native-firebase/app",
       "expo-web-browser"
     ]
   }

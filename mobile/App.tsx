@@ -34,6 +34,11 @@ import {
   startBackgroundSyncService,
   stopBackgroundSyncService,
 } from './src/lib/usbOtg';
+import {
+  logAnalyticsEvent,
+  logAnalyticsScreenView,
+  setAnalyticsUser,
+} from './src/lib/analytics';
 
 // Navigation
 import {
@@ -70,8 +75,8 @@ import { styles } from './src/styles/appStyles';
 import { colors, spacing } from './src/theme/tokens';
 import type { LocalPhotoItem } from './src/types';
 
-export const APP_VERSION = '1.5.0';
-export const APP_BUILD = 37;
+export const APP_VERSION = '1.6.0';
+export const APP_BUILD = 38;
 
 const photoKeyExtractor = (item: LocalPhotoItem) => item.id;
 
@@ -135,6 +140,18 @@ export default function App() {
   } = useOtaUpdates({ onShowToast: showToast });
 
   const clearLocalSessionsRef = useRef<() => void>(() => {});
+
+  // Track active tab screen views & user identity in Firebase Analytics
+  useEffect(() => {
+    logAnalyticsScreenView(`tab_${activeTab}`);
+  }, [activeTab]);
+
+  useEffect(() => {
+    logAnalyticsEvent('app_launched', {
+      app_version: APP_VERSION,
+      app_build: APP_BUILD,
+    });
+  }, []);
 
   const {
     user: authUser,
@@ -297,6 +314,10 @@ export default function App() {
     },
   });
   clearLocalSessionsRef.current = clearLocalSessions;
+
+  useEffect(() => {
+    setAnalyticsUser(authUser?.id ?? null, entitlements.plan);
+  }, [authUser?.id, entitlements.plan]);
 
   // Photo Sync Hook
   const {
