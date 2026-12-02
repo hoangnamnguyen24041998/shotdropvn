@@ -64,6 +64,8 @@ import { SelectionFloatingBar } from './src/components/SelectionFloatingBar';
 import { SelectionMenuModal } from './src/components/SelectionMenuModal';
 import { CameraOtgPickerModal } from './src/components/CameraOtgPickerModal';
 import { DeletingSpinnerModal } from './src/components/DeletingSpinnerModal';
+import { FullscreenLoadingModal } from './src/components/FullscreenLoadingModal';
+import { GoogleBrandIcon } from './src/components/Icons';
 import { JoinSessionModal } from './src/components/JoinSessionModal';
 import { SessionSwitcherModal } from './src/components/SessionSwitcherModal';
 import { SessionScheduleModal } from './src/components/SessionScheduleModal';
@@ -157,6 +159,7 @@ export default function App() {
     user: authUser,
     entitlements,
     authLoading,
+    oauthLoading,
     signingOut,
     authFeedback,
     clearAuthFeedback,
@@ -1292,6 +1295,15 @@ export default function App() {
           </View>
         </View>
       </Modal>
+
+      {/* Fullscreen Google OAuth Loading Overlay */}
+      <FullscreenLoadingModal
+        visible={oauthLoading}
+        title="Đang đăng nhập Google..."
+        subtitle="Vui lòng hoàn tất xác thực trên trình duyệt"
+        icon={<GoogleBrandIcon size={22} />}
+        themeVersion={themeVersion}
+      />
 
       {/* Floating Toast Banner */}
       <ToastBanner toast={toast} />
