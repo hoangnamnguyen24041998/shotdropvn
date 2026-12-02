@@ -68,6 +68,7 @@ import {
   TvScreenIcon,
 } from '@/components/WebIcons';
 import { GalleryStatusCard } from '@/components/GalleryStatusCard';
+import { WebEmptySessionView } from '@/components/WebEmptySessionView';
 import { ShareLinkButton } from '@/components/ShareLinkButton';
 import { SessionPinGate } from '@/components/SessionPinGate';
 import type { IosSaveSheetState } from '@/components/IosSaveSheetModal';
@@ -1672,7 +1673,7 @@ export function SessionGalleryClient({
 
   const isStandby = !hash && !session;
   if (isStandby) {
-    return <main className="min-h-screen bg-[#F7F7F5]" />;
+    return <WebEmptySessionView />;
   }
 
   const isSessionEnded =

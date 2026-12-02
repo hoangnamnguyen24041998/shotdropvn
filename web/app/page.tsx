@@ -1,4 +1,5 @@
 import { SessionGalleryClient } from '@/components/SessionGalleryClient';
+import { WebEmptySessionView } from '@/components/WebEmptySessionView';
 import {
   loadInitialSessionSnapshot,
   type SessionSnapshot,
@@ -20,7 +21,7 @@ export default async function HomePage() {
   }
 
   if (!initialSnapshot.session) {
-    return <main className="min-h-screen bg-[#F7F7F5]" />;
+    return <WebEmptySessionView />;
   }
 
   return <SessionGalleryClient initialSnapshot={initialSnapshot} />;
