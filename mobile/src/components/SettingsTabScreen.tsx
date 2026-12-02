@@ -29,7 +29,6 @@ import {
   WidgetGridIcon,
 } from './Icons';
 import type { UnifiedSubHeaderState } from './AppHeader';
-import { ProSePayCheckout } from './ProSePayCheckout';
 import {
   THEME_ACCENT_PRESETS,
   THEME_MODE_PRESETS,
@@ -1591,15 +1590,6 @@ export const SettingsTabScreen: React.FC<SettingsTabScreenProps> = ({
               </View>
             </View>
 
-            {user && (
-              <ProSePayCheckout
-                userId={user.id}
-                isPro={isPro}
-                themeVersion={themeVersion}
-                onUpgraded={onRefreshEntitlements}
-              />
-            )}
-
             <View style={s.formCard}>
               {!user ? (
                 <Pressable
@@ -1623,9 +1613,7 @@ export const SettingsTabScreen: React.FC<SettingsTabScreenProps> = ({
                   <Text style={s.outlineBtnText}>
                     {planRefreshing
                       ? 'Đang kiểm tra trạng thái...'
-                      : isPro
-                        ? 'Làm mới trạng thái gói Pro'
-                        : 'Đã chuyển khoản? Kiểm tra gói ngay'}
+                      : 'Làm mới trạng thái gói Pro'}
                   </Text>
                 </Pressable>
               )}

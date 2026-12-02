@@ -22,7 +22,6 @@ import {
   SparklesIcon,
   UserProfileIcon,
 } from './Icons';
-import { ProSePayCheckout } from './ProSePayCheckout';
 import {
   THEME_ACCENT_PRESETS,
   THEME_MODE_PRESETS,
@@ -1281,15 +1280,6 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
                 </View>
               </View>
 
-              {user && (
-                <ProSePayCheckout
-                  userId={user.id}
-                  isPro={isPro}
-                  themeVersion={themeVersion}
-                  onUpgraded={onRefreshEntitlements}
-                />
-              )}
-
               <View style={pageStyles.formCard}>
                 {!user ? (
                   <Pressable
@@ -1316,9 +1306,7 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
                     <Text style={pageStyles.outlineBtnText}>
                       {planRefreshing
                         ? 'Đang kiểm tra trạng thái...'
-                        : isPro
-                          ? 'Làm mới trạng thái gói Pro'
-                          : 'Đã chuyển khoản? Kiểm tra gói ngay'}
+                        : 'Làm mới trạng thái gói Pro'}
                     </Text>
                   </Pressable>
                 )}
