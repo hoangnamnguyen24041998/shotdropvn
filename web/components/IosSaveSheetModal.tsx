@@ -40,13 +40,16 @@ export function IosSaveSheetModal({
       role="dialog"
       aria-modal="true"
       aria-label="Lưu ảnh vào Album iPhone / iPad"
-      className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs overscroll-contain flex items-end sm:items-center justify-center p-3 sm:p-5 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
-      onClick={onClose}
+      className="fixed inset-0 z-50 overscroll-contain flex items-end sm:items-center justify-center p-3 sm:p-5 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
     >
-      <div
-        className="max-w-md w-full rounded-3xl bg-white text-stone-900 p-4 sm:p-5 shadow-2xl space-y-3.5"
-        onClick={(e) => e.stopPropagation()}
-      >
+      <button
+        type="button"
+        tabIndex={-1}
+        aria-label="Đóng hộp thoại lưu ảnh"
+        onClick={onClose}
+        className="fixed inset-0 w-full h-full bg-black/80 backdrop-blur-xs border-0 p-0 cursor-default"
+      />
+      <div className="relative z-10 max-w-md w-full rounded-3xl bg-white text-stone-900 p-4 sm:p-5 shadow-2xl space-y-3.5">
         <div className="flex items-start justify-between gap-3">
           <div>
             <h2 className="text-base font-extrabold text-stone-900">

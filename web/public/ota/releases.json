@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-02T02:44:49.045Z",
+  "updatedAt": "2026-12-02T02:51:37.536Z",
   "releases": {
     "production": {
       "1.2.24": {
@@ -244,16 +244,16 @@
       },
       "1.5.0": {
         "ios": {
-          "id": "8388f5b5-6e8f-4e41-9b5a-233a588cb339",
-          "createdAt": "2026-12-02T02:44:49.045Z",
+          "id": "f8403770-29c8-42ec-b1e4-6641a50a0f5c",
+          "createdAt": "2026-12-02T02:51:37.536Z",
           "runtimeVersion": "1.5.0",
           "version": "1.5.0",
           "launchAsset": {
-            "hash": "gOXe96cy9BuiBop6RsD1hp0JtwYNynNJ5HSG7mVo-I4",
-            "key": "586477c73e95b68f36a17c30f7d4e1bc",
+            "hash": "vX53R5PmCTs5YpyqWYe3B8cYl263F8zOX8IrSnA2qys",
+            "key": "f932726ed6249a5c254a74988c906db1",
             "contentType": "application/javascript",
             "fileExtension": ".hbc",
-            "path": "/ota/production/1.5.0/ios/bundle-586477c73e95b68f36a17c30f7d4e1bc.hbc"
+            "path": "/ota/production/1.5.0/ios/bundle-f932726ed6249a5c254a74988c906db1.hbc"
           },
           "assets": [
             {
@@ -267,16 +267,16 @@
           "metadata": {}
         },
         "android": {
-          "id": "c46d445c-802f-4f0e-8324-ac202c615d69",
-          "createdAt": "2026-12-02T02:44:49.045Z",
+          "id": "94882e5a-68ec-4119-bedf-7de8c364aba6",
+          "createdAt": "2026-12-02T02:51:37.536Z",
           "runtimeVersion": "1.5.0",
           "version": "1.5.0",
           "launchAsset": {
-            "hash": "VDDSe1z2JbJ4jmI5omEkwXJxOcecm_-PeoX3TQ5Y01w",
-            "key": "3b78fa823cc324e8e9969b62bb90c88d",
+            "hash": "FHQ3HbKz209awtmoIFwMo5ihTsEqP0goCAIzdCfZd_Q",
+            "key": "9b107fce84fb0935afbad11f945e13d2",
             "contentType": "application/javascript",
             "fileExtension": ".hbc",
-            "path": "/ota/production/1.5.0/android/bundle-3b78fa823cc324e8e9969b62bb90c88d.hbc"
+            "path": "/ota/production/1.5.0/android/bundle-9b107fce84fb0935afbad11f945e13d2.hbc"
           },
           "assets": [
             {

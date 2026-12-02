@@ -107,7 +107,7 @@ const DecodedThumb = memo<{
     return (
       <div
         aria-hidden="true"
-        className="w-full h-full bg-[var(--surface-subtle)] animate-pulse"
+        className="w-full h-full bg-[var(--surface-subtle)] animate-pulse motion-reduce:animate-none"
       />
     );
   }
@@ -120,7 +120,7 @@ const DecodedThumb = memo<{
       className={
         contain
           ? 'max-w-full max-h-full object-contain rounded-lg select-none'
-          : 'w-full h-full object-cover transition-transform duration-200 group-hover:scale-[1.03]'
+          : 'w-full h-full object-cover transition-opacity duration-200 group-hover:opacity-90'
       }
     />
   );
@@ -1086,13 +1086,16 @@ export const SyncWorkspace: React.FC<SyncWorkspaceProps> = ({
           role="dialog"
           aria-modal="true"
           aria-label="Xem chi tiết ảnh trong phiên"
-          onClick={() => setLightboxId(null)}
-          className="studio-lightbox-backdrop fixed inset-0 z-50 flex flex-col justify-between p-5"
+          className="fixed inset-0 z-50 flex flex-col justify-between p-5"
         >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="flex items-center justify-between gap-3 text-white"
-          >
+          <button
+            type="button"
+            tabIndex={-1}
+            aria-label="Đóng xem ảnh"
+            onClick={() => setLightboxId(null)}
+            className="studio-lightbox-backdrop fixed inset-0 w-full h-full border-0 p-0 cursor-default"
+          />
+          <div className="relative z-10 flex items-center justify-between gap-3 text-white">
             <div className="flex items-center gap-2.5 min-w-0">
               <span className="px-2.5 py-1 rounded-full bg-white/15 text-[11.5px] font-bold tabular-nums">
                 {lightboxIndex + 1} / {filteredPhotos.length}
@@ -1138,10 +1141,7 @@ export const SyncWorkspace: React.FC<SyncWorkspaceProps> = ({
             </div>
           </div>
 
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="flex-1 min-h-0 flex items-center justify-center gap-4 my-3"
-          >
+          <div className="relative z-10 flex-1 min-h-0 flex items-center justify-center gap-4 my-3">
             {filteredPhotos.length > 1 && (
               <button
                 type="button"
@@ -1184,7 +1184,7 @@ export const SyncWorkspace: React.FC<SyncWorkspaceProps> = ({
             )}
           </div>
 
-          <div className="text-center text-[11.5px] text-white/70">
+          <div className="relative z-10 text-center text-[11.5px] text-white/70">
             Dùng phím mũi tên ← → để chuyển ảnh • Nhấn Esc để đóng
           </div>
         </div>

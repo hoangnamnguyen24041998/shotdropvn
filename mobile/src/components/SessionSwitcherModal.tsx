@@ -1,8 +1,11 @@
 import React, { useMemo, useState } from 'react';
 import {
+  ActivityIndicator,
+  Alert,
+  FlatList,
+  KeyboardAvoidingView,
   Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -117,6 +120,10 @@ export const SessionSwitcherModal: React.FC<SessionSwitcherModalProps> = ({
             </Pressable>
           </View>
 
+          <KeyboardAvoidingView
+            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+            style={{ flex: 1 }}
+          >
           <View style={sheetStyles.createRow}>
             <TextInput
               value={newName}
@@ -164,110 +171,111 @@ export const SessionSwitcherModal: React.FC<SessionSwitcherModalProps> = ({
             </Pressable>
           )}
 
-          <ScrollView
+          <FlatList
+            data={sessions}
+            keyExtractor={(item) => item.id}
             style={sheetStyles.listScroll}
             contentContainerStyle={sheetStyles.listContent}
             showsVerticalScrollIndicator={false}
-          >
-            {sessions.length === 0 ? (
+            keyboardShouldPersistTaps="handled"
+            ListEmptyComponent={
               <Text style={sheetStyles.emptyText}>
                 Chưa có phiên nào đang mở. Tạo phiên mới hoặc chọn ảnh để bắt đầu.
               </Text>
-            ) : (
-              sessions.map((item) => {
-                const isSelected = item.id === activeSessionId;
-                const isCollaborator = isTeamCollaboratorSession(
-                  item,
-                  currentUserId
-                );
-                return (
-                  <Pressable
-                    key={item.id}
-                    disabled={busy}
-                    onPress={() => {
-                      onSelectSession(item.id);
-                      onClose();
-                    }}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Chuyển sang ${item.event_name}`}
-                    style={({ pressed }) => [
-                      sheetStyles.sessionItem,
-                      isSelected && sheetStyles.sessionItemActive,
-                      busy && sheetStyles.disabled,
-                      pressed && sheetStyles.pressed,
-                    ]}
-                  >
-                    <View style={sheetStyles.sessionItemInfo}>
-                      <Text
-                        style={[
-                          sheetStyles.sessionItemTitle,
-                          isSelected && sheetStyles.sessionItemTitleActive,
-                        ]}
-                        numberOfLines={1}
-                      >
-                        {item.event_name}
-                      </Text>
-                      <Text
-                        style={[
-                          sheetStyles.sessionItemSub,
-                          isSelected && sheetStyles.sessionItemSubActive,
-                        ]}
-                      >
-                        #{item.qr_code_hash}
-                        {isCollaborator ? ' • Chụp chung Team' : ''}
-                        {item.pairing_code
-                          ? ` • Mã: ${item.pairing_code}`
-                          : ''}
-                        {item.auto_end_at
-                          ? ` • Tự kết thúc ${formatAutoEndDateTime(item.auto_end_at)}`
-                          : ''}
-                      </Text>
+            }
+            renderItem={({ item }) => {
+              const isSelected = item.id === activeSessionId;
+              const isCollaborator = isTeamCollaboratorSession(
+                item,
+                currentUserId
+              );
+              return (
+                <Pressable
+                  disabled={busy}
+                  onPress={() => {
+                    onSelectSession(item.id);
+                    onClose();
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Chuyển sang ${item.event_name}`}
+                  style={({ pressed }) => [
+                    sheetStyles.sessionItem,
+                    isSelected && sheetStyles.sessionItemActive,
+                    busy && sheetStyles.disabled,
+                    pressed && sheetStyles.pressed,
+                  ]}
+                >
+                  <View style={sheetStyles.sessionItemInfo}>
+                    <Text
+                      style={[
+                        sheetStyles.sessionItemTitle,
+                        isSelected && sheetStyles.sessionItemTitleActive,
+                      ]}
+                      numberOfLines={1}
+                    >
+                      {item.event_name}
+                    </Text>
+                    <Text
+                      style={[
+                        sheetStyles.sessionItemSub,
+                        isSelected && sheetStyles.sessionItemSubActive,
+                      ]}
+                    >
+                      #{item.qr_code_hash}
+                      {isCollaborator ? ' • Chụp chung Team' : ''}
+                      {item.pairing_code
+                        ? ` • Mã: ${item.pairing_code}`
+                        : ''}
+                      {item.auto_end_at
+                        ? ` • Tự kết thúc ${formatAutoEndDateTime(item.auto_end_at)}`
+                        : ''}
+                    </Text>
+                  </View>
+                  {isSelected && (
+                    <View style={sheetStyles.activeTag}>
+                      <Text style={sheetStyles.activeTagText}>Đang chọn</Text>
                     </View>
-                    {isSelected && (
-                      <View style={sheetStyles.activeTag}>
-                        <Text style={sheetStyles.activeTagText}>Đang chọn</Text>
-                      </View>
-                    )}
-                    {onEndSession && (
-                      <Pressable
-                        onPress={(e) => {
-                          e.stopPropagation();
-                          void handleEndItem(item.id);
-                        }}
-                        disabled={busy || endingId === item.id}
-                        hitSlop={6}
-                        accessibilityRole="button"
-                        accessibilityLabel={
-                          isCollaborator
-                            ? `Rời phiên ${item.event_name}`
-                            : `Kết thúc ${item.event_name}`
-                        }
-                        style={({ pressed }) => [
-                          sheetStyles.endItemBtn,
-                          isSelected && sheetStyles.endItemBtnOnDark,
-                          (busy || endingId === item.id) && sheetStyles.disabled,
-                          pressed && sheetStyles.pressed,
+                  )}
+                  {onEndSession && (
+                    <Pressable
+                      onPress={(e) => {
+                        e.stopPropagation();
+                        void handleEndItem(item.id);
+                      }}
+                      disabled={busy || endingId === item.id}
+                      hitSlop={6}
+                      accessibilityRole="button"
+                      accessibilityLabel={
+                        isCollaborator
+                          ? `Rời phiên ${item.event_name}`
+                          : `Kết thúc ${item.event_name}`
+                      }
+                      style={({ pressed }) => [
+                        sheetStyles.endItemBtn,
+                        isSelected && sheetStyles.endItemBtnOnDark,
+                        (busy || endingId === item.id) && sheetStyles.disabled,
+                        pressed && sheetStyles.pressed,
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          sheetStyles.endItemBtnText,
+                          isSelected && sheetStyles.endItemBtnTextOnDark,
                         ]}
                       >
-                        <Text
-                          style={[
-                            sheetStyles.endItemBtnText,
-                            isSelected && sheetStyles.endItemBtnTextOnDark,
-                          ]}
-                        >
-                          {endingId === item.id
-                            ? '...'
-                            : isCollaborator
-                              ? 'Rời phiên'
-                              : 'Kết thúc'}
-                        </Text>
-                      </Pressable>
-                    )}
-                  </Pressable>
-                );
-              })
-            )}
-          </ScrollView>
+                        {endingId === item.id
+                          ? '...'
+                          : isCollaborator
+                            ? 'Rời phiên'
+                            : 'Kết thúc'}
+                      </Text>
+                    </Pressable>
+                  )}
+                </Pressable>
+              );
+            }}
+          />
+          </KeyboardAvoidingView>
     </AppDragSheet>
   );
 };
