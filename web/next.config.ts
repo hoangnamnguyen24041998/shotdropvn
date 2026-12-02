@@ -7,6 +7,7 @@ const pkg = JSON.parse(
 ) as { version?: string };
 
 const BUILD_ID =
+  process.env.RENDER_GIT_COMMIT?.slice(0, 8) ||
   process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 8) ||
   process.env.GITHUB_SHA?.slice(0, 8) ||
   `local-${Math.floor(Date.now() / 1000)}`;

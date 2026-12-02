@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: shotdropvn-web
+    runtime: node
+    plan: free
+    rootDir: web
+    buildCommand: npm ci && npm run build
+    startCommand: npm run start
+    healthCheckPath: /api/version
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NEXT_PUBLIC_SUPABASE_URL
+        sync: false
+      - key: NEXT_PUBLIC_SUPABASE_ANON_KEY
+        sync: false
+      - key: NEXT_PUBLIC_STORAGE_BUCKET
+        value: shotdrop_photos
+      - key: NEXT_PUBLIC_MEDIA_CODEC
+        value: sdx-v1
+      - key: NEXT_PUBLIC_MEDIA_SECRET
+        sync: false
+      - key: NEXT_PUBLIC_WEB_URL
+        sync: false
