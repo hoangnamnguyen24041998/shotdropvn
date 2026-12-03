@@ -1,19 +1,10 @@
 import './src/lib/suppressWarnings';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AccessibilityInfo,
-  ActivityIndicator,
-  Animated,
-  BackHandler,
-  Dimensions,
   FlatList,
-  Linking,
-  Modal,
   Platform,
   Pressable,
-  StatusBar,
   Text,
-  useWindowDimensions,
   View,
 } from 'react-native';
 import { StatusBar as ExpoStatusBar } from 'expo-status-bar';
@@ -23,6 +14,9 @@ import { SmartBottomBar } from 'react-native-smart-bottom-bars';
 import { useThemeSettings } from './src/hooks/useThemeSettings';
 import { useToast } from './src/hooks/useToast';
 import { useLoadingOverlay } from './src/hooks/useLoadingOverlay';
+import { useAppNavigationAndPulse } from './src/hooks/useAppNavigationAndPulse';
+import type { AppTabRoute } from './src/navigation/routes';
+import { useAppLayoutMetrics } from './src/hooks/useAppLayoutMetrics';
 import { useOtaUpdates } from './src/hooks/useOtaUpdates';
 import { useAuthAndPlan } from './src/hooks/useAuthAndPlan';
 import { useActiveSession } from './src/hooks/useActiveSession';
@@ -31,7 +25,6 @@ import { usePhotoSync } from './src/hooks/usePhotoSync';
 import { useWifiFtp } from './src/hooks/useWifiFtp';
 import { useStatusWidgetSettings } from './src/hooks/useStatusWidgetSettings';
 import {
-  getAndroidSystemBottomInset,
   startBackgroundSyncService,
   stopBackgroundSyncService,
 } from './src/lib/usbOtg';
@@ -41,45 +34,25 @@ import {
   setAnalyticsUser,
 } from './src/lib/analytics';
 
-// Navigation
-import {
-  buildAppBottomBarItems,
-  parseAppDeepLink,
-  type AppTabRoute,
-  type SettingsSubRoute,
-} from './src/navigation/routes';
-
 // Modular UI Components
-import { AppHeader, type UnifiedSubHeaderState } from './src/components/AppHeader';
+import { AppHeader } from './src/components/AppHeader';
 import { QrStudioDeck } from './src/components/QrStudioDeck';
 import { ConnectCameraScreen } from './src/components/ConnectCameraScreen';
 import { SettingsTabScreen } from './src/components/SettingsTabScreen';
-import {
-  ConnectionGuideModal,
-  type ConnectionMode,
-} from './src/components/ConnectionGuideModal';
+import type { ConnectionMode } from './src/components/ConnectionGuideModal';
 import { PhotoGridHeader } from './src/components/PhotoGridHeader';
 import { PhotoTile } from './src/components/PhotoTile';
 import { EmptyPhotoView } from './src/components/EmptyPhotoView';
 import { SelectionFloatingBar } from './src/components/SelectionFloatingBar';
-import { SelectionMenuModal } from './src/components/SelectionMenuModal';
-import { CameraOtgPickerModal } from './src/components/CameraOtgPickerModal';
-import { DeletingSpinnerModal } from './src/components/DeletingSpinnerModal';
-import { FullscreenLoadingModal } from './src/components/FullscreenLoadingModal';
-import { GoogleBrandIcon } from './src/components/Icons';
-import { JoinSessionModal } from './src/components/JoinSessionModal';
-import { SessionSwitcherModal } from './src/components/SessionSwitcherModal';
-import { SessionScheduleModal } from './src/components/SessionScheduleModal';
-import { SessionBrandingModal } from './src/components/SessionBrandingModal';
-import { ToastBanner } from './src/components/ToastBanner';
+import { AppModalsHost } from './src/components/AppModalsHost';
 
 // Styles & Tokens
 import { styles } from './src/styles/appStyles';
-import { colors, spacing } from './src/theme/tokens';
+import { colors } from './src/theme/tokens';
 import type { LocalPhotoItem } from './src/types';
 
-export const APP_VERSION = '1.6.1';
-export const APP_BUILD = 39;
+export const APP_VERSION = '1.6.2';
+export const APP_BUILD = 40;
 
 const photoKeyExtractor = (item: LocalPhotoItem) => item.id;
 
@@ -92,24 +65,19 @@ export default function App() {
     setThemeAccent,
     resetTheme,
   } = useThemeSettings();
-  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
-  const isTabletWide = windowWidth >= 768;
-  const contentWidth = isTabletWide ? windowWidth - 84 : windowWidth;
-  const photoTileWidth = Math.max(
-    84,
-    Math.floor((contentWidth - spacing.lg * 2 - spacing.sm * 2) / 3)
-  );
-
-  const [activeTab, setActiveTab] = useState<AppTabRoute>('session');
-  const [settingsSubHeader, setSettingsSubHeader] =
-    useState<UnifiedSubHeaderState | null>(null);
-  const [settingsInitialScreen, setSettingsInitialScreen] =
-    useState<SettingsSubRoute>('menu');
-  const [settingsScreenNonce, setSettingsScreenNonce] = useState<number>(0);
-
   const sessionListRef = useRef<FlatList<LocalPhotoItem>>(null);
-  const activeTabRef = useRef<AppTabRoute>(activeTab);
-  activeTabRef.current = activeTab;
+  const hasLivePulseRef = useRef<boolean>(false);
+  const {
+    activeTab,
+    setActiveTab,
+    activeTabRef,
+    settingsSubHeader,
+    setSettingsSubHeader,
+    settingsInitialScreen,
+    settingsScreenNonce,
+    navigateToSettings,
+    pulseAnim,
+  } = useAppNavigationAndPulse(hasLivePulseRef.current);
 
   const { toast, showToast } = useToast();
   const { loadingState, dispatchLoading } = useLoadingOverlay();
@@ -118,14 +86,8 @@ export default function App() {
       if (activeTabRef.current === 'settings') return;
       showToast(type, message);
     },
-    [showToast]
+    [activeTabRef, showToast]
   );
-
-  const navigateToSettings = useCallback((screen: SettingsSubRoute = 'menu') => {
-    setSettingsInitialScreen(screen);
-    setSettingsScreenNonce((n) => n + 1);
-    setActiveTab('settings');
-  }, []);
 
   const {
     isChecking: isCheckingOta,
@@ -193,59 +155,18 @@ export default function App() {
     useState<boolean>(false);
   const [isBrandingModalVisible, setIsBrandingModalVisible] =
     useState<boolean>(false);
-  const [androidBottomInset, setAndroidBottomInset] = useState<number>(
-    Platform.OS === 'android' ? 24 : 0
-  );
 
   const requireAuth = useCallback(
     (
       message = 'Vui lòng đăng nhập tài khoản để thực hiện chức năng này.'
     ): boolean => {
       if (authUser) return true;
-      showToast('info', message, 2400);
+      showToast('info', message, 1500);
       navigateToSettings('auth');
       return false;
     },
     [authUser, navigateToSettings, showToast]
   );
-
-  useEffect(() => {
-    if (Platform.OS !== 'android') return;
-    void getAndroidSystemBottomInset().then(setAndroidBottomInset);
-  }, []);
-
-  // Deep link handler (tapping Android notification / widget / iOS Live Activity / WidgetKit)
-  useEffect(() => {
-    const handleUrl = (url: string | null | undefined) => {
-      const target = parseAppDeepLink(url);
-      if (!target) return;
-      if (target.tab === 'settings') {
-        navigateToSettings(target.settingsScreen ?? 'menu');
-      } else {
-        setActiveTab(target.tab);
-      }
-    };
-
-    void Linking.getInitialURL()
-      .then(handleUrl)
-      .catch(() => undefined);
-
-    const sub = Linking.addEventListener('url', (evt) => handleUrl(evt.url));
-    return () => sub.remove();
-  }, [navigateToSettings]);
-
-  // Android system Back gesture: return to primary 'session' tab before exiting
-  useEffect(() => {
-    if (Platform.OS !== 'android') return;
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (activeTabRef.current !== 'session') {
-        setActiveTab('session');
-        return true;
-      }
-      return false;
-    });
-    return () => sub.remove();
-  }, []);
 
   // USB Camera Hook (active only when logged in)
   const {
@@ -429,50 +350,6 @@ export default function App() {
     restoreSessionPhotosRef.current = restoreSessionPhotos;
   }, [restoreSessionPhotos]);
 
-  // Pulse animation for live sync indicator (respects system Reduce Motion)
-  const pulseAnim = useRef(new Animated.Value(1)).current;
-  const [reduceMotionEnabled, setReduceMotionEnabled] =
-    useState<boolean>(false);
-
-  useEffect(() => {
-    void AccessibilityInfo.isReduceMotionEnabled()
-      .then(setReduceMotionEnabled)
-      .catch(() => undefined);
-    const sub = AccessibilityInfo.addEventListener(
-      'reduceMotionChanged',
-      setReduceMotionEnabled
-    );
-    return () => sub.remove();
-  }, []);
-
-  useEffect(() => {
-    if (!reduceMotionEnabled && (activeSession || usbCameraStatus.connected)) {
-      const loop = Animated.loop(
-        Animated.sequence([
-          Animated.timing(pulseAnim, {
-            toValue: 0.35,
-            duration: 900,
-            useNativeDriver: true,
-          }),
-          Animated.timing(pulseAnim, {
-            toValue: 1,
-            duration: 900,
-            useNativeDriver: true,
-          }),
-        ])
-      );
-      loop.start();
-      return () => loop.stop();
-    } else {
-      pulseAnim.setValue(1);
-    }
-  }, [
-    activeSession,
-    pulseAnim,
-    reduceMotionEnabled,
-    usbCameraStatus.connected,
-  ]);
-
   useEffect(() => {
     if (selectedPhotoIds.length === 0) {
       setIsSelectionMenuExpanded(false);
@@ -590,45 +467,33 @@ export default function App() {
     joiningSession ||
     signingOut;
 
-  const screenHeight = Dimensions.get('screen').height;
-  const androidStatusBarH =
-    Platform.OS === 'android' ? StatusBar.currentHeight ?? 0 : 0;
-  // With translucent status bar, windowHeight < screenHeight by >= 32dp iff Android already excludes the nav bar
-  const androidWindowAlreadyClearsNavBar =
-    Platform.OS === 'android' && screenHeight - windowHeight >= 32;
-
-  const topSafeInset = useMemo(() => {
-    if (Platform.OS === 'ios') {
-      return screenHeight >= 812 ? 54 : 24;
-    }
-    return Math.max(androidStatusBarH, 28) + 6;
-  }, [androidStatusBarH, screenHeight]);
-
-  // Calibrated to iOS floating bottom-bar visual baseline (sleek capsule ~6-10pt above system bar)
-  const bottomBarInset = useMemo(() => {
-    if (Platform.OS === 'ios') {
-      return screenHeight >= 812 ? 18 : 6;
-    }
-    if (androidWindowAlreadyClearsNavBar) {
-      return 0;
-    }
-    return Math.max(0, androidBottomInset - 8);
-  }, [androidBottomInset, androidWindowAlreadyClearsNavBar, screenHeight]);
-
-  const floatingBarTotalClearance = isTabletWide ? 36 : bottomBarInset + 80;
   const hasSelectedPhotos = selectedPhotoIds.length > 0;
+  hasLivePulseRef.current =
+    Boolean(activeSession) ||
+    isOtgConnected ||
+    (isWifiFtpEnabled && wifiFtpStatus.running);
 
-  const listContentContainerStyle = useMemo(
-    () => [
-      styles.listContent,
-      {
-        paddingBottom: hasSelectedPhotos
-          ? floatingBarTotalClearance + 108
-          : floatingBarTotalClearance,
-      },
-    ],
-    [floatingBarTotalClearance, hasSelectedPhotos, themeVersion]
-  );
+  const {
+    isTabletWide,
+    photoTileWidth,
+    androidBottomInset,
+    topSafeInset,
+    bottomBarInset,
+    floatingBarTotalClearance,
+    listContentContainerStyle,
+    bottomBarItems,
+    barColors,
+  } = useAppLayoutMetrics({
+    themeVersion,
+    hasSelectedPhotos,
+    activeSession,
+    sessionPhotosCount,
+    uploadedCount: uploadedPhotoIds.length,
+    isOtgConnected,
+    isWifiFtpRunning: isWifiFtpEnabled && wifiFtpStatus.running,
+    isOtaUpdateReady,
+    storeUpdateStatus,
+  });
 
   const isBackgroundSyncNeeded =
     Platform.OS === 'android' &&
@@ -664,46 +529,6 @@ export default function App() {
     offlineQueueCount,
     wifiFtpStatus.running,
   ]);
-
-  const bottomBarItems = useMemo(
-    () =>
-      buildAppBottomBarItems({
-        hasActiveSession: Boolean(activeSession),
-        sessionPhotoCount: Math.max(sessionPhotosCount, uploadedPhotoIds.length),
-        isCameraLive:
-          isOtgConnected || (isWifiFtpEnabled && wifiFtpStatus.running),
-        hasUpdateBadge:
-          isOtaUpdateReady || storeUpdateStatus === 'downloaded',
-        liveBadgeColor: colors.live,
-        accentBadgeColor: colors.accent,
-      }),
-    [
-      activeSession,
-      isOtaUpdateReady,
-      isOtgConnected,
-      isWifiFtpEnabled,
-      sessionPhotosCount,
-      storeUpdateStatus,
-      themeVersion,
-      uploadedPhotoIds.length,
-      wifiFtpStatus.running,
-    ]
-  );
-
-  const barColors = useMemo(
-    () => ({
-      bar: colors.surface,
-      active: colors.accent,
-      label: colors.accent,
-      inactive: colors.textMuted,
-      inactiveLabel: colors.textMuted,
-      border: colors.border,
-      badge: colors.live,
-      badgeText: '#FFFFFF',
-      scene: colors.canvas,
-    }),
-    [themeVersion]
-  );
 
   const renderPhotoTile = useCallback(
     ({ item }: { item: LocalPhotoItem }) => (
@@ -1181,78 +1006,55 @@ export default function App() {
         }}
       />
 
-      {/* Centered Selection Menu Modal */}
-      <SelectionMenuModal
-        visible={selectedPhotoIds.length > 0 && isSelectionMenuExpanded}
-        isPro={isProAccount}
+      <AppModalsHost
+        isProAccount={isProAccount}
+        isActionBusy={isActionBusy}
+        themeVersion={themeVersion}
+        androidBottomInset={androidBottomInset}
+        authUser={authUser}
+        entitlements={entitlements}
+        sessions={sessions}
+        activeSession={activeSession}
+        recentPhotos={recentPhotos}
         selectedPhotoIds={selectedPhotoIds}
         uploadedPhotoIds={uploadedPhotoIds}
-        recentPhotos={recentPhotos}
-        activeSession={activeSession}
+        isSelectionMenuExpanded={isSelectionMenuExpanded}
+        setIsSelectionMenuExpanded={setIsSelectionMenuExpanded}
         uploading={uploading}
-        busy={isActionBusy}
-        onClose={() => setIsSelectionMenuExpanded(false)}
-        onToggleSelectPhoto={toggleSelectPhoto}
-        onSelectAll={handleSelectAll}
-        onSelectAllUploaded={handleSelectAllUploaded}
-        onClearSelection={clearSelection}
-        onUploadSelected={handleUploadSelected}
-        onDeleteSelected={handleDeleteSelected}
-      />
-
-      {/* Camera OTG Photo Picker & Sync Modal */}
-      <CameraOtgPickerModal
-        visible={isCameraPickerVisible}
+        isDeletingPhotos={isDeletingPhotos}
+        deletingCount={deletingCount}
+        toggleSelectPhoto={toggleSelectPhoto}
+        handleSelectAll={handleSelectAll}
+        handleSelectAllUploaded={handleSelectAllUploaded}
+        clearSelection={clearSelection}
+        handleUploadSelected={handleUploadSelected}
+        handleDeleteSelected={handleDeleteSelected}
+        isCameraPickerVisible={isCameraPickerVisible}
+        setIsCameraPickerVisible={setIsCameraPickerVisible}
         cameraName={usbCameraStatus.deviceName}
-        activeSession={activeSession}
-        photos={cameraCardPhotos}
-        totalCount={cameraCardTotalCount}
-        unsyncedCount={cameraCardUnsyncedCount}
-        loading={isLoadingCameraPhotos}
-        syncing={isSyncingCamera}
-        themeVersion={themeVersion}
-        onClose={() => setIsCameraPickerVisible(false)}
+        cameraCardPhotos={cameraCardPhotos}
+        cameraCardTotalCount={cameraCardTotalCount}
+        cameraCardUnsyncedCount={cameraCardUnsyncedCount}
+        isLoadingCameraPhotos={isLoadingCameraPhotos}
+        isSyncingCamera={isSyncingCamera}
         onUploadHandles={(handles) =>
           void handleImportSelectedCameraHandles(handles)
         }
         onSyncUnsynced={(limit) => void syncCameraUnsyncedBatch(limit)}
         onSwitchToPhoneGallery={() => void handlePickFromPhoneGallery()}
-      />
-
-      {/* Connection Guide Modal (USB OTG & Wi-Fi Canon FTP) */}
-      <ConnectionGuideModal
-        visible={isGuideVisible}
-        initialTab={connectionMode}
+        isGuideVisible={isGuideVisible}
+        setIsGuideVisible={setIsGuideVisible}
+        connectionMode={connectionMode}
+        setConnectionMode={setConnectionMode}
         wifiFtpStatus={wifiFtpStatus}
-        themeVersion={themeVersion}
-        onSwitchConnectionMode={(mode) => setConnectionMode(mode)}
-        onClose={() => setIsGuideVisible(false)}
-      />
-
-      {/* Join Shared Team QR Session Modal */}
-      <JoinSessionModal
-        visible={isJoinModalVisible}
-        joining={joiningSession}
-        currentSession={activeSession}
-        androidBottomInset={androidBottomInset}
-        themeVersion={themeVersion}
+        isJoinModalVisible={isJoinModalVisible}
+        setIsJoinModalVisible={setIsJoinModalVisible}
+        joiningSession={joiningSession}
         onJoinCode={async (code) => {
           await joinSessionByCode(code);
         }}
-        onClose={() => setIsJoinModalVisible(false)}
-      />
-
-      {/* Multi-Session Switcher Modal */}
-      <SessionSwitcherModal
-        visible={isSessionSwitcherVisible}
-        sessions={sessions}
-        activeSessionId={activeSession?.id ?? null}
-        currentUserId={authUser?.id ?? null}
-        entitlements={entitlements}
-        isAuthenticated={Boolean(authUser)}
-        busy={isActionBusy}
-        androidBottomInset={androidBottomInset}
-        themeVersion={themeVersion}
+        isSessionSwitcherVisible={isSessionSwitcherVisible}
+        setIsSessionSwitcherVisible={setIsSessionSwitcherVisible}
         onSelectSession={(id) => void switchSession(id)}
         onCreateSession={async (name) => {
           await createNewSession(name);
@@ -1261,50 +1063,17 @@ export default function App() {
         onEndSession={async (id) => {
           await endSessionById(id);
         }}
-        onClose={() => setIsSessionSwitcherVisible(false)}
-      />
-
-      {/* Pro Custom Auto-End Session Schedule Modal */}
-      <SessionScheduleModal
-        visible={isScheduleModalVisible}
-        session={activeSession}
-        androidBottomInset={androidBottomInset}
+        isScheduleModalVisible={isScheduleModalVisible}
+        setIsScheduleModalVisible={setIsScheduleModalVisible}
         onSaveSchedule={updateSessionAutoEnd}
-        onClose={() => setIsScheduleModalVisible(false)}
-      />
-
-      {/* Phase 2 Studio Branding, Watermark, Album PIN & Live Analytics Modal */}
-      <SessionBrandingModal
-        visible={isBrandingModalVisible}
-        session={activeSession}
-        defaultStudioName={authUser?.studioName}
-        defaultContact={authUser?.phoneOrZalo}
-        androidBottomInset={androidBottomInset}
-        themeVersion={themeVersion}
+        isBrandingModalVisible={isBrandingModalVisible}
+        setIsBrandingModalVisible={setIsBrandingModalVisible}
         onSaveBranding={updateSessionBranding}
         onSavePhase3={updateSessionPhase3}
-        onShowToast={showToast}
-        onClose={() => setIsBrandingModalVisible(false)}
+        showToast={showToast}
+        loadingState={loadingState}
+        toast={toast}
       />
-
-      {/* Deleting Spinner Modal */}
-      <DeletingSpinnerModal visible={isDeletingPhotos} count={deletingCount} />
-
-      {/* Unified Fullscreen Loading Overlay (Google OAuth, Sign-out, Album Upload, Profile, End Session) */}
-      <FullscreenLoadingModal
-        visible={loadingState.visible}
-        title={loadingState.title}
-        subtitle={loadingState.subtitle}
-        icon={
-          loadingState.icon === 'google' ? (
-            <GoogleBrandIcon size={22} />
-          ) : undefined
-        }
-        themeVersion={themeVersion}
-      />
-
-      {/* Floating Toast Banner */}
-      <ToastBanner toast={toast} />
     </View>
   );
 }

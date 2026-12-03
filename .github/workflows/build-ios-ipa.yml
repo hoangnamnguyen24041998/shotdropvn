@@ -1,0 +1,134 @@
+name: Build & Distribute iOS IPA
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_notes:
+        description: 'Ghi chú phát hành iOS gửi lên Firebase App Distribution'
+        required: false
+        default: 'Bản build iOS tự động từ GitHub Actions'
+
+permissions:
+  contents: write
+
+jobs:
+  build-ios:
+    name: Build iOS Release IPA & Distribute
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'npm'
+          cache-dependency-path: 'mobile/package-lock.json'
+
+      - name: Install Mobile Dependencies
+        run: |
+          cd mobile
+          npm ci --prefer-offline --no-audit
+
+      - name: Read Current Version
+        run: |
+          VERSION=$(node -e "console.log(require('./mobile/app.json').expo.version)")
+          BUILD=$(node -e "console.log(require('./mobile/app.json').expo.ios.buildNumber)")
+          echo "VERSION=$VERSION" >> $GITHUB_ENV
+          echo "BUILD=$BUILD" >> $GITHUB_ENV
+
+      - name: Install CocoaPods
+        run: |
+          cd mobile/ios
+          pod install
+
+      - name: Check iOS Signing & Firebase Secrets
+        id: ios_secrets
+        env:
+          CERT_B64: ${{ secrets.IOS_P12_BASE64 }}
+          PROFILE_B64: ${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 }}
+          FIREBASE_CRED: ${{ secrets.FIREBASE_CREDENTIAL_FILE_CONTENT }}
+          FIREBASE_IOS_APP_ID: ${{ secrets.FIREBASE_IOS_APP_ID }}
+        run: |
+          if [ -n "$CERT_B64" ] && [ -n "$PROFILE_B64" ]; then
+            echo "can_sign=true" >> $GITHUB_OUTPUT
+          else
+            echo "can_sign=false" >> $GITHUB_OUTPUT
+            echo "::warning::IOS_P12_BASE64 / IOS_PROVISIONING_PROFILE_BASE64 not set. Building unsigned xcarchive only."
+          fi
+          if [ -n "$FIREBASE_CRED" ] && [ -n "$FIREBASE_IOS_APP_ID" ]; then
+            echo "can_distribute=true" >> $GITHUB_OUTPUT
+          else
+            echo "can_distribute=false" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Build iOS Archive (Unsigned if no P12)
+        if: steps.ios_secrets.outputs.can_sign != 'true'
+        run: |
+          cd mobile/ios
+          xcodebuild -workspace ShotDropVN.xcworkspace \
+            -scheme ShotDropVN \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath ../build/ShotDropVN.xcarchive \
+            CODE_SIGNING_ALLOWED=NO \
+            archive
+
+      - name: Import Certificate & Build Signed IPA
+        if: steps.ios_secrets.outputs.can_sign == 'true'
+        env:
+          IOS_P12_BASE64: ${{ secrets.IOS_P12_BASE64 }}
+          IOS_P12_PASSWORD: ${{ secrets.IOS_P12_PASSWORD }}
+          IOS_PROVISIONING_PROFILE_BASE64: ${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 }}
+        run: |
+          KEYCHAIN_PATH=$RUNNER_TEMP/app-signing.keychain-db
+          security create-keychain -p "temp-keychain" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "temp-keychain" "$KEYCHAIN_PATH"
+          echo "$IOS_P12_BASE64" | base64 --decode > $RUNNER_TEMP/cert.p12
+          security import $RUNNER_TEMP/cert.p12 -P "$IOS_P12_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
+          security list-keychain -d user -s "$KEYCHAIN_PATH"
+          mkdir -p ~/Library/MobileDevice/Provisioning\ Profiles
+          echo "$IOS_PROVISIONING_PROFILE_BASE64" | base64 --decode > ~/Library/MobileDevice/Provisioning\ Profiles/shotdrop.mobileprovision
+          cd mobile/ios
+          xcodebuild -workspace ShotDropVN.xcworkspace \
+            -scheme ShotDropVN \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath ../build/ShotDropVN.xcarchive \
+            archive
+          cat > $RUNNER_TEMP/ExportOptions.plist <<'EOF'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key>
+            <string>ad-hoc</string>
+            <key>signingStyle</key>
+            <string>manual</string>
+          </dict>
+          </plist>
+          EOF
+          xcodebuild -exportArchive \
+            -archivePath ../build/ShotDropVN.xcarchive \
+            -exportPath ../build/ipa \
+            -exportOptionsPlist $RUNNER_TEMP/ExportOptions.plist
+
+      - name: Upload iOS Artifact
+        if: steps.ios_secrets.outputs.can_sign == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ShotDropVN-v${{ env.VERSION }}-ios
+          path: mobile/build/ipa/*.ipa
+          retention-days: 30
+
+      - name: Distribute IPA to Firebase App Distribution
+        if: steps.ios_secrets.outputs.can_sign == 'true' && steps.ios_secrets.outputs.can_distribute == 'true'
+        uses: wzieba/Firebase-Distribution-Github-Action@v1
+        with:
+          appId: ${{ secrets.FIREBASE_IOS_APP_ID }}
+          serviceCredentialsFileContent: ${{ secrets.FIREBASE_CREDENTIAL_FILE_CONTENT }}
+          file: mobile/build/ipa/ShotDropVN.ipa
+          releaseNotes: ${{ github.event.inputs.release_notes || format('ShotDropVN iOS v{0} (Build {1}) - {2}', env.VERSION, env.BUILD, github.sha) }}
