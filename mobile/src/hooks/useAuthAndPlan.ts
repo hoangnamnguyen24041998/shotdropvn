@@ -15,6 +15,7 @@ import {
 } from '../lib/authHelpers';
 import { getBackendConfig } from '../config/backendConfig';
 import { getSupabaseClient, isSupabaseReady } from '../lib/supabase';
+import type { DispatchLoadingAction } from './useLoadingOverlay';
 import type {
   AuthFeedback,
   AuthUserSummary,
@@ -111,13 +112,16 @@ function buildFallbackSummary(authUser: User): AuthUserSummary {
 }
 
 export function useAuthAndPlan(options?: {
-  onShowToast?: (type: 'success' | 'error' | 'info', message: string) => void;
+  onShowToast?: (type: 'success' | 'error' | 'info', message: string, durationMs?: number) => void;
   onSignedOut?: () => void;
+  dispatchLoading?: DispatchLoadingAction;
 }) {
   const onShowToastRef = useRef(options?.onShowToast);
   onShowToastRef.current = options?.onShowToast;
   const onSignedOutRef = useRef(options?.onSignedOut);
   onSignedOutRef.current = options?.onSignedOut;
+  const dispatchLoadingRef = useRef(options?.dispatchLoading);
+  dispatchLoadingRef.current = options?.dispatchLoading;
   const signingOutRef = useRef(false);
   const lastOAuthUrlRef = useRef<string | null>(null);
   const [user, setUser] = useState<AuthUserSummary | null>(null);
@@ -145,14 +149,14 @@ export function useAuthAndPlan(options?: {
         feedbackTimerRef.current = null;
       }
       setAuthFeedback({ type, message });
-      const durationMs = type === 'error' ? 5000 : 2000;
+      const durationMs = type === 'error' ? 2200 : 1400;
       feedbackTimerRef.current = setTimeout(() => {
         feedbackTimerRef.current = null;
         setAuthFeedback((current) =>
           current?.message === message && current?.type === type ? null : current
         );
       }, durationMs);
-      onShowToastRef.current?.(type, message);
+      onShowToastRef.current?.(type, message, 1500);
     },
     []
   );
@@ -386,6 +390,12 @@ export function useAuthAndPlan(options?: {
       }
 
       setOauthLoading(true);
+      dispatchLoadingRef.current?.({
+        type: 'SHOW',
+        title: 'Đang đăng nhập Google...',
+        subtitle: 'Vui lòng hoàn tất xác thực trên trình duyệt',
+        icon: 'google',
+      });
       try {
         const client = getSupabaseClient();
         if (parsed.code) {
@@ -423,6 +433,7 @@ export function useAuthAndPlan(options?: {
         notifyAuth('error', mapAuthErrorMessage(err));
       } finally {
         setOauthLoading(false);
+        dispatchLoadingRef.current?.({ type: 'HIDE' });
       }
     },
     [applyAuthenticatedSession, notifyAuth]
@@ -800,6 +811,12 @@ export function useAuthAndPlan(options?: {
       }
       setOauthLoading(true);
       setAuthFeedback(null);
+      dispatchLoadingRef.current?.({
+        type: 'SHOW',
+        title: 'Đang đăng nhập Google...',
+        subtitle: 'Vui lòng hoàn tất xác thực trên trình duyệt',
+        icon: 'google',
+      });
       try {
         const cfg = getBackendConfig();
         const check = await isOAuthProviderEnabled(
@@ -860,6 +877,7 @@ export function useAuthAndPlan(options?: {
         return false;
       } finally {
         setOauthLoading(false);
+        dispatchLoadingRef.current?.({ type: 'HIDE' });
       }
     },
     [handleOAuthDeepLink, notifyAuth]
@@ -869,11 +887,16 @@ export function useAuthAndPlan(options?: {
     async (payload: ProfileUpdatePayload): Promise<boolean> => {
       if (!user || !isSupabaseReady()) return false;
       setAuthLoading(true);
+      dispatchLoadingRef.current?.({
+        type: 'SHOW',
+        title: 'Đang lưu hồ sơ...',
+        subtitle: 'Đang cập nhật thông tin tài khoản',
+      });
       try {
         const client = getSupabaseClient();
-        let uploadedAvatarUrl: string | null = null;
 
-        if (payload.avatarLocalUri) {
+        const uploadAvatarTask = async (): Promise<string | null> => {
+          if (!payload.avatarLocalUri) return null;
           const base64 = await FileSystem.readAsStringAsync(
             payload.avatarLocalUri,
             { encoding: FileSystem.EncodingType.Base64 }
@@ -886,16 +909,15 @@ export function useAuthAndPlan(options?: {
               upsert: true,
             });
           if (uploadError) {
-            notifyAuth('error', `Không tải được ảnh đại diện: ${uploadError.message}`);
-            return false;
+            throw new Error(`Không tải được ảnh đại diện: ${uploadError.message}`);
           }
           const { data: pubData } = client.storage
             .from('shotdrop_photos')
             .getPublicUrl(avatarPath);
-          uploadedAvatarUrl = pubData.publicUrl;
-        }
+          return pubData.publicUrl;
+        };
 
-        const { data, error } = await client.rpc('update_my_profile', {
+        const rpcProfileTask = client.rpc('update_my_profile', {
           p_display_name: payload.displayName?.trim() || null,
           p_username: payload.username
             ? sanitizeUsername(payload.username)
@@ -903,6 +925,13 @@ export function useAuthAndPlan(options?: {
           p_studio_name: payload.studioName?.trim() ?? null,
           p_phone_or_zalo: payload.phoneOrZalo?.trim() ?? null,
         });
+
+        const [uploadedAvatarUrl, profileRes] = await Promise.all([
+          uploadAvatarTask(),
+          rpcProfileTask,
+        ]);
+
+        const { data, error } = profileRes;
         if (error) {
           notifyAuth('error', mapAuthErrorMessage(error));
           return false;
@@ -917,7 +946,7 @@ export function useAuthAndPlan(options?: {
             notifyAuth('error', mapAuthErrorMessage(avatarRowErr));
             return false;
           }
-          await client.auth
+          void client.auth
             .updateUser({ data: { avatar_url: uploadedAvatarUrl } })
             .catch(() => undefined);
         }
@@ -960,6 +989,7 @@ export function useAuthAndPlan(options?: {
         return false;
       } finally {
         setAuthLoading(false);
+        dispatchLoadingRef.current?.({ type: 'HIDE' });
       }
     },
     [notifyAuth, user]
@@ -969,30 +999,34 @@ export function useAuthAndPlan(options?: {
     if (signingOutRef.current) return;
     signingOutRef.current = true;
     setSigningOut(true);
+    dispatchLoadingRef.current?.({
+      type: 'SHOW',
+      title: 'Đang đăng xuất...',
+      subtitle: 'Đang cập nhật lại tài khoản',
+    });
     try {
-      // Wait briefly so the centered loading modal paints smoothly before clearing storage & UI
-      const minOverlayDelay = new Promise<void>((resolve) =>
-        setTimeout(resolve, 260)
-      );
-      await persistTokensRef.current(null);
-      if (isSupabaseReady()) {
-        await getSupabaseClient()
-          .auth.signOut({ scope: 'local' })
-          .catch(() => undefined);
-      }
-      await minOverlayDelay;
+      const withTimeout = (p: Promise<unknown>, ms: number) =>
+        Promise.race([
+          p.catch(() => undefined),
+          new Promise<void>((resolve) => setTimeout(resolve, ms)),
+        ]);
+
+      await Promise.all([
+        withTimeout(persistTokensRef.current(null), 800),
+        isSupabaseReady()
+          ? withTimeout(getSupabaseClient().auth.signOut({ scope: 'local' }), 1000)
+          : Promise.resolve(),
+      ]);
 
       clearAuthFeedback();
       setUser(null);
       setEntitlements(DEFAULT_FREE_ENTITLEMENTS);
       onSignedOutRef.current?.();
-
-      // Let the settled guest layout commit behind the dimmed overlay before dismissing
-      await new Promise<void>((resolve) => setTimeout(resolve, 60));
-      onShowToastRef.current?.('info', 'Đã đăng xuất tài khoản.');
+      onShowToastRef.current?.('info', 'Đã đăng xuất tài khoản.', 1500);
     } finally {
       setSigningOut(false);
       signingOutRef.current = false;
+      dispatchLoadingRef.current?.({ type: 'HIDE' });
     }
   }, [clearAuthFeedback]);
 

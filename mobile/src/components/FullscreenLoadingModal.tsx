@@ -1,7 +1,6 @@
 import React, { useMemo } from 'react';
 import {
   ActivityIndicator,
-  Modal,
   StyleSheet,
   Text,
   View,
@@ -17,7 +16,8 @@ interface FullscreenLoadingModalProps {
 }
 
 /**
- * Fullscreen blocking loading overlay for OAuth and account transitions.
+ * Fullscreen blocking loading overlay rendered as a root View so native iOS/Android
+ * pickers and auth sheets never block or swallow its presentation.
  */
 export const FullscreenLoadingModal: React.FC<FullscreenLoadingModalProps> = ({
   visible,
@@ -28,37 +28,39 @@ export const FullscreenLoadingModal: React.FC<FullscreenLoadingModalProps> = ({
 }) => {
   const styles = useMemo(() => createStyles(), [themeVersion]);
 
+  if (!visible) return null;
+
   return (
-    <Modal
-      visible={visible}
-      transparent
-      animationType="fade"
-      statusBarTranslucent
+    <View
+      style={styles.overlay}
+      pointerEvents="auto"
       accessibilityViewIsModal
+      accessibilityRole="progressbar"
+      accessibilityLabel={title}
+      accessibilityLiveRegion="polite"
     >
-      <View
-        style={styles.overlay}
-        accessibilityRole="progressbar"
-        accessibilityLabel={title}
-        accessibilityLiveRegion="polite"
-      >
-        <View style={styles.card}>
-          <View style={styles.indicatorRow}>
-            {icon ? <View style={styles.iconBadge}>{icon}</View> : null}
-            <ActivityIndicator size="large" color={colors.accent} />
-          </View>
-          <Text style={styles.title}>{title}</Text>
-          {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
+      <View style={styles.card}>
+        <View style={styles.indicatorRow}>
+          {icon ? <View style={styles.iconBadge}>{icon}</View> : null}
+          <ActivityIndicator size="large" color={colors.accent} />
         </View>
+        <Text style={styles.title}>{title}</Text>
+        {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
       </View>
-    </Modal>
+    </View>
   );
 };
 
 function createStyles() {
   return StyleSheet.create({
     overlay: {
-      flex: 1,
+      position: 'absolute',
+      top: 0,
+      left: 0,
+      right: 0,
+      bottom: 0,
+      zIndex: 9999,
+      elevation: 99,
       backgroundColor: colors.scrimStrong,
       alignItems: 'center',
       justifyContent: 'center',

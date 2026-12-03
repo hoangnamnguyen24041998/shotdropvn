@@ -685,25 +685,8 @@ const supabaseAdapter: StorageBackendAdapter = {
 
     if (isSupabaseReady()) {
       const client = getSupabaseClient();
-      const [{ data: childFiles }, { data: thumbFiles }] = await Promise.all([
-        client.storage.from(storageBucket).list(sessionId, { limit: 1000 }),
-        client.storage
-          .from(storageBucket)
-          .list(`${sessionId}/thumbs`, { limit: 1000 }),
-      ]);
-      const paths = [
-        ...(childFiles ?? [])
-          .filter((c) => Boolean(c.name) && Boolean(c.id))
-          .map((c) => `${sessionId}/${c.name}`),
-        ...(thumbFiles ?? [])
-          .filter((c) => Boolean(c.name) && Boolean(c.id))
-          .map((c) => `${sessionId}/thumbs/${c.name}`),
-      ];
-      for (let i = 0; i < paths.length; i += 100) {
-        const chunk = paths.slice(i, i + 100);
-        await client.storage.from(storageBucket).remove(chunk);
-      }
 
+      // Delete DB records first so Web/Mobile immediately reflect session termination
       const { error: photosDelErr } = await client
         .from(photosTable)
         .delete()
@@ -719,9 +702,35 @@ const supabaseAdapter: StorageBackendAdapter = {
       if (sessDelErr) {
         throw new Error(`Lỗi xoá phiên chụp: ${sessDelErr.message}`);
       }
+
+      // Clean up Storage objects in parallel in the background without blocking UI
+      void Promise.all([
+        client.storage.from(storageBucket).list(sessionId, { limit: 1000 }),
+        client.storage
+          .from(storageBucket)
+          .list(`${sessionId}/thumbs`, { limit: 1000 }),
+      ])
+        .then(async ([{ data: childFiles }, { data: thumbFiles }]) => {
+          const paths = [
+            ...(childFiles ?? [])
+              .filter((c) => Boolean(c.name) && Boolean(c.id))
+              .map((c) => `${sessionId}/${c.name}`),
+            ...(thumbFiles ?? [])
+              .filter((c) => Boolean(c.name) && Boolean(c.id))
+              .map((c) => `${sessionId}/thumbs/${c.name}`),
+          ];
+          const chunks: Promise<unknown>[] = [];
+          for (let i = 0; i < paths.length; i += 100) {
+            chunks.push(
+              client.storage.from(storageBucket).remove(paths.slice(i, i + 100))
+            );
+          }
+          await Promise.all(chunks);
+        })
+        .catch(() => undefined);
     }
 
-    await fetchWithTimeout(`${cfg.webOrigin}/api/sync`, {
+    void fetchWithTimeout(`${cfg.webOrigin}/api/sync`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({

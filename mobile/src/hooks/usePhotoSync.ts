@@ -147,6 +147,7 @@ interface UsePhotoSyncOptions {
   setUsbCameraStatus: React.Dispatch<React.SetStateAction<UsbCameraStatus>>;
   maxPhotosPerSession?: number | null;
   onOpenProUpgrade?: () => void;
+  dispatchLoading?: (action: { type: 'SHOW'; title: string; subtitle?: string } | { type: 'HIDE' }) => void;
 }
 
 export function usePhotoSync({
@@ -161,9 +162,12 @@ export function usePhotoSync({
   setUsbCameraStatus,
   maxPhotosPerSession = null,
   onOpenProUpgrade,
+  dispatchLoading,
 }: UsePhotoSyncOptions) {
   const onShowToastRef = useRef(onShowToast);
   onShowToastRef.current = onShowToast;
+  const dispatchLoadingRef = useRef(dispatchLoading);
+  dispatchLoadingRef.current = dispatchLoading;
   const maxPhotosRef = useRef<number | null>(maxPhotosPerSession);
   maxPhotosRef.current = maxPhotosPerSession;
   const onOpenProUpgradeRef = useRef(onOpenProUpgrade);
@@ -918,10 +922,16 @@ export function usePhotoSync({
       }
 
       setIsImportingPhonePhotos(true);
+      dispatchLoadingRef.current?.({
+        type: 'SHOW',
+        title: 'Đang tải ảnh lên...',
+        subtitle: 'Đang xử lý ảnh bạn vừa chọn từ thư viện',
+      });
       try {
         await uploadPhotosBatch(pickedItems);
       } finally {
         setIsImportingPhonePhotos(false);
+        dispatchLoadingRef.current?.({ type: 'HIDE' });
       }
     } catch (err) {
       const msg =

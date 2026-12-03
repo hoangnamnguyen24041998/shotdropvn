@@ -12,6 +12,7 @@ import type {
   OAuthProviderId,
   UserEntitlements,
 } from '../types';
+import type { DispatchLoadingAction } from './useLoadingOverlay';
 
 export type SheetScreen =
   | 'menu'
@@ -53,6 +54,7 @@ export interface UseUserMenuControllerParams {
   onApplyOtaUpdate: () => void;
   onCheckStoreUpdate?: () => void;
   onCompleteStoreUpdate?: () => void;
+  onDispatchLoading?: DispatchLoadingAction;
   onClose: () => void;
 }
 
@@ -89,6 +91,7 @@ export function useUserMenuController(params: UseUserMenuControllerParams) {
     onApplyOtaUpdate,
     onCheckStoreUpdate,
     onCompleteStoreUpdate,
+    onDispatchLoading,
     onClose,
   } = params;
 
@@ -259,30 +262,41 @@ export function useUserMenuController(params: UseUserMenuControllerParams) {
   }, [onClearFeedback, user]);
 
   const handlePickAvatar = useCallback(() => {
-    void pickMedia({
-      mediaType: 'photo',
-      selectionLimit: 1,
-      cropping: true,
-      cropWidth: 512,
-      cropHeight: 512,
-      freeStyleCropEnabled: false,
-      cropperCircleOverlay: true,
-      cropperToolbarTitle: 'Chọn ảnh đại diện',
-      cropperChooseText: 'Chọn',
-      cropperCancelText: 'Huỷ',
-      quality: 0.85,
-      forceJpg: true,
-    }).then((result) => {
-      if (result.errorMessage) {
-        Alert.alert('Lỗi chọn ảnh đại diện', result.errorMessage);
-        return;
+    void (async () => {
+      try {
+        const result = await pickMedia({
+          mediaType: 'photo',
+          selectionLimit: 1,
+          cropping: true,
+          cropWidth: 512,
+          cropHeight: 512,
+          freeStyleCropEnabled: false,
+          cropperCircleOverlay: true,
+          cropperToolbarTitle: 'Chọn ảnh đại diện',
+          cropperChooseText: 'Chọn',
+          cropperCancelText: 'Huỷ',
+          quality: 0.85,
+          forceJpg: true,
+        });
+        if (result.errorMessage) {
+          Alert.alert('Lỗi chọn ảnh đại diện', result.errorMessage);
+          return;
+        }
+        const picked = result.assets[0];
+        if (!result.didCancel && picked?.uri) {
+          onDispatchLoading?.({
+            type: 'SHOW',
+            title: 'Đang cập nhật ảnh đại diện...',
+            subtitle: 'Đang chuẩn bị ảnh mới cho hồ sơ',
+          });
+          await new Promise<void>((resolve) => setTimeout(resolve, 180));
+          setEditAvatarUri(picked.uri);
+        }
+      } finally {
+        onDispatchLoading?.({ type: 'HIDE' });
       }
-      const picked = result.assets[0];
-      if (!result.didCancel && picked?.uri) {
-        setEditAvatarUri(picked.uri);
-      }
-    });
-  }, []);
+    })();
+  }, [onDispatchLoading]);
 
   const openProUpgrade = useCallback(() => {
     onClearFeedback();
