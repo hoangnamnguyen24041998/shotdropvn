@@ -34,10 +34,8 @@ export const FullscreenLoadingModal: React.FC<FullscreenLoadingModalProps> = ({
     <View
       style={styles.overlay}
       pointerEvents="auto"
-      accessibilityViewIsModal
       accessibilityRole="progressbar"
       accessibilityLabel={title}
-      accessibilityLiveRegion="polite"
     >
       <View style={styles.card}>
         <View style={styles.indicatorRow}>

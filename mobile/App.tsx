@@ -1,6 +1,7 @@
 import './src/lib/suppressWarnings';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Alert,
   FlatList,
   Platform,
   Pressable,
@@ -56,7 +57,102 @@ export const APP_BUILD = 40;
 
 const photoKeyExtractor = (item: LocalPhotoItem) => item.id;
 
+class AppErrorBoundary extends React.Component<
+  { children: React.ReactNode },
+  { errorMessage: string | null }
+> {
+  state = { errorMessage: null as string | null };
+
+  static getDerivedStateFromError(error: unknown) {
+    return {
+      errorMessage:
+        error instanceof Error ? error.message : 'Đã xảy ra lỗi không mong muốn.',
+    };
+  }
+
+  componentDidCatch(error: unknown) {
+    console.warn('[ShotDropVN] Caught UI error:', error);
+  }
+
+  render() {
+    if (this.state.errorMessage) {
+      return (
+        <View
+          style={{
+            flex: 1,
+            backgroundColor: '#F7F7F5',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 24,
+            gap: 12,
+          }}
+        >
+          <Text style={{ fontSize: 17, fontWeight: '700', color: '#111110' }}>
+            Ứng dụng gặp sự cố tạm thời
+          </Text>
+          <Text
+            style={{
+              fontSize: 13,
+              color: '#57534E',
+              textAlign: 'center',
+              lineHeight: 19,
+            }}
+          >
+            {this.state.errorMessage}
+          </Text>
+          <Pressable
+            onPress={() => this.setState({ errorMessage: null })}
+            style={{
+              marginTop: 8,
+              paddingHorizontal: 20,
+              paddingVertical: 11,
+              borderRadius: 999,
+              backgroundColor: '#111110',
+            }}
+          >
+            <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 14 }}>
+              Thử lại
+            </Text>
+          </Pressable>
+        </View>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 export default function App() {
+  return (
+    <AppErrorBoundary>
+      <AppRoot />
+    </AppErrorBoundary>
+  );
+}
+
+function AppRoot() {
+  useEffect(() => {
+    const globalWithErrorUtils = globalThis as unknown as {
+      ErrorUtils?: {
+        getGlobalHandler?: () => ((err: unknown, isFatal?: boolean) => void) | undefined;
+        setGlobalHandler?: (fn: (err: unknown, isFatal?: boolean) => void) => void;
+      };
+    };
+    const errorUtils = globalWithErrorUtils.ErrorUtils;
+    if (!errorUtils?.setGlobalHandler) return;
+    const prev = errorUtils.getGlobalHandler?.();
+    errorUtils.setGlobalHandler((err, isFatal) => {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.warn('[ShotDropVN] Global JS error:', msg, { isFatal });
+      if (isFatal) {
+        Alert.alert('Lỗi xử lý', msg || 'Đã xảy ra lỗi ngoài ý muốn.');
+        return;
+      }
+      prev?.(err, isFatal);
+    });
+    return () => {
+      if (prev) errorUtils.setGlobalHandler?.(prev);
+    };
+  }, []);
   const {
     themePref,
     themeVersion,
@@ -255,7 +351,6 @@ export default function App() {
     longPressedPhotoId,
     setLongPressedPhotoId,
     uploading,
-    isImportingPhonePhotos,
     isDeletingPhotos,
     deletingCount,
     failedWifiCount,

@@ -201,8 +201,6 @@ export function usePhotoSync({
   const [uploadTick, setUploadTick] = useState<number>(0);
 
   const [selectedPhotoIds, setSelectedPhotoIds] = useState<string[]>([]);
-  const [isImportingPhonePhotos, setIsImportingPhonePhotos] =
-    useState<boolean>(false);
   const uploadedPhotoIds = useMemo(
     () =>
       recentPhotos
@@ -759,7 +757,7 @@ export function usePhotoSync({
           }
         };
 
-        const UPLOAD_CONCURRENCY = 3;
+        const UPLOAD_CONCURRENCY = 2;
         let nextIndex = 0;
         const workerCount = Math.min(UPLOAD_CONCURRENCY, workQueue.length);
         const runWorker = async () => {
@@ -962,7 +960,9 @@ export function usePhotoSync({
         return;
       }
 
-      setIsImportingPhonePhotos(true);
+      // Let iOS PHPickerViewController / Android picker finish dismissing before mounting overlay & grid updates
+      await new Promise<void>((resolve) => setTimeout(resolve, 150));
+
       dispatchLoadingRef.current?.({
         type: 'SHOW',
         title: 'Đang chuẩn bị ảnh...',
@@ -970,10 +970,12 @@ export function usePhotoSync({
       });
       try {
         // Enqueue into background upload queue and return immediately for Optimistic UI
-        void uploadPhotosBatch(pickedItems);
-        await new Promise<void>((resolve) => setTimeout(resolve, 160));
+        void uploadPhotosBatch(pickedItems).catch((err) => {
+          const msg = err instanceof Error ? err.message : String(err);
+          onShowToastRef.current('error', `Lỗi đẩy ảnh: ${msg}`);
+        });
+        await new Promise<void>((resolve) => setTimeout(resolve, 180));
       } finally {
-        setIsImportingPhonePhotos(false);
         dispatchLoadingRef.current?.({ type: 'HIDE' });
       }
     } catch (err) {
@@ -1678,7 +1680,6 @@ export function usePhotoSync({
     longPressedPhotoId,
     setLongPressedPhotoId,
     uploading,
-    isImportingPhonePhotos,
     isDeletingPhotos,
     deletingCount,
     failedWifiCount: failedWifiPhotos.length,
