@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Dimensions,
   Platform,
@@ -19,6 +19,73 @@ export type ConnectionMode = 'otg' | 'wifi';
 export type CanonModelOption = 'r5_r6_5d4' | 'dslr_no_ftp' | 'r8_r10_r50';
 
 const CAMERA_MODEL_PREF_FILE = 'shotdrop_camera_model_pref.json';
+
+interface ModelChipButtonProps {
+  model: (typeof CAMERA_MODELS)[number];
+  isSelected: boolean;
+  guideStyles: ReturnType<typeof createGuideStyles>;
+  onSelect: (id: CanonModelOption) => void;
+}
+
+const ModelChipButton = memo(function ModelChipButton({
+  model,
+  isSelected,
+  guideStyles,
+  onSelect,
+}: ModelChipButtonProps) {
+  const handlePress = useCallback(() => {
+    onSelect(model.id);
+  }, [model.id, onSelect]);
+
+  const chipStyle = useCallback(
+    ({ pressed }: { pressed: boolean }) => [
+      guideStyles.modelChip,
+      isSelected && guideStyles.modelChipActive,
+      pressed && guideStyles.btnPressed,
+    ],
+    [guideStyles, isSelected]
+  );
+
+  return (
+    <Pressable
+      onPress={handlePress}
+      accessibilityRole="radio"
+      accessibilityState={{ selected: isSelected }}
+      style={chipStyle}
+    >
+      <Text
+        style={[
+          guideStyles.modelChipLabel,
+          isSelected && guideStyles.modelChipLabelActive,
+        ]}
+        numberOfLines={1}
+      >
+        {model.label}
+      </Text>
+      <View
+        style={[
+          guideStyles.modelTagPill,
+          model.supportsDirectFtp
+            ? guideStyles.modelTagOk
+            : guideStyles.modelTagMuted,
+          isSelected && guideStyles.modelTagPillOnActive,
+        ]}
+      >
+        <Text
+          style={[
+            guideStyles.modelTagText,
+            model.supportsDirectFtp
+              ? guideStyles.modelTagTextOk
+              : guideStyles.modelTagTextMuted,
+            isSelected && guideStyles.modelTagTextOnActive,
+          ]}
+        >
+          {model.tag}
+        </Text>
+      </View>
+    </Pressable>
+  );
+});
 
 interface GuideStep {
   title: string;
@@ -295,7 +362,7 @@ export const ConnectionGuideModal: React.FC<ConnectionGuideModalProps> = ({
     };
   }, [visible]);
 
-  const handleSelectModel = (modelId: CanonModelOption) => {
+  const handleSelectModel = useCallback((modelId: CanonModelOption) => {
     setSelectedModel(modelId);
     const prefPath = `${FileSystem.documentDirectory ?? ''}${CAMERA_MODEL_PREF_FILE}`;
     if (prefPath) {
@@ -304,7 +371,10 @@ export const ConnectionGuideModal: React.FC<ConnectionGuideModalProps> = ({
         JSON.stringify({ model: modelId })
       ).catch(() => {});
     }
-  };
+  }, []);
+
+  const handleSelectOtgTab = useCallback(() => setActiveTab('otg'), []);
+  const handleSelectWifiTab = useCallback(() => setActiveTab('wifi'), []);
 
   const { banner, steps } = getGuideContent(
     selectedModel,
@@ -312,10 +382,23 @@ export const ConnectionGuideModal: React.FC<ConnectionGuideModalProps> = ({
     wifiFtpStatus
   );
 
-  const handleQuickSwitchToOtg = () => {
+  const handleQuickSwitchToOtg = useCallback(() => {
     setActiveTab('otg');
     onSwitchConnectionMode?.('otg');
-  };
+  }, [onSwitchConnectionMode]);
+
+  const sheetContentStyle = useMemo(
+    () => [
+      guideStyles.sheet,
+      {
+        paddingBottom:
+          Platform.OS === 'android'
+            ? Math.max(24, androidBottomInset + 12)
+            : spacing.xl,
+      },
+    ],
+    [androidBottomInset, guideStyles.sheet]
+  );
 
   return (
     <AppDragSheet
@@ -323,15 +406,7 @@ export const ConnectionGuideModal: React.FC<ConnectionGuideModalProps> = ({
       onClose={onClose}
       snapPoints={GUIDE_SNAP_POINTS}
       initialSnapIndex={1}
-      contentContainerStyle={[
-        guideStyles.sheet,
-        {
-          paddingBottom:
-            Platform.OS === 'android'
-              ? Math.max(24, androidBottomInset + 12)
-              : spacing.xl,
-        },
-      ]}
+      contentContainerStyle={sheetContentStyle}
     >
           <View style={guideStyles.headerRow}>
             <View style={guideStyles.headerTitleCol}>
@@ -359,60 +434,22 @@ export const ConnectionGuideModal: React.FC<ConnectionGuideModalProps> = ({
           <View style={guideStyles.modelSection}>
             <Text style={guideStyles.modelSectionLabel}>DÒNG MÁY CANON</Text>
             <View style={guideStyles.modelChipGrid}>
-              {CAMERA_MODELS.map((model) => {
-                const isSelected = selectedModel === model.id;
-                return (
-                  <Pressable
-                    key={model.id}
-                    onPress={() => handleSelectModel(model.id)}
-                    accessibilityRole="radio"
-                    accessibilityState={{ selected: isSelected }}
-                    style={({ pressed }) => [
-                      guideStyles.modelChip,
-                      isSelected && guideStyles.modelChipActive,
-                      pressed && guideStyles.btnPressed,
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        guideStyles.modelChipLabel,
-                        isSelected && guideStyles.modelChipLabelActive,
-                      ]}
-                      numberOfLines={1}
-                    >
-                      {model.label}
-                    </Text>
-                    <View
-                      style={[
-                        guideStyles.modelTagPill,
-                        model.supportsDirectFtp
-                          ? guideStyles.modelTagOk
-                          : guideStyles.modelTagMuted,
-                        isSelected && guideStyles.modelTagPillOnActive,
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          guideStyles.modelTagText,
-                          model.supportsDirectFtp
-                            ? guideStyles.modelTagTextOk
-                            : guideStyles.modelTagTextMuted,
-                          isSelected && guideStyles.modelTagTextOnActive,
-                        ]}
-                      >
-                        {model.tag}
-                      </Text>
-                    </View>
-                  </Pressable>
-                );
-              })}
+              {CAMERA_MODELS.map((model) => (
+                <ModelChipButton
+                  key={model.id}
+                  model={model}
+                  isSelected={selectedModel === model.id}
+                  guideStyles={guideStyles}
+                  onSelect={handleSelectModel}
+                />
+              ))}
             </View>
           </View>
 
           {/* Mode Tabs */}
           <View style={guideStyles.tabRow}>
             <Pressable
-              onPress={() => setActiveTab('otg')}
+              onPress={handleSelectOtgTab}
               accessibilityRole="tab"
               accessibilityState={{ selected: activeTab === 'otg' }}
               style={[
@@ -437,7 +474,7 @@ export const ConnectionGuideModal: React.FC<ConnectionGuideModalProps> = ({
             </Pressable>
 
             <Pressable
-              onPress={() => setActiveTab('wifi')}
+              onPress={handleSelectWifiTab}
               accessibilityRole="tab"
               accessibilityState={{ selected: activeTab === 'wifi' }}
               style={[

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -121,7 +121,7 @@ export const QrStudioDeck: React.FC<QrStudioDeckProps> = ({
     ? (activeSession.pairing_code || activeSession.qr_code_hash).toUpperCase()
     : '';
 
-  const handleShareQrLink = async () => {
+  const handleShareQrLink = useCallback(async () => {
     if (!activeSession) return;
     try {
       await Share.share({
@@ -132,9 +132,9 @@ export const QrStudioDeck: React.FC<QrStudioDeckProps> = ({
     } catch {
       // Ignore share cancel
     }
-  };
+  }, [activeSession, guestUrl]);
 
-  const handleCopyTeamCode = async () => {
+  const handleCopyTeamCode = useCallback(async () => {
     if (!activeSession || !teamCode) return;
     const result = await copyTextToClipboard(
       teamCode,
@@ -146,9 +146,9 @@ export const QrStudioDeck: React.FC<QrStudioDeckProps> = ({
       copyTimerRef.current = setTimeout(() => setCopiedCode(false), 1800);
       onCopySuccess?.(`Đã sao chép mã Team: ${teamCode}`);
     }
-  };
+  }, [activeSession, onCopySuccess, teamCode]);
 
-  const handleInviteTeammate = async () => {
+  const handleInviteTeammate = useCallback(async () => {
     if (!activeSession || !teamCode) return;
     try {
       await Share.share({
@@ -161,7 +161,24 @@ export const QrStudioDeck: React.FC<QrStudioDeckProps> = ({
     } catch {
       // Ignore share cancel
     }
-  };
+  }, [activeSession, guestUrl, teamCode]);
+
+  const onCopyTeamCodePress = useCallback(() => {
+    void handleCopyTeamCode();
+  }, [handleCopyTeamCode]);
+
+  const onInviteTeammatePress = useCallback(() => {
+    void handleInviteTeammate();
+  }, [handleInviteTeammate]);
+
+  const onShareQrLinkPress = useCallback(() => {
+    void handleShareQrLink();
+  }, [handleShareQrLink]);
+
+  const pulsingBannerStyle = useMemo(
+    () => [styles.pulsingBanner, { opacity: pulseAnim }],
+    [pulseAnim]
+  );
 
   const handlePressEndOrLeave = () => {
     if (!activeSession) return;
@@ -251,7 +268,7 @@ export const QrStudioDeck: React.FC<QrStudioDeckProps> = ({
             ]}
           >
             <Pressable
-              onPress={() => void handleCopyTeamCode()}
+              onPress={onCopyTeamCodePress}
               disabled={locked}
               hitSlop={4}
               accessibilityRole="button"
@@ -281,7 +298,7 @@ export const QrStudioDeck: React.FC<QrStudioDeckProps> = ({
 
             <View style={deckLocalStyles.teamCodeActionsRow}>
               <Pressable
-                onPress={() => void handleInviteTeammate()}
+                onPress={onInviteTeammatePress}
                 disabled={locked}
                 hitSlop={6}
                 accessibilityRole="button"
@@ -334,9 +351,7 @@ export const QrStudioDeck: React.FC<QrStudioDeckProps> = ({
           </View>
 
           {/* Pulsing Live Sync Banner */}
-          <Animated.View
-            style={[styles.pulsingBanner, { opacity: pulseAnim }]}
-          >
+          <Animated.View style={pulsingBannerStyle}>
             <View style={styles.dotLive} />
             <Text style={styles.pulsingBannerText}>
               {isCollaborator
@@ -539,7 +554,7 @@ export const QrStudioDeck: React.FC<QrStudioDeckProps> = ({
 
           <View style={styles.sessionActionRow}>
             <Pressable
-              onPress={() => void handleShareQrLink()}
+              onPress={onShareQrLinkPress}
               disabled={locked}
               accessibilityRole="button"
               accessibilityLabel="Chia sẻ đường dẫn nhận ảnh"

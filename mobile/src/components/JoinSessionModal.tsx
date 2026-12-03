@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -87,7 +87,7 @@ export const JoinSessionModal: React.FC<JoinSessionModalProps> = ({
     }
   };
 
-  const handleSubmit = async () => {
+  const handleSubmit = useCallback(async () => {
     if (joining) return;
     setTouched(true);
     if (!isValidJoinCodeCandidate(rawCode)) {
@@ -109,7 +109,38 @@ export const JoinSessionModal: React.FC<JoinSessionModalProps> = ({
           : 'Không kết nối được phiên chụp. Vui lòng kiểm tra lại mã.';
       setErrorMessage(msg);
     }
-  };
+  }, [joining, onClose, onJoinCode, rawCode]);
+
+  const handleCloseGuard = useCallback(() => {
+    if (!joining) onClose();
+  }, [joining, onClose]);
+
+  const handleCardPress = useCallback(
+    (e: { stopPropagation: () => void }) => e.stopPropagation(),
+    []
+  );
+
+  const handleInputFocus = useCallback(() => setFocused(true), []);
+
+  const handleSubmitEditing = useCallback(() => {
+    void handleSubmit();
+  }, [handleSubmit]);
+
+  const handleClearRawCode = useCallback(() => {
+    setRawCode('');
+    setErrorMessage(null);
+    inputRef.current?.focus();
+  }, []);
+
+  const sheetCardStyle = useMemo(
+    () => [
+      modalStyles.sheetCard,
+      Platform.OS === 'android'
+        ? { paddingBottom: Math.max(24, androidBottomInset + 16) }
+        : undefined,
+    ],
+    [androidBottomInset]
+  );
 
   return (
     <Modal
@@ -117,9 +148,7 @@ export const JoinSessionModal: React.FC<JoinSessionModalProps> = ({
       transparent
       animationType="fade"
       statusBarTranslucent
-      onRequestClose={() => {
-        if (!joining) onClose();
-      }}
+      onRequestClose={handleCloseGuard}
     >
       <KeyboardAvoidingView
         style={modalStyles.keyboardAvoid}
@@ -127,21 +156,11 @@ export const JoinSessionModal: React.FC<JoinSessionModalProps> = ({
       >
         <Pressable
           style={modalStyles.backdrop}
-          onPress={() => {
-            if (!joining) onClose();
-          }}
+          onPress={handleCloseGuard}
           accessibilityRole="button"
           accessibilityLabel="Đóng hộp thoại tham gia phiên Team"
         >
-          <Pressable
-            style={[
-              modalStyles.sheetCard,
-              Platform.OS === 'android'
-                ? { paddingBottom: Math.max(24, androidBottomInset + 16) }
-                : undefined,
-            ]}
-            onPress={(e) => e.stopPropagation()}
-          >
+          <Pressable style={sheetCardStyle} onPress={handleCardPress}>
             <View style={modalStyles.handleBar} />
 
             {/* Header */}
@@ -224,9 +243,9 @@ export const JoinSessionModal: React.FC<JoinSessionModalProps> = ({
                     ref={inputRef}
                     value={rawCode}
                     onChangeText={handleChangeCode}
-                    onFocus={() => setFocused(true)}
+                    onFocus={handleInputFocus}
                     onBlur={handleBlur}
-                    onSubmitEditing={() => void handleSubmit()}
+                    onSubmitEditing={handleSubmitEditing}
                     editable={!joining}
                     placeholder="VD: K7M9P2 hoặc dán link /s/..."
                     placeholderTextColor={colors.textMuted}
@@ -241,11 +260,7 @@ export const JoinSessionModal: React.FC<JoinSessionModalProps> = ({
 
                   {rawCode.length > 0 && !joining && (
                     <Pressable
-                      onPress={() => {
-                        setRawCode('');
-                        setErrorMessage(null);
-                        inputRef.current?.focus();
-                      }}
+                      onPress={handleClearRawCode}
                       hitSlop={10}
                       accessibilityRole="button"
                       accessibilityLabel="Xoá mã vừa nhập"
@@ -332,7 +347,7 @@ export const JoinSessionModal: React.FC<JoinSessionModalProps> = ({
               </Pressable>
 
               <Pressable
-                onPress={() => void handleSubmit()}
+                onPress={handleSubmitEditing}
                 disabled={joining || (!isCandidateValid && touched && !rawCode.trim())}
                 accessibilityRole="button"
                 accessibilityLabel="Tham gia phiên chụp chung và đẩy ảnh vào QR"

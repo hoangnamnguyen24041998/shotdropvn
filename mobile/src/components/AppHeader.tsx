@@ -1,9 +1,40 @@
-import React from 'react';
-import { Image, Platform, Pressable, Text, View } from 'react-native';
+import React, { useCallback, useMemo } from 'react';
+import { Image, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { BackArrowIcon, UserProfileIcon } from './Icons';
 import { APP_TAB_ROUTES, type AppTabRoute } from '../navigation/routes';
 import { styles } from '../styles/appStyles';
 import { colors, radii } from '../theme/tokens';
+
+const localStyles = StyleSheet.create({
+  backBtn: {
+    width: 40,
+    height: 40,
+    marginLeft: -8,
+    borderRadius: radii.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  subTitle: {
+    flex: 1,
+    fontSize: 17,
+    fontWeight: '700',
+    letterSpacing: -0.2,
+  },
+  subTitleIos: {
+    textAlign: 'center',
+    marginLeft: 0,
+  },
+  subTitleAndroid: {
+    textAlign: 'left',
+    marginLeft: 4,
+  },
+  iosSpacer: {
+    width: 32,
+  },
+  liveBadge: {
+    borderWidth: 1,
+  },
+});
 import type {
   ActiveSession,
   AuthUserSummary,
@@ -48,10 +79,76 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   const initial = authUser?.displayName?.trim().charAt(0).toUpperCase() || '';
   const routeMeta = APP_TAB_ROUTES[activeTab];
   const isCameraConnected = usbCameraStatus.connected || wifiFtpRunning;
+  const isIos = Platform.OS === 'ios';
+
+  const backBtnStyle = useCallback(
+    ({ pressed }: { pressed: boolean }) => [
+      localStyles.backBtn,
+      pressed && styles.subtlePressed,
+    ],
+    []
+  );
+
+  const subTitleStyle = useMemo(
+    () => [
+      localStyles.subTitle,
+      isIos ? localStyles.subTitleIos : localStyles.subTitleAndroid,
+      { color: colors.textPrimary },
+    ],
+    [isIos]
+  );
+
+  const liveBadgeStyle = useMemo(
+    () => [
+      styles.versionBadge,
+      isCameraConnected && [
+        localStyles.liveBadge,
+        {
+          backgroundColor: colors.liveSoft,
+          borderColor: colors.liveBorder,
+        },
+      ],
+    ],
+    [isCameraConnected]
+  );
+
+  const liveBadgeTextStyle = useMemo(
+    () => [
+      styles.versionBadgeText,
+      isCameraConnected && { color: colors.liveDark },
+    ],
+    [isCameraConnected]
+  );
+
+  const proBadgeStyle = useMemo(
+    () => [
+      styles.versionBadge,
+      isPro && {
+        backgroundColor: colors.liveSoft,
+        borderColor: colors.liveBorder,
+      },
+    ],
+    [isPro]
+  );
+
+  const proBadgeTextStyle = useMemo(
+    () => [styles.versionBadgeText, isPro && { color: colors.liveDark }],
+    [isPro]
+  );
+
+  const settingsBtnStyle = useCallback(
+    ({ pressed }: { pressed: boolean }) => [
+      styles.headerSettingsBtn,
+      Boolean(authUser) && styles.headerSettingsBtnSignedIn,
+      Boolean(authUser) && isPro && styles.headerSettingsBtnPro,
+      busy && styles.btnDisabled,
+      pressed && styles.subtlePressed,
+    ],
+    [authUser, busy, isPro]
+  );
 
   // Single unified header when inside a sub-screen (never renders a second stacked header)
   if (subHeader) {
-    const isIos = Platform.OS === 'ios';
     return (
       <View style={styles.header}>
         <Pressable
@@ -59,37 +156,16 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
           hitSlop={10}
           accessibilityRole="button"
           accessibilityLabel="Quay lại"
-          style={({ pressed }) => [
-            {
-              width: 40,
-              height: 40,
-              marginLeft: -8,
-              borderRadius: radii.pill,
-              alignItems: 'center',
-              justifyContent: 'center',
-            },
-            pressed && styles.subtlePressed,
-          ]}
+          style={backBtnStyle}
         >
           <BackArrowIcon size={20} color={colors.textPrimary} />
         </Pressable>
 
-        <Text
-          numberOfLines={1}
-          style={{
-            flex: 1,
-            textAlign: isIos ? 'center' : 'left',
-            marginLeft: isIos ? 0 : 4,
-            fontSize: 17,
-            fontWeight: '700',
-            letterSpacing: -0.2,
-            color: colors.textPrimary,
-          }}
-        >
+        <Text numberOfLines={1} style={subTitleStyle}>
           {subHeader.title}
         </Text>
 
-        {isIos ? <View style={{ width: 32 }} /> : null}
+        {isIos ? <View style={localStyles.iosSpacer} /> : null}
       </View>
     );
   }
@@ -116,22 +192,8 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
               </View>
             )}
             {activeTab === 'connect' && (
-              <View
-                style={[
-                  styles.versionBadge,
-                  isCameraConnected && {
-                    backgroundColor: colors.liveSoft,
-                    borderColor: colors.liveBorder,
-                    borderWidth: 1,
-                  },
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.versionBadgeText,
-                    isCameraConnected && { color: colors.liveDark },
-                  ]}
-                >
+              <View style={liveBadgeStyle}>
+                <Text style={liveBadgeTextStyle}>
                   {usbCameraStatus.connected
                     ? 'OTG Live'
                     : wifiFtpRunning
@@ -145,23 +207,8 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
       </View>
 
       {activeTab === 'settings' && authUser ? (
-        <View
-          style={[
-            styles.versionBadge,
-            isPro && {
-              backgroundColor: colors.liveSoft,
-              borderColor: colors.liveBorder,
-            },
-          ]}
-        >
-          <Text
-            style={[
-              styles.versionBadgeText,
-              isPro && { color: colors.liveDark },
-            ]}
-          >
-            {isPro ? 'Pro' : 'Free'}
-          </Text>
+        <View style={proBadgeStyle}>
+          <Text style={proBadgeTextStyle}>{isPro ? 'Pro' : 'Free'}</Text>
         </View>
       ) : onOpenSettingsTab && activeTab !== 'settings' ? (
         <View style={styles.headerActionsRow}>
@@ -171,13 +218,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
             hitSlop={8}
             accessibilityRole="button"
             accessibilityLabel="Mở tab Cài đặt và tài khoản"
-            style={({ pressed }) => [
-              styles.headerSettingsBtn,
-              Boolean(authUser) && styles.headerSettingsBtnSignedIn,
-              Boolean(authUser) && isPro && styles.headerSettingsBtnPro,
-              busy && styles.btnDisabled,
-              pressed && styles.subtlePressed,
-            ]}
+            style={settingsBtnStyle}
           >
             {authUser?.avatarUrl ? (
               <Image

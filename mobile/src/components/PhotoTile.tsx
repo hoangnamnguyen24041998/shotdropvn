@@ -1,11 +1,20 @@
-import React, { memo, useEffect, useState } from 'react';
-import { ActivityIndicator, Image, Pressable, Text, View } from 'react-native';
+import React, { memo, useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  ActivityIndicator,
+  Image,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { CameraApertureIcon, CheckIcon, CloseIcon, TrashIcon } from './Icons';
 import { styles } from '../styles/appStyles';
 import { colors } from '../theme/tokens';
 import type { LocalPhotoItem } from '../types';
 
-const FLEX_ONE_STYLE = { flex: 1 } as const;
+const localStyles = StyleSheet.create({
+  flexOne: { flex: 1 },
+});
 
 interface PhotoTileProps {
   item: LocalPhotoItem;
@@ -45,26 +54,62 @@ export const PhotoTile: React.FC<PhotoTileProps> = memo(function PhotoTile({
     setImageError(false);
   }, [item.uri]);
 
+  const handlePress = useCallback(() => {
+    onPress(item.id);
+  }, [item.id, onPress]);
+
+  const handleLongPress = useCallback(() => {
+    onLongPress(item.id);
+  }, [item.id, onLongPress]);
+
+  const handleDelete = useCallback(() => {
+    onDeleteSingle(item.id);
+  }, [item.id, onDeleteSingle]);
+
+  const handleImageError = useCallback(() => {
+    setImageError(true);
+  }, []);
+
+  const containerStyle = useMemo(
+    () => [
+      styles.photoTile,
+      tileWidth ? { width: tileWidth } : localStyles.flexOne,
+      isSelected && styles.photoTileSelected,
+    ],
+    [isSelected, tileWidth]
+  );
+
+  const uploadingBadgeStyle = useMemo(
+    () => [styles.uploadedBadge, { backgroundColor: colors.scrimStrong }],
+    [_themeVersion]
+  );
+
+  const deleteBtnStyle = useCallback(
+    ({ pressed }: { pressed: boolean }) => [
+      styles.iconCircleBtn,
+      styles.iconCircleDelete,
+      locked && styles.btnDisabled,
+      pressed && styles.primaryPressed,
+    ],
+    [locked]
+  );
+
   return (
     <Pressable
-      onPress={() => onPress(item.id)}
-      onLongPress={() => onLongPress(item.id)}
+      onPress={handlePress}
+      onLongPress={handleLongPress}
       disabled={locked}
       delayLongPress={240}
       accessibilityRole="imagebutton"
       accessibilityState={{ selected: isSelected }}
-      style={[
-        styles.photoTile,
-        tileWidth ? { width: tileWidth } : FLEX_ONE_STYLE,
-        isSelected && styles.photoTileSelected,
-      ]}
+      style={containerStyle}
     >
       <View style={styles.photoImageWrap}>
         {!imageError && item.uri ? (
           <Image
             source={{ uri: item.uri }}
             resizeMode="cover"
-            onError={() => setImageError(true)}
+            onError={handleImageError}
             style={styles.photoImage}
           />
         ) : (
@@ -81,12 +126,7 @@ export const PhotoTile: React.FC<PhotoTileProps> = memo(function PhotoTile({
         )}
 
         {!isUploaded && uploading && !isLongPressed && (
-          <View
-            style={[
-              styles.uploadedBadge,
-              { backgroundColor: colors.scrimStrong },
-            ]}
-          >
+          <View style={uploadingBadgeStyle}>
             <ActivityIndicator size="small" color={colors.textInverse} />
             <Text style={styles.uploadedBadgeText}>Đang đẩy...</Text>
           </View>
@@ -117,15 +157,10 @@ export const PhotoTile: React.FC<PhotoTileProps> = memo(function PhotoTile({
 
             <View style={styles.longPressButtonsRow}>
               <Pressable
-                onPress={() => onDeleteSingle(item.id)}
+                onPress={handleDelete}
                 disabled={locked}
                 accessibilityLabel="Xoá ảnh này"
-                style={({ pressed }) => [
-                  styles.iconCircleBtn,
-                  styles.iconCircleDelete,
-                  locked && styles.btnDisabled,
-                  pressed && styles.primaryPressed,
-                ]}
+                style={deleteBtnStyle}
               >
                 <TrashIcon size={17} color={colors.textInverse} />
                 <Text style={styles.iconCircleLabel}>Xoá</Text>

@@ -5,6 +5,7 @@ import {
   FlatList,
   Platform,
   Pressable,
+  StyleSheet,
   Text,
   View,
 } from 'react-native';
@@ -57,6 +58,78 @@ export const APP_BUILD = 40;
 
 const photoKeyExtractor = (item: LocalPhotoItem) => item.id;
 
+const errorBoundaryStyles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: '#F7F7F5',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+    gap: 12,
+  },
+  title: {
+    fontSize: 17,
+    fontWeight: '700',
+    color: '#111110',
+  },
+  message: {
+    fontSize: 13,
+    color: '#57534E',
+    textAlign: 'center',
+    lineHeight: 19,
+  },
+  retryBtn: {
+    marginTop: 8,
+    paddingHorizontal: 20,
+    paddingVertical: 11,
+    borderRadius: 999,
+    backgroundColor: '#111110',
+  },
+  retryBtnText: {
+    color: '#FFFFFF',
+    fontWeight: '700',
+    fontSize: 14,
+  },
+});
+
+const localStyles = StyleSheet.create({
+  flex1: {
+    flex: 1,
+  },
+  tabletRowReverse: {
+    flexDirection: 'row-reverse',
+  },
+  offlineBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    borderRadius: 14,
+    borderWidth: 1,
+  },
+  offlineTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  offlineSubtitle: {
+    fontSize: 11,
+    fontWeight: '500',
+    marginTop: 2,
+  },
+  offlineBadge: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+  },
+  offlineBadgeText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+});
+
 class AppErrorBoundary extends React.Component<
   { children: React.ReactNode },
   { errorMessage: string | null }
@@ -74,45 +147,25 @@ class AppErrorBoundary extends React.Component<
     console.warn('[ShotDropVN] Caught UI error:', error);
   }
 
+  private handleReset = () => {
+    this.setState({ errorMessage: null });
+  };
+
   render() {
     if (this.state.errorMessage) {
       return (
-        <View
-          style={{
-            flex: 1,
-            backgroundColor: '#F7F7F5',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: 24,
-            gap: 12,
-          }}
-        >
-          <Text style={{ fontSize: 17, fontWeight: '700', color: '#111110' }}>
+        <View style={errorBoundaryStyles.container}>
+          <Text style={errorBoundaryStyles.title}>
             Ứng dụng gặp sự cố tạm thời
           </Text>
-          <Text
-            style={{
-              fontSize: 13,
-              color: '#57534E',
-              textAlign: 'center',
-              lineHeight: 19,
-            }}
-          >
+          <Text style={errorBoundaryStyles.message}>
             {this.state.errorMessage}
           </Text>
           <Pressable
-            onPress={() => this.setState({ errorMessage: null })}
-            style={{
-              marginTop: 8,
-              paddingHorizontal: 20,
-              paddingVertical: 11,
-              borderRadius: 999,
-              backgroundColor: '#111110',
-            }}
+            onPress={this.handleReset}
+            style={errorBoundaryStyles.retryBtn}
           >
-            <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 14 }}>
-              Thử lại
-            </Text>
+            <Text style={errorBoundaryStyles.retryBtnText}>Thử lại</Text>
           </Pressable>
         </View>
       );
@@ -659,17 +712,312 @@ function AppRoot() {
     ]
   );
 
+  const rootContainerStyle = useMemo(
+    () => [
+      styles.safeArea,
+      { paddingTop: topSafeInset },
+      isTabletWide && localStyles.tabletRowReverse,
+    ],
+    [topSafeInset, isTabletWide]
+  );
+
+  const offlineBannerStyle = useMemo(
+    () => [
+      localStyles.offlineBanner,
+      {
+        backgroundColor: colors.warningSoft,
+        borderColor: colors.warningBorder,
+      },
+    ],
+    [themeVersion]
+  );
+
+  const offlineTitleStyle = useMemo(
+    () => [localStyles.offlineTitle, { color: colors.warningDark }],
+    [themeVersion]
+  );
+
+  const offlineSubtitleStyle = useMemo(
+    () => [localStyles.offlineSubtitle, { color: colors.textSecondary }],
+    [themeVersion]
+  );
+
+  const offlineBadgeStyle = useMemo(
+    () => [localStyles.offlineBadge, { backgroundColor: colors.warningDark }],
+    [themeVersion]
+  );
+
+  const bottomBarInsets = useMemo(
+    () => ({ top: 0, right: 0, bottom: bottomBarInset, left: 0 }),
+    [bottomBarInset]
+  );
+
+  const bottomBarStyle = useMemo(
+    () => ({
+      container: {
+        zIndex: 120,
+        elevation: 14,
+      },
+      bar: {
+        borderWidth: 1,
+        borderColor: colors.border,
+        borderRadius: 28,
+        elevation: 10,
+      },
+      label: {
+        fontSize: 10.5,
+        fontWeight: '600' as const,
+        letterSpacing: 0.1,
+      },
+      activeLabel: {
+        fontWeight: '700' as const,
+      },
+    }),
+    [themeVersion]
+  );
+
+  const handleOpenSettingsMenu = useCallback(
+    () => navigateToSettings('menu'),
+    [navigateToSettings]
+  );
+
+  const handlePickPhotosFromDeck = useCallback(() => {
+    if (
+      !requireAuth(
+        'Vui lòng đăng nhập tài khoản để chọn ảnh và tạo mã QR.'
+      )
+    ) {
+      return;
+    }
+    handlePickUploadPhotos();
+  }, [handlePickUploadPhotos, requireAuth]);
+
+  const handleOpenSessionSwitcher = useCallback(() => {
+    if (!requireAuth('Vui lòng đăng nhập để quản lý các phiên chụp.')) {
+      return;
+    }
+    if (!isProAccount) {
+      showToast(
+        'info',
+        'Tính năng quản lý & tính phiên chỉ có trên gói Pro.',
+        2200
+      );
+      navigateToSettings('pro_upgrade');
+      return;
+    }
+    setIsSessionSwitcherVisible(true);
+  }, [isProAccount, navigateToSettings, requireAuth, showToast]);
+
+  const handleOpenBranding = useCallback(() => {
+    if (
+      !requireAuth('Vui lòng đăng nhập để cài đặt thương hiệu & mã PIN.')
+    ) {
+      return;
+    }
+    if (!activeSession) return;
+    setIsBrandingModalVisible(true);
+  }, [activeSession, requireAuth]);
+
+  const handleEndActiveSession = useCallback(() => {
+    if (!requireAuth('Vui lòng đăng nhập để kết thúc phiên chụp.')) {
+      return;
+    }
+    void handleEndSession();
+  }, [handleEndSession, requireAuth]);
+
+  const handleLeaveTeamSessionPress = useCallback(() => {
+    if (!requireAuth('Vui lòng đăng nhập tài khoản.')) {
+      return;
+    }
+    void leaveTeamSession();
+  }, [leaveTeamSession, requireAuth]);
+
+  const handleCopyQrSuccess = useCallback(
+    (msg: string) => showToast('success', msg, 1800),
+    [showToast]
+  );
+
+  const handleRetryOfflineQueuePress = useCallback(() => {
+    void handleRetryOfflineQueue();
+  }, [handleRetryOfflineQueue]);
+
+  const handleToggleOtgLivePress = useCallback(() => {
+    if (
+      !requireAuth(
+        'Vui lòng đăng nhập tài khoản để bật tự động đẩy ảnh USB OTG.'
+      )
+    ) {
+      return;
+    }
+    setIsOtgLiveEnabled((prev) => !prev);
+  }, [requireAuth, setIsOtgLiveEnabled]);
+
+  const handleConnectOtgPress = useCallback(async () => {
+    if (
+      !requireAuth(
+        'Vui lòng đăng nhập tài khoản để kết nối máy ảnh USB OTG.'
+      )
+    ) {
+      return;
+    }
+    await handleConnectUsbOtgCamera();
+  }, [handleConnectUsbOtgCamera, requireAuth]);
+
+  const handleSelectOtgFolderPress = useCallback(async () => {
+    if (
+      !requireAuth('Vui lòng đăng nhập tài khoản để chọn thư mục USB OTG.')
+    ) {
+      return;
+    }
+    await handleSelectOtgFolder();
+  }, [handleSelectOtgFolder, requireAuth]);
+
+  const handleSyncCameraPhotosPress = useCallback(() => {
+    if (
+      !requireAuth(
+        'Vui lòng đăng nhập tài khoản để đồng bộ ảnh từ máy ảnh.'
+      )
+    ) {
+      return;
+    }
+    void handleSyncCameraPhotos();
+  }, [handleSyncCameraPhotos, requireAuth]);
+
+  const handleToggleWifiFtpPress = useCallback(() => {
+    if (
+      !requireAuth('Vui lòng đăng nhập tài khoản để bật máy chủ Wi-Fi FTP.')
+    ) {
+      return;
+    }
+    toggleWifiFtpEnabled();
+  }, [requireAuth, toggleWifiFtpEnabled]);
+
+  const handleRefreshWifiStatusPress = useCallback(() => {
+    if (
+      !requireAuth(
+        'Vui lòng đăng nhập tài khoản để kiểm tra kết nối Wi-Fi FTP.'
+      )
+    ) {
+      return;
+    }
+    void refreshWifiFtpStatus();
+  }, [refreshWifiFtpStatus, requireAuth]);
+
+  const handleRetryFailedWifiPress = useCallback(() => {
+    if (
+      !requireAuth('Vui lòng đăng nhập tài khoản để đẩy lại ảnh Wi-Fi FTP.')
+    ) {
+      return;
+    }
+    void handleRetryFailedWifiPhotos();
+  }, [handleRetryFailedWifiPhotos, requireAuth]);
+
+  const handleOpenGuideModal = useCallback(() => setIsGuideVisible(true), []);
+  const handleJumpToSessionTab = useCallback(
+    () => setActiveTab('session'),
+    [setActiveTab]
+  );
+  const handleOpenSessionsModal = useCallback(
+    () => setIsSessionSwitcherVisible(true),
+    []
+  );
+  const handleCheckOtaUpdatePress = useCallback(() => {
+    void checkForOtaUpdate(true);
+  }, [checkForOtaUpdate]);
+  const handleApplyOtaUpdatePress = useCallback(() => {
+    void applyOtaUpdate();
+  }, [applyOtaUpdate]);
+  const handleCheckStoreUpdatePress = useCallback(() => {
+    void checkStoreUpdate();
+  }, [checkStoreUpdate]);
+  const handleCompleteStoreUpdatePress = useCallback(() => {
+    void completeStoreUpdate();
+  }, [completeStoreUpdate]);
+  const handleExpandSelectionMenu = useCallback(
+    () => setIsSelectionMenuExpanded(true),
+    []
+  );
+
+  const handleBottomBarChange = useCallback(
+    (key: string) => {
+      const next = key as AppTabRoute;
+      if (next === 'settings' && activeTab === 'settings') {
+        navigateToSettings('menu');
+        return;
+      }
+      if (next !== 'settings') {
+        setSettingsSubHeader(null);
+      }
+      setActiveTab(next);
+    },
+    [activeTab, navigateToSettings, setActiveTab, setSettingsSubHeader]
+  );
+
+  const handleBottomBarScrollToTop = useCallback(
+    (key: string) => {
+      if (key === 'session') {
+        sessionListRef.current?.scrollToOffset({
+          offset: 0,
+          animated: true,
+        });
+      } else if (key === 'settings') {
+        navigateToSettings('menu');
+      }
+    },
+    [navigateToSettings, sessionListRef]
+  );
+
+  const handleUploadHandles = useCallback(
+    (handles: number[]) => {
+      void handleImportSelectedCameraHandles(handles);
+    },
+    [handleImportSelectedCameraHandles]
+  );
+
+  const handleSyncUnsynced = useCallback(
+    (limit: number) => {
+      void syncCameraUnsyncedBatch(limit);
+    },
+    [syncCameraUnsyncedBatch]
+  );
+
+  const handleSwitchToPhoneGallery = useCallback(() => {
+    void handlePickFromPhoneGallery();
+  }, [handlePickFromPhoneGallery]);
+
+  const handleJoinCode = useCallback(
+    async (code: string) => {
+      await joinSessionByCode(code);
+    },
+    [joinSessionByCode]
+  );
+
+  const handleSelectSession = useCallback(
+    (id: string) => {
+      void switchSession(id);
+    },
+    [switchSession]
+  );
+
+  const handleCreateSession = useCallback(
+    async (name?: string) => {
+      await createNewSession(name);
+    },
+    [createNewSession]
+  );
+
+  const handleEndSessionModal = useCallback(
+    async (id: string) => {
+      await endSessionById(id);
+    },
+    [endSessionById]
+  );
+
   return (
-    <View
-      style={[
-        styles.safeArea,
-        { paddingTop: topSafeInset },
-        isTabletWide && { flexDirection: 'row-reverse' },
-      ]}
-    >
+    <View style={rootContainerStyle}>
       <ExpoStatusBar style={isDarkTheme ? 'light' : 'dark'} />
 
-      <View style={{ flex: 1 }}>
+      <View style={localStyles.flex1}>
         {/* Single Unified Context-Aware Studio Header */}
         <AppHeader
           activeTab={activeTab}
@@ -683,7 +1031,7 @@ function AppRoot() {
           authUser={authUser}
           plan={entitlements.plan}
           busy={isActionBusy}
-          onOpenSettingsTab={() => navigateToSettings('menu')}
+          onOpenSettingsTab={handleOpenSettingsMenu}
         />
 
         {/* TAB 1: PHIÊN QR & LƯỚI ẢNH */}
@@ -714,124 +1062,34 @@ function AppRoot() {
                   busy={isActionBusy}
                   isOtgConnected={isOtgConnected}
                   statusMessage={statusMessage}
-                  onPickPhotos={() => {
-                    if (
-                      !requireAuth(
-                        'Vui lòng đăng nhập tài khoản để chọn ảnh và tạo mã QR.'
-                      )
-                    ) {
-                      return;
-                    }
-                    handlePickUploadPhotos();
-                  }}
+                  onPickPhotos={handlePickPhotosFromDeck}
                   onOpenJoinModal={handleOpenJoinTeamModal}
-                  onOpenSessionSwitcher={() => {
-                    if (
-                      !requireAuth(
-                        'Vui lòng đăng nhập để quản lý các phiên chụp.'
-                      )
-                    ) {
-                      return;
-                    }
-                    if (!isProAccount) {
-                      showToast(
-                        'info',
-                        'Tính năng quản lý & tính phiên chỉ có trên gói Pro.',
-                        2200
-                      );
-                      navigateToSettings('pro_upgrade');
-                      return;
-                    }
-                    setIsSessionSwitcherVisible(true);
-                  }}
+                  onOpenSessionSwitcher={handleOpenSessionSwitcher}
                   onOpenSchedule={handleOpenSessionSchedule}
-                  onOpenBranding={() => {
-                    if (
-                      !requireAuth(
-                        'Vui lòng đăng nhập để cài đặt thương hiệu & mã PIN.'
-                      )
-                    ) {
-                      return;
-                    }
-                    if (!activeSession) return;
-                    setIsBrandingModalVisible(true);
-                  }}
-                  onEndSession={() => {
-                    if (
-                      !requireAuth('Vui lòng đăng nhập để kết thúc phiên chụp.')
-                    ) {
-                      return;
-                    }
-                    void handleEndSession();
-                  }}
-                  onLeaveTeamSession={() => {
-                    if (!requireAuth('Vui lòng đăng nhập tài khoản.')) {
-                      return;
-                    }
-                    void leaveTeamSession();
-                  }}
-                  onCopySuccess={(msg) => showToast('success', msg, 1800)}
+                  onOpenBranding={handleOpenBranding}
+                  onEndSession={handleEndActiveSession}
+                  onLeaveTeamSession={handleLeaveTeamSessionPress}
+                  onCopySuccess={handleCopyQrSuccess}
                 />
 
                 {offlineQueueCount > 0 && (
                   <Pressable
-                    onPress={() => void handleRetryOfflineQueue()}
+                    onPress={handleRetryOfflineQueuePress}
                     disabled={isActionBusy}
                     accessibilityRole="button"
                     accessibilityLabel={`Đẩy bù ${offlineQueueCount} ảnh đang chờ mạng`}
-                    style={{
-                      flexDirection: 'row',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: 10,
-                      paddingHorizontal: 14,
-                      paddingVertical: 11,
-                      borderRadius: 14,
-                      backgroundColor: colors.warningSoft,
-                      borderWidth: 1,
-                      borderColor: colors.warningBorder,
-                    }}
+                    style={offlineBannerStyle}
                   >
-                    <View style={{ flex: 1 }}>
-                      <Text
-                        style={{
-                          fontSize: 13,
-                          fontWeight: '700',
-                          color: colors.warningDark,
-                        }}
-                        numberOfLines={1}
-                      >
+                    <View style={localStyles.flex1}>
+                      <Text style={offlineTitleStyle} numberOfLines={1}>
                         {`Chờ mạng • ${offlineQueueCount} ảnh chưa lên QR`}
                       </Text>
-                      <Text
-                        style={{
-                          fontSize: 11,
-                          fontWeight: '500',
-                          color: colors.textSecondary,
-                          marginTop: 2,
-                        }}
-                        numberOfLines={1}
-                      >
+                      <Text style={offlineSubtitleStyle} numberOfLines={1}>
                         Tự động đẩy bù khi có sóng hoặc chạm để thử ngay
                       </Text>
                     </View>
-                    <View
-                      style={{
-                        paddingHorizontal: 10,
-                        paddingVertical: 6,
-                        borderRadius: 999,
-                        backgroundColor: colors.warningDark,
-                      }}
-                    >
-                      <Text
-                        style={{
-                          fontSize: 11,
-                          fontWeight: '700',
-                          color: '#FFFFFF',
-                        }}
-                      >
-                        Đẩy lại
-                      </Text>
+                    <View style={offlineBadgeStyle}>
+                      <Text style={localStyles.offlineBadgeText}>Đẩy lại</Text>
                     </View>
                   </Pressable>
                 )}
@@ -884,78 +1142,15 @@ function AppRoot() {
             busy={isActionBusy}
             bottomPadding={floatingBarTotalClearance}
             themeVersion={themeVersion}
-            onToggleOtgLive={() => {
-              if (
-                !requireAuth(
-                  'Vui lòng đăng nhập tài khoản để bật tự động đẩy ảnh USB OTG.'
-                )
-              ) {
-                return;
-              }
-              setIsOtgLiveEnabled((prev) => !prev);
-            }}
-            onConnectOtg={async () => {
-              if (
-                !requireAuth(
-                  'Vui lòng đăng nhập tài khoản để kết nối máy ảnh USB OTG.'
-                )
-              ) {
-                return;
-              }
-              await handleConnectUsbOtgCamera();
-            }}
-            onSelectOtgFolder={async () => {
-              if (
-                !requireAuth(
-                  'Vui lòng đăng nhập tài khoản để chọn thư mục USB OTG.'
-                )
-              ) {
-                return;
-              }
-              await handleSelectOtgFolder();
-            }}
-            onSyncCameraPhotos={() => {
-              if (
-                !requireAuth(
-                  'Vui lòng đăng nhập tài khoản để đồng bộ ảnh từ máy ảnh.'
-                )
-              ) {
-                return;
-              }
-              void handleSyncCameraPhotos();
-            }}
-            onToggleWifiFtp={() => {
-              if (
-                !requireAuth(
-                  'Vui lòng đăng nhập tài khoản để bật máy chủ Wi-Fi FTP.'
-                )
-              ) {
-                return;
-              }
-              toggleWifiFtpEnabled();
-            }}
-            onRefreshWifiStatus={() => {
-              if (
-                !requireAuth(
-                  'Vui lòng đăng nhập tài khoản để kiểm tra kết nối Wi-Fi FTP.'
-                )
-              ) {
-                return;
-              }
-              void refreshWifiFtpStatus();
-            }}
-            onRetryFailedWifi={() => {
-              if (
-                !requireAuth(
-                  'Vui lòng đăng nhập tài khoản để đẩy lại ảnh Wi-Fi FTP.'
-                )
-              ) {
-                return;
-              }
-              void handleRetryFailedWifiPhotos();
-            }}
-            onOpenGuide={() => setIsGuideVisible(true)}
-            onJumpToSessionTab={() => setActiveTab('session')}
+            onToggleOtgLive={handleToggleOtgLivePress}
+            onConnectOtg={handleConnectOtgPress}
+            onSelectOtgFolder={handleSelectOtgFolderPress}
+            onSyncCameraPhotos={handleSyncCameraPhotosPress}
+            onToggleWifiFtp={handleToggleWifiFtpPress}
+            onRefreshWifiStatus={handleRefreshWifiStatusPress}
+            onRetryFailedWifi={handleRetryFailedWifiPress}
+            onOpenGuide={handleOpenGuideModal}
+            onJumpToSessionTab={handleJumpToSessionTab}
           />
         )}
 
@@ -1010,14 +1205,14 @@ function AppRoot() {
             onUpdateProfile={updateProfile}
             onRefreshEntitlements={refreshEntitlements}
             onSignOut={signOut}
-            onOpenSessions={() => setIsSessionSwitcherVisible(true)}
-            onCheckOtaUpdate={() => void checkForOtaUpdate(true)}
-            onApplyOtaUpdate={() => void applyOtaUpdate()}
-            onCheckStoreUpdate={() => void checkStoreUpdate()}
-            onCompleteStoreUpdate={() => void completeStoreUpdate()}
+            onOpenSessions={handleOpenSessionsModal}
+            onCheckOtaUpdate={handleCheckOtaUpdatePress}
+            onApplyOtaUpdate={handleApplyOtaUpdatePress}
+            onCheckStoreUpdate={handleCheckStoreUpdatePress}
+            onCompleteStoreUpdate={handleCompleteStoreUpdatePress}
             onSubHeaderChange={setSettingsSubHeader}
             onDispatchLoading={dispatchLoading}
-            onExitSettingsTab={() => setActiveTab('session')}
+            onExitSettingsTab={handleJumpToSessionTab}
           />
         )}
 
@@ -1034,7 +1229,7 @@ function AppRoot() {
           bottomOffset={isTabletWide ? 24 : bottomBarInset + 76}
           onSelectAll={handleSelectAll}
           onClearSelection={clearSelection}
-          onExpand={() => setIsSelectionMenuExpanded(true)}
+          onExpand={handleExpandSelectionMenu}
         />
       </View>
 
@@ -1046,59 +1241,16 @@ function AppRoot() {
         sidebarWidth={84}
         items={bottomBarItems}
         activeKey={activeTab}
-        onChange={(key) => {
-          const next = key as AppTabRoute;
-          if (next === 'settings' && activeTab === 'settings') {
-            navigateToSettings('menu');
-            return;
-          }
-          if (next !== 'settings') {
-            setSettingsSubHeader(null);
-          }
-          setActiveTab(next);
-        }}
-        onScrollToTop={(key) => {
-          if (key === 'session') {
-            sessionListRef.current?.scrollToOffset({
-              offset: 0,
-              animated: true,
-            });
-          } else if (key === 'settings') {
-            navigateToSettings('menu');
-          }
-        }}
+        onChange={handleBottomBarChange}
+        onScrollToTop={handleBottomBarScrollToTop}
         colorScheme={isDarkTheme ? 'dark' : 'light'}
         colors={barColors}
         iconSize={20}
         height={56}
         floatingMargin={10}
-        insets={{
-          top: 0,
-          right: 0,
-          bottom: bottomBarInset,
-          left: 0,
-        }}
+        insets={bottomBarInsets}
         keyboardBehavior="hide"
-        style={{
-          container: {
-            zIndex: 120,
-            elevation: 14,
-          },
-          bar: {
-            borderWidth: 1,
-            borderColor: colors.border,
-            borderRadius: 28,
-            elevation: 10,
-          },
-          label: {
-            fontSize: 10.5,
-            fontWeight: '600',
-            letterSpacing: 0.1,
-          },
-          activeLabel: {
-            fontWeight: '700',
-          },
-        }}
+        style={bottomBarStyle}
       />
 
       <AppModalsHost
@@ -1132,11 +1284,9 @@ function AppRoot() {
         cameraCardUnsyncedCount={cameraCardUnsyncedCount}
         isLoadingCameraPhotos={isLoadingCameraPhotos}
         isSyncingCamera={isSyncingCamera}
-        onUploadHandles={(handles) =>
-          void handleImportSelectedCameraHandles(handles)
-        }
-        onSyncUnsynced={(limit) => void syncCameraUnsyncedBatch(limit)}
-        onSwitchToPhoneGallery={() => void handlePickFromPhoneGallery()}
+        onUploadHandles={handleUploadHandles}
+        onSyncUnsynced={handleSyncUnsynced}
+        onSwitchToPhoneGallery={handleSwitchToPhoneGallery}
         isGuideVisible={isGuideVisible}
         setIsGuideVisible={setIsGuideVisible}
         connectionMode={connectionMode}
@@ -1145,19 +1295,13 @@ function AppRoot() {
         isJoinModalVisible={isJoinModalVisible}
         setIsJoinModalVisible={setIsJoinModalVisible}
         joiningSession={joiningSession}
-        onJoinCode={async (code) => {
-          await joinSessionByCode(code);
-        }}
+        onJoinCode={handleJoinCode}
         isSessionSwitcherVisible={isSessionSwitcherVisible}
         setIsSessionSwitcherVisible={setIsSessionSwitcherVisible}
-        onSelectSession={(id) => void switchSession(id)}
-        onCreateSession={async (name) => {
-          await createNewSession(name);
-        }}
+        onSelectSession={handleSelectSession}
+        onCreateSession={handleCreateSession}
         onOpenJoinModal={handleOpenJoinTeamModal}
-        onEndSession={async (id) => {
-          await endSessionById(id);
-        }}
+        onEndSession={handleEndSessionModal}
         isScheduleModalVisible={isScheduleModalVisible}
         setIsScheduleModalVisible={setIsScheduleModalVisible}
         onSaveSchedule={updateSessionAutoEnd}

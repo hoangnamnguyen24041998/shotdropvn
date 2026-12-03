@@ -48,9 +48,13 @@ const CameraCardTile = memo(function CameraCardTile({
   modalStyles,
   onToggle,
 }: CameraCardTileProps) {
+  const handlePress = useCallback(() => {
+    onToggle(item.handle);
+  }, [item.handle, onToggle]);
+
   return (
     <Pressable
-      onPress={() => onToggle(item.handle)}
+      onPress={handlePress}
       disabled={syncing}
       style={[modalStyles.tile, isSelected && modalStyles.tileSelected]}
     >
@@ -208,6 +212,49 @@ export const CameraOtgPickerModal: React.FC<CameraOtgPickerModalProps> = ({
     );
   }, []);
 
+  const footerStyle = useMemo(
+    () => [
+      modalStyles.footer,
+      {
+        paddingBottom:
+          Platform.OS === 'android'
+            ? Math.max(28, androidBottomInset + 14)
+            : spacing.xl,
+      },
+    ],
+    [androidBottomInset]
+  );
+
+  const phoneGalleryBtnStyle = useCallback(
+    ({ pressed }: { pressed: boolean }) => [
+      modalStyles.phoneGalleryBtn,
+      syncing && modalStyles.phoneGalleryBtnDisabled,
+      pressed && modalStyles.pressed,
+    ],
+    [syncing]
+  );
+
+  const handlePressQuickSync = useCallback(() => {
+    abortThumbLoadRef.current = true;
+    const quickCount = Math.min(20, unsyncedCount || 20);
+    onSyncUnsynced(quickCount);
+  }, [onSyncUnsynced, unsyncedCount]);
+
+  const handlePressPhoneGallery = useCallback(() => {
+    abortThumbLoadRef.current = true;
+    onClose();
+    if (Platform.OS === 'ios') {
+      setTimeout(onSwitchToPhoneGallery, 260);
+    } else {
+      onSwitchToPhoneGallery();
+    }
+  }, [onClose, onSwitchToPhoneGallery]);
+
+  const handlePressUploadSelected = useCallback(() => {
+    abortThumbLoadRef.current = true;
+    onUploadHandles(selectedHandles);
+  }, [onUploadHandles, selectedHandles]);
+
   const renderCameraTile = useCallback(
     ({ item }: { item: CameraCardPhotoItem }) => (
       <CameraCardTile
@@ -258,10 +305,7 @@ export const CameraOtgPickerModal: React.FC<CameraOtgPickerModalProps> = ({
           <View style={modalStyles.quickBar}>
             {unsyncedCount > 0 && (
               <Pressable
-                onPress={() => {
-                  abortThumbLoadRef.current = true;
-                  onSyncUnsynced(quickSyncCount);
-                }}
+                onPress={handlePressQuickSync}
                 disabled={syncing || loading}
                 style={({ pressed }) => [
                   modalStyles.quickSyncBtn,
@@ -276,21 +320,9 @@ export const CameraOtgPickerModal: React.FC<CameraOtgPickerModalProps> = ({
             )}
 
             <Pressable
-              onPress={() => {
-                abortThumbLoadRef.current = true;
-                onClose();
-                if (Platform.OS === 'ios') {
-                  setTimeout(onSwitchToPhoneGallery, 260);
-                } else {
-                  onSwitchToPhoneGallery();
-                }
-              }}
+              onPress={handlePressPhoneGallery}
               disabled={syncing}
-              style={({ pressed }) => [
-                modalStyles.phoneGalleryBtn,
-                syncing && { opacity: 0.45 },
-                pressed && modalStyles.pressed,
-              ]}
+              style={phoneGalleryBtnStyle}
             >
               <FolderOpenIcon size={14} color={colors.textPrimary} />
               <Text style={modalStyles.phoneGalleryText}>
@@ -329,22 +361,9 @@ export const CameraOtgPickerModal: React.FC<CameraOtgPickerModalProps> = ({
           )}
 
           {/* Footer CTA (padded cleanly above Android system navigation bar) */}
-          <View
-            style={[
-              modalStyles.footer,
-              {
-                paddingBottom:
-                  Platform.OS === 'android'
-                    ? Math.max(28, androidBottomInset + 14)
-                    : spacing.xl,
-              },
-            ]}
-          >
+          <View style={footerStyle}>
             <Pressable
-              onPress={() => {
-                abortThumbLoadRef.current = true;
-                onUploadHandles(selectedHandles);
-              }}
+              onPress={handlePressUploadSelected}
               disabled={selectedHandles.length === 0 || syncing || loading}
               style={({ pressed }) => [
                 modalStyles.uploadBtn,
@@ -451,6 +470,9 @@ function createModalStyles() {
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
+  },
+  phoneGalleryBtnDisabled: {
+    opacity: 0.45,
   },
   phoneGalleryText: {
     fontSize: 12,

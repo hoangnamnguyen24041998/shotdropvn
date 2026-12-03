@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Platform,
@@ -56,6 +56,36 @@ interface SessionBrandingModalProps {
   onShowToast?: (type: 'success' | 'error' | 'info', message: string) => void;
   onClose: () => void;
 }
+
+function OptionChipInner<T extends string>({
+  id,
+  label,
+  active,
+  chipStyles,
+  onSelect,
+}: {
+  id: T;
+  label: string;
+  active: boolean;
+  chipStyles: ReturnType<typeof createModalStyles>;
+  onSelect: (id: T) => void;
+}) {
+  const handlePress = useCallback(() => onSelect(id), [id, onSelect]);
+  return (
+    <Pressable
+      onPress={handlePress}
+      style={[chipStyles.posChip, active && chipStyles.posChipActive]}
+    >
+      <Text
+        style={[chipStyles.posChipText, active && chipStyles.posChipTextActive]}
+      >
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
+const OptionChip = memo(OptionChipInner) as typeof OptionChipInner;
 
 export const SessionBrandingModal: React.FC<SessionBrandingModalProps> = ({
   visible,
@@ -215,6 +245,48 @@ export const SessionBrandingModal: React.FC<SessionBrandingModalProps> = ({
     }
   };
 
+  const selectBrandingTab = useCallback(() => setTab('branding'), []);
+  const selectFrameLedTab = useCallback(() => setTab('frame_led'), []);
+  const selectPinTab = useCallback(() => setTab('pin'), []);
+  const selectAnalyticsTab = useCallback(() => setTab('analytics'), []);
+
+  const handlePressSaveBranding = useCallback(() => {
+    void handleSaveBranding();
+  }, [handleSaveBranding]);
+
+  const handlePressSaveFrameAndLed = useCallback(() => {
+    void handleSaveFrameAndLed();
+  }, [handleSaveFrameAndLed]);
+
+  const handleChangePinInput = useCallback((txt: string) => {
+    setPinInput(txt.replace(/[^0-9]/g, '').slice(0, 6));
+  }, []);
+
+  const handlePressSavePin = useCallback(() => {
+    void handleSavePin();
+  }, [handleSavePin]);
+
+  const handlePressClearPin = useCallback(() => {
+    void handleClearPin();
+  }, [handleClearPin]);
+
+  const handlePressLoadAnalytics = useCallback(() => {
+    void loadAnalytics();
+  }, [loadAnalytics]);
+
+  const sheetContentStyle = useMemo(
+    () => [
+      modalStyles.sheet,
+      {
+        paddingBottom:
+          Platform.OS === 'android'
+            ? Math.max(24, androidBottomInset + 14)
+            : spacing.xl,
+      },
+    ],
+    [androidBottomInset]
+  );
+
   return (
     <AppDragSheet
       visible={Boolean(visible && session)}
@@ -222,15 +294,7 @@ export const SessionBrandingModal: React.FC<SessionBrandingModalProps> = ({
       preventDismiss={saving}
       snapPoints={[0.82, 0.92]}
       initialSnapIndex={0}
-      contentContainerStyle={[
-        modalStyles.sheet,
-        {
-          paddingBottom:
-            Platform.OS === 'android'
-              ? Math.max(24, androidBottomInset + 14)
-              : spacing.xl,
-        },
-      ]}
+      contentContainerStyle={sheetContentStyle}
     >
       {/* Header */}
       <View style={modalStyles.headerRow}>
@@ -258,7 +322,7 @@ export const SessionBrandingModal: React.FC<SessionBrandingModalProps> = ({
       {/* 4-Tab Switcher */}
       <View style={modalStyles.tabBar}>
         <Pressable
-          onPress={() => setTab('branding')}
+          onPress={selectBrandingTab}
           style={[
             modalStyles.tabItem,
             tab === 'branding' && modalStyles.tabItemActive,
@@ -276,7 +340,7 @@ export const SessionBrandingModal: React.FC<SessionBrandingModalProps> = ({
         </Pressable>
 
         <Pressable
-          onPress={() => setTab('frame_led')}
+          onPress={selectFrameLedTab}
           style={[
             modalStyles.tabItem,
             tab === 'frame_led' && modalStyles.tabItemActive,
@@ -294,7 +358,7 @@ export const SessionBrandingModal: React.FC<SessionBrandingModalProps> = ({
         </Pressable>
 
         <Pressable
-          onPress={() => setTab('pin')}
+          onPress={selectPinTab}
           style={[
             modalStyles.tabItem,
             tab === 'pin' && modalStyles.tabItemActive,
@@ -312,7 +376,7 @@ export const SessionBrandingModal: React.FC<SessionBrandingModalProps> = ({
         </Pressable>
 
         <Pressable
-          onPress={() => setTab('analytics')}
+          onPress={selectAnalyticsTab}
           style={[
             modalStyles.tabItem,
             tab === 'analytics' && modalStyles.tabItemActive,
@@ -397,28 +461,16 @@ export const SessionBrandingModal: React.FC<SessionBrandingModalProps> = ({
                   <View style={modalStyles.fieldGroup}>
                     <Text style={modalStyles.fieldLabel}>Vị trí hiển thị</Text>
                     <View style={modalStyles.posGrid}>
-                      {WATERMARK_POSITIONS.map((pos) => {
-                        const active = watermarkPosition === pos.id;
-                        return (
-                          <Pressable
-                            key={pos.id}
-                            onPress={() => setWatermarkPosition(pos.id)}
-                            style={[
-                              modalStyles.posChip,
-                              active && modalStyles.posChipActive,
-                            ]}
-                          >
-                            <Text
-                              style={[
-                                modalStyles.posChipText,
-                                active && modalStyles.posChipTextActive,
-                              ]}
-                            >
-                              {pos.label}
-                            </Text>
-                          </Pressable>
-                        );
-                      })}
+                      {WATERMARK_POSITIONS.map((pos) => (
+                        <OptionChip
+                          key={pos.id}
+                          id={pos.id}
+                          label={pos.label}
+                          active={watermarkPosition === pos.id}
+                          chipStyles={modalStyles}
+                          onSelect={setWatermarkPosition}
+                        />
+                      ))}
                     </View>
                   </View>
                 </>
@@ -426,7 +478,7 @@ export const SessionBrandingModal: React.FC<SessionBrandingModalProps> = ({
             </View>
 
             <Pressable
-              onPress={() => void handleSaveBranding()}
+              onPress={handlePressSaveBranding}
               disabled={saving}
               accessibilityRole="button"
               style={({ pressed }) => [
@@ -466,28 +518,16 @@ export const SessionBrandingModal: React.FC<SessionBrandingModalProps> = ({
 
               {eventFrameEnabled && (
                 <View style={modalStyles.posGrid}>
-                  {FRAME_PRESETS.map((preset) => {
-                    const active = eventFramePreset === preset.id;
-                    return (
-                      <Pressable
-                        key={preset.id}
-                        onPress={() => setEventFramePreset(preset.id)}
-                        style={[
-                          modalStyles.posChip,
-                          active && modalStyles.posChipActive,
-                        ]}
-                      >
-                        <Text
-                          style={[
-                            modalStyles.posChipText,
-                            active && modalStyles.posChipTextActive,
-                          ]}
-                        >
-                          {preset.label}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
+                  {FRAME_PRESETS.map((preset) => (
+                    <OptionChip
+                      key={preset.id}
+                      id={preset.id}
+                      label={preset.label}
+                      active={eventFramePreset === preset.id}
+                      chipStyles={modalStyles}
+                      onSelect={setEventFramePreset}
+                    />
+                  ))}
                 </View>
               )}
             </View>
@@ -550,7 +590,7 @@ export const SessionBrandingModal: React.FC<SessionBrandingModalProps> = ({
             </View>
 
             <Pressable
-              onPress={() => void handleSaveFrameAndLed()}
+              onPress={handlePressSaveFrameAndLed}
               disabled={saving}
               accessibilityRole="button"
               style={({ pressed }) => [
@@ -606,9 +646,7 @@ export const SessionBrandingModal: React.FC<SessionBrandingModalProps> = ({
               </Text>
               <TextInput
                 value={pinInput}
-                onChangeText={(txt) =>
-                  setPinInput(txt.replace(/[^0-9]/g, '').slice(0, 6))
-                }
+                onChangeText={handleChangePinInput}
                 placeholder="Vd: 2026"
                 placeholderTextColor={colors.textMuted}
                 keyboardType="number-pad"
@@ -618,7 +656,7 @@ export const SessionBrandingModal: React.FC<SessionBrandingModalProps> = ({
             </View>
 
             <Pressable
-              onPress={() => void handleSavePin()}
+              onPress={handlePressSavePin}
               disabled={saving || pinInput.length < 4}
               accessibilityRole="button"
               style={({ pressed }) => [
@@ -638,7 +676,7 @@ export const SessionBrandingModal: React.FC<SessionBrandingModalProps> = ({
 
             {session?.pin_required && (
               <Pressable
-                onPress={() => void handleClearPin()}
+                onPress={handlePressClearPin}
                 disabled={saving}
                 accessibilityRole="button"
                 style={({ pressed }) => [
@@ -688,7 +726,7 @@ export const SessionBrandingModal: React.FC<SessionBrandingModalProps> = ({
             </View>
 
             <Pressable
-              onPress={() => void loadAnalytics()}
+              onPress={handlePressLoadAnalytics}
               disabled={loadingAnalytics}
               accessibilityRole="button"
               style={({ pressed }) => [

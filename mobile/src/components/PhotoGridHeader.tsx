@@ -1,8 +1,22 @@
-import React from 'react';
-import { ActivityIndicator, Pressable, Text, View } from 'react-native';
+import React, { useMemo } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { CameraApertureIcon, CheckIcon } from './Icons';
 import { styles } from '../styles/appStyles';
 import { colors } from '../theme/tokens';
+
+const localStyles = StyleSheet.create({
+  uploadingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 4,
+  },
+  uploadingText: {
+    fontSize: 12,
+    fontWeight: '600',
+    flex: 1,
+  },
+});
 
 interface PhotoGridHeaderProps {
   totalCount: number;
@@ -37,6 +51,27 @@ export const PhotoGridHeader: React.FC<PhotoGridHeaderProps> = ({
       ? `${totalCount}/${maxPhotosPerSession} ảnh`
       : `${totalCount} ảnh`;
 
+  const limitPillStyle = useMemo(
+    () =>
+      isAtFreeLimit
+        ? {
+            backgroundColor: colors.warningSoft,
+            borderColor: colors.warningBorder,
+          }
+        : undefined,
+    [isAtFreeLimit]
+  );
+
+  const limitPillTextStyle = useMemo(
+    () => (isAtFreeLimit ? { color: colors.warningDark } : undefined),
+    [isAtFreeLimit]
+  );
+
+  const uploadingTextStyle = useMemo(
+    () => [localStyles.uploadingText, { color: colors.textSecondary }],
+    []
+  );
+
   return (
     <View style={styles.gridHeaderRow}>
       <View style={styles.uploadedSectionCard}>
@@ -52,17 +87,14 @@ export const PhotoGridHeader: React.FC<PhotoGridHeaderProps> = ({
             style={[
               styles.gridCountPill,
               isEmpty && styles.gridCountPillEmpty,
-              isAtFreeLimit && {
-                backgroundColor: colors.warningSoft,
-                borderColor: colors.warningBorder,
-              },
+              limitPillStyle,
             ]}
           >
             <Text
               style={[
                 styles.gridCountPillText,
                 isEmpty && styles.gridCountPillTextEmpty,
-                isAtFreeLimit && { color: colors.warningDark },
+                limitPillTextStyle,
               ]}
             >
               {pillLabel}
@@ -86,24 +118,9 @@ export const PhotoGridHeader: React.FC<PhotoGridHeaderProps> = ({
             </Text>
 
             {uploading && (
-              <View
-                style={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  gap: 8,
-                  paddingVertical: 4,
-                }}
-              >
+              <View style={localStyles.uploadingRow}>
                 <ActivityIndicator size="small" color={colors.accent} />
-                <Text
-                  style={{
-                    fontSize: 12,
-                    fontWeight: '600',
-                    color: colors.textSecondary,
-                    flex: 1,
-                  }}
-                  numberOfLines={1}
-                >
+                <Text style={uploadingTextStyle} numberOfLines={1}>
                   {statusMessage || 'Đang đẩy ảnh lên Web ở chế độ nền...'}
                 </Text>
               </View>

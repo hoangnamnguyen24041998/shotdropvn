@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -136,6 +136,100 @@ interface SettingsTabScreenProps {
   onExitSettingsTab: () => void;
 }
 
+const SettingsThemeModeCard = memo(function SettingsThemeModeCard({
+  preset,
+  active,
+  s,
+  onSelect,
+}: {
+  preset: (typeof THEME_MODE_PRESETS)[number];
+  active: boolean;
+  s: ReturnType<typeof createSettingsStyles>;
+  onSelect: (mode: (typeof THEME_MODE_PRESETS)[number]['id']) => void;
+}) {
+  const handlePress = useCallback(() => onSelect(preset.id), [onSelect, preset.id]);
+  const cardStyle = useCallback(
+    ({ pressed }: { pressed: boolean }) => [
+      s.themeModeCard,
+      active && s.themeModeCardActive,
+      pressed && s.pressed,
+    ],
+    [active, s]
+  );
+
+  return (
+    <Pressable onPress={handlePress} accessibilityRole="button" style={cardStyle}>
+      <View
+        style={[s.themeSwatchStrip, { backgroundColor: preset.previewCanvas }]}
+      >
+        <View
+          style={[
+            s.themeSwatchInner,
+            { backgroundColor: preset.previewSurface },
+          ]}
+        >
+          <View
+            style={[s.themeSwatchDot, { backgroundColor: preset.previewText }]}
+          />
+        </View>
+      </View>
+      <View style={s.themeModeTextRow}>
+        <View style={s.flexRoot}>
+          <Text style={s.themeModeTitle} numberOfLines={1}>
+            {preset.label}
+          </Text>
+          <Text style={s.themeModeSub} numberOfLines={1}>
+            {preset.subtitle}
+          </Text>
+        </View>
+        {active && (
+          <View style={s.themeCheckBadge}>
+            <CheckIcon size={11} color={colors.textInverse} />
+          </View>
+        )}
+      </View>
+    </Pressable>
+  );
+});
+
+const SettingsThemeAccentChip = memo(function SettingsThemeAccentChip({
+  preset,
+  active,
+  swatchColor,
+  s,
+  onSelect,
+}: {
+  preset: (typeof THEME_ACCENT_PRESETS)[number];
+  active: boolean;
+  swatchColor: string;
+  s: ReturnType<typeof createSettingsStyles>;
+  onSelect: (accentId: (typeof THEME_ACCENT_PRESETS)[number]['id']) => void;
+}) {
+  const handlePress = useCallback(() => onSelect(preset.id), [onSelect, preset.id]);
+  const chipStyle = useCallback(
+    ({ pressed }: { pressed: boolean }) => [
+      s.accentChip,
+      active && s.accentChipActive,
+      pressed && s.pressed,
+    ],
+    [active, s]
+  );
+
+  return (
+    <Pressable onPress={handlePress} accessibilityRole="button" style={chipStyle}>
+      <View style={[s.accentCircle, { backgroundColor: swatchColor }]}>
+        {active && (
+          <CheckIcon
+            size={11}
+            color={swatchColor === '#F5F5F3' ? '#111110' : '#FFFFFF'}
+          />
+        )}
+      </View>
+      <Text style={s.accentLabel}>{preset.label}</Text>
+    </Pressable>
+  );
+});
+
 export const SettingsTabScreen: React.FC<SettingsTabScreenProps> = ({
   visible,
   initialScreen = 'menu',
@@ -232,6 +326,47 @@ export const SettingsTabScreen: React.FC<SettingsTabScreenProps> = ({
   const [previewMode, setPreviewMode] = useState<'active' | 'empty'>(
     liveWidgetPayload.hasSession ? 'active' : 'empty'
   );
+
+  const handleToggleStatusMenuSwitch = useCallback(
+    (v: boolean) => {
+      void onToggleStatusMenu(v);
+    },
+    [onToggleStatusMenu]
+  );
+
+  const handleSelectPreviewActive = useCallback(
+    () => setPreviewMode('active'),
+    []
+  );
+  const handleSelectPreviewEmpty = useCallback(
+    () => setPreviewMode('empty'),
+    []
+  );
+
+  const handlePressRequestNotificationAccess = useCallback(() => {
+    void onRequestNotificationAccess();
+  }, [onRequestNotificationAccess]);
+
+  const handlePressPinHomeWidget = useCallback(() => {
+    void onPinHomeWidget();
+  }, [onPinHomeWidget]);
+
+  const handlePressSyncWidgetNow = useCallback(() => {
+    void onSyncWidgetNow();
+  }, [onSyncWidgetNow]);
+
+  const handleApplyCustomHex = useCallback(() => {
+    const valid = normalizeHexColor(customHexDraft);
+    if (valid) {
+      setCustomHexDraft(valid);
+      onSelectThemeAccent('custom', valid);
+    }
+  }, [customHexDraft, onSelectThemeAccent]);
+
+  const handleResetThemePress = useCallback(() => {
+    onResetTheme();
+    setCustomHexDraft('#059669');
+  }, [onResetTheme]);
 
   const {
     screen,
@@ -536,7 +671,7 @@ export const SettingsTabScreen: React.FC<SettingsTabScreenProps> = ({
                   </View>
                   <Switch
                     value={statusWidgetPrefs.statusMenuEnabled}
-                    onValueChange={(v) => void onToggleStatusMenu(v)}
+                    onValueChange={handleToggleStatusMenuSwitch}
                     trackColor={{
                       false: colors.borderStrong,
                       true: colors.live,
@@ -813,7 +948,7 @@ export const SettingsTabScreen: React.FC<SettingsTabScreenProps> = ({
                   </View>
                   <Switch
                     value={statusWidgetPrefs.statusMenuEnabled}
-                    onValueChange={(v) => void onToggleStatusMenu(v)}
+                    onValueChange={handleToggleStatusMenuSwitch}
                     trackColor={{
                       false: colors.borderStrong,
                       true: colors.live,
@@ -865,7 +1000,7 @@ export const SettingsTabScreen: React.FC<SettingsTabScreenProps> = ({
                 <Text style={s.sectionTitle}>Xem trước Widget</Text>
                 <View style={s.previewSegment} accessibilityRole="tablist">
                   <Pressable
-                    onPress={() => setPreviewMode('active')}
+                    onPress={handleSelectPreviewActive}
                     accessibilityRole="tab"
                     accessibilityState={{ selected: previewMode === 'active' }}
                     style={[
@@ -883,7 +1018,7 @@ export const SettingsTabScreen: React.FC<SettingsTabScreenProps> = ({
                     </Text>
                   </Pressable>
                   <Pressable
-                    onPress={() => setPreviewMode('empty')}
+                    onPress={handleSelectPreviewEmpty}
                     accessibilityRole="tab"
                     accessibilityState={{ selected: previewMode === 'empty' }}
                     style={[
@@ -958,7 +1093,7 @@ export const SettingsTabScreen: React.FC<SettingsTabScreenProps> = ({
                 {Platform.OS === 'android' &&
                   !statusWidgetCaps.notificationsGranted && (
                     <Pressable
-                      onPress={() => void onRequestNotificationAccess()}
+                      onPress={handlePressRequestNotificationAccess}
                       accessibilityRole="button"
                       style={({ pressed }) => [
                         s.primaryBtn,
@@ -973,7 +1108,7 @@ export const SettingsTabScreen: React.FC<SettingsTabScreenProps> = ({
 
                 {Platform.OS === 'android' && (
                   <Pressable
-                    onPress={() => void onPinHomeWidget()}
+                    onPress={handlePressPinHomeWidget}
                     accessibilityRole="button"
                     style={({ pressed }) => [
                       s.primaryBtn,
@@ -987,7 +1122,7 @@ export const SettingsTabScreen: React.FC<SettingsTabScreenProps> = ({
                 )}
 
                 <Pressable
-                  onPress={() => void onSyncWidgetNow()}
+                  onPress={handlePressSyncWidgetNow}
                   disabled={syncingWidget}
                   accessibilityRole="button"
                   style={({ pressed }) => [
@@ -1608,57 +1743,15 @@ export const SettingsTabScreen: React.FC<SettingsTabScreenProps> = ({
             <View style={s.formCard}>
               <Text style={s.sectionTitleInline}>Chế độ nền</Text>
               <View style={s.themeModeGrid}>
-                {THEME_MODE_PRESETS.map((preset) => {
-                  const active = themePref.mode === preset.id;
-                  return (
-                    <Pressable
-                      key={preset.id}
-                      onPress={() => onSelectThemeMode(preset.id)}
-                      accessibilityRole="button"
-                      style={({ pressed }) => [
-                        s.themeModeCard,
-                        active && s.themeModeCardActive,
-                        pressed && s.pressed,
-                      ]}
-                    >
-                      <View
-                        style={[
-                          s.themeSwatchStrip,
-                          { backgroundColor: preset.previewCanvas },
-                        ]}
-                      >
-                        <View
-                          style={[
-                            s.themeSwatchInner,
-                            { backgroundColor: preset.previewSurface },
-                          ]}
-                        >
-                          <View
-                            style={[
-                              s.themeSwatchDot,
-                              { backgroundColor: preset.previewText },
-                            ]}
-                          />
-                        </View>
-                      </View>
-                      <View style={s.themeModeTextRow}>
-                        <View style={{ flex: 1 }}>
-                          <Text style={s.themeModeTitle} numberOfLines={1}>
-                            {preset.label}
-                          </Text>
-                          <Text style={s.themeModeSub} numberOfLines={1}>
-                            {preset.subtitle}
-                          </Text>
-                        </View>
-                        {active && (
-                          <View style={s.themeCheckBadge}>
-                            <CheckIcon size={11} color={colors.textInverse} />
-                          </View>
-                        )}
-                      </View>
-                    </Pressable>
-                  );
-                })}
+                {THEME_MODE_PRESETS.map((preset) => (
+                  <SettingsThemeModeCard
+                    key={preset.id}
+                    preset={preset}
+                    active={themePref.mode === preset.id}
+                    s={s}
+                    onSelect={onSelectThemeMode}
+                  />
+                ))}
               </View>
             </View>
 
@@ -1666,7 +1759,6 @@ export const SettingsTabScreen: React.FC<SettingsTabScreenProps> = ({
               <Text style={s.sectionTitleInline}>Màu nhấn chính</Text>
               <View style={s.accentGrid}>
                 {THEME_ACCENT_PRESETS.map((preset) => {
-                  const active = themePref.accentId === preset.id;
                   const swatchColor =
                     preset.id === 'ink'
                       ? themePref.mode === 'dark' || themePref.mode === 'slate'
@@ -1674,33 +1766,14 @@ export const SettingsTabScreen: React.FC<SettingsTabScreenProps> = ({
                         : '#111110'
                       : preset.hex;
                   return (
-                    <Pressable
+                    <SettingsThemeAccentChip
                       key={preset.id}
-                      onPress={() => onSelectThemeAccent(preset.id)}
-                      accessibilityRole="button"
-                      style={({ pressed }) => [
-                        s.accentChip,
-                        active && s.accentChipActive,
-                        pressed && s.pressed,
-                      ]}
-                    >
-                      <View
-                        style={[
-                          s.accentCircle,
-                          { backgroundColor: swatchColor },
-                        ]}
-                      >
-                        {active && (
-                          <CheckIcon
-                            size={11}
-                            color={
-                              swatchColor === '#F5F5F3' ? '#111110' : '#FFFFFF'
-                            }
-                          />
-                        )}
-                      </View>
-                      <Text style={s.accentLabel}>{preset.label}</Text>
-                    </Pressable>
+                      preset={preset}
+                      active={themePref.accentId === preset.id}
+                      swatchColor={swatchColor}
+                      s={s}
+                      onSelect={onSelectThemeAccent}
+                    />
                   );
                 })}
               </View>
@@ -1727,13 +1800,7 @@ export const SettingsTabScreen: React.FC<SettingsTabScreenProps> = ({
                   style={s.customHexInput}
                 />
                 <Pressable
-                  onPress={() => {
-                    const valid = normalizeHexColor(customHexDraft);
-                    if (valid) {
-                      setCustomHexDraft(valid);
-                      onSelectThemeAccent('custom', valid);
-                    }
-                  }}
+                  onPress={handleApplyCustomHex}
                   disabled={!normalizeHexColor(customHexDraft)}
                   accessibilityRole="button"
                   style={({ pressed }) => [
@@ -1748,10 +1815,7 @@ export const SettingsTabScreen: React.FC<SettingsTabScreenProps> = ({
             </View>
 
             <Pressable
-              onPress={() => {
-                onResetTheme();
-                setCustomHexDraft('#059669');
-              }}
+              onPress={handleResetThemePress}
               accessibilityRole="button"
               style={({ pressed }) => [s.outlineBtn, pressed && s.pressed]}
             >

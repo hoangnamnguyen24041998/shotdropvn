@@ -85,7 +85,7 @@ export const WifiFtpConsole: React.FC<WifiFtpConsoleProps> = ({
           <Pressable
             onPress={onToggleWifiFtp}
             disabled={locked}
-            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            hitSlop={10}
             accessibilityRole="switch"
             accessibilityState={{ checked: true }}
             accessibilityLabel="Tắt chế độ nhận ảnh Wi-Fi FTP"
@@ -177,7 +177,7 @@ export const WifiFtpConsole: React.FC<WifiFtpConsoleProps> = ({
         <Pressable
           onPress={onToggleWifiFtp}
           disabled={locked}
-          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+          hitSlop={10}
           accessibilityRole="switch"
           accessibilityState={{ checked: true }}
           accessibilityLabel="Bật hoặc tắt nhận ảnh Canon Wi-Fi FTP"
