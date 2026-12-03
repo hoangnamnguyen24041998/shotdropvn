@@ -39,8 +39,8 @@ export const FullscreenLoadingModal: React.FC<FullscreenLoadingModalProps> = ({
     >
       <View style={styles.card}>
         <View style={styles.indicatorRow}>
-          {icon ? <View style={styles.iconBadge}>{icon}</View> : null}
           <ActivityIndicator size="large" color={colors.accent} />
+          {icon ? <View style={styles.iconBadge}>{icon}</View> : null}
         </View>
         <Text style={styles.title}>{title}</Text>
         {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
@@ -82,7 +82,6 @@ function createStyles() {
       elevation: 14,
     },
     indicatorRow: {
-      //   flexDirection: 'row',
       alignItems: "center",
       justifyContent: "center",
       gap: 12,
