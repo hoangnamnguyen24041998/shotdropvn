@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { memo, useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -103,6 +103,106 @@ interface UserMenuModalProps {
   onCompleteStoreUpdate?: () => void;
   onClose: () => void;
 }
+
+const UserThemeModeCard = memo(function UserThemeModeCard({
+  preset,
+  active,
+  pageStyles,
+  onSelect,
+}: {
+  preset: (typeof THEME_MODE_PRESETS)[number];
+  active: boolean;
+  pageStyles: ReturnType<typeof createPageStyles>;
+  onSelect: (mode: (typeof THEME_MODE_PRESETS)[number]['id']) => void;
+}) {
+  const handlePress = useCallback(() => onSelect(preset.id), [onSelect, preset.id]);
+  const cardStyle = useCallback(
+    ({ pressed }: { pressed: boolean }) => [
+      pageStyles.themeModeCard,
+      active && pageStyles.themeModeCardActive,
+      pressed && pageStyles.pressed,
+    ],
+    [active, pageStyles]
+  );
+
+  return (
+    <Pressable onPress={handlePress} accessibilityRole="button" style={cardStyle}>
+      <View
+        style={[
+          pageStyles.themeSwatchStrip,
+          { backgroundColor: preset.previewCanvas },
+        ]}
+      >
+        <View
+          style={[
+            pageStyles.themeSwatchInner,
+            { backgroundColor: preset.previewSurface },
+          ]}
+        >
+          <View
+            style={[
+              pageStyles.themeSwatchDot,
+              { backgroundColor: preset.previewText },
+            ]}
+          />
+        </View>
+      </View>
+      <View style={pageStyles.themeModeTextRow}>
+        <View style={pageStyles.flexRoot}>
+          <Text style={pageStyles.themeModeTitle} numberOfLines={1}>
+            {preset.label}
+          </Text>
+          <Text style={pageStyles.themeModeSub} numberOfLines={1}>
+            {preset.subtitle}
+          </Text>
+        </View>
+        {active && (
+          <View style={pageStyles.themeCheckBadge}>
+            <CheckIcon size={11} color={colors.textInverse} />
+          </View>
+        )}
+      </View>
+    </Pressable>
+  );
+});
+
+const UserThemeAccentChip = memo(function UserThemeAccentChip({
+  preset,
+  active,
+  swatchColor,
+  pageStyles,
+  onSelect,
+}: {
+  preset: (typeof THEME_ACCENT_PRESETS)[number];
+  active: boolean;
+  swatchColor: string;
+  pageStyles: ReturnType<typeof createPageStyles>;
+  onSelect: (accentId: (typeof THEME_ACCENT_PRESETS)[number]['id']) => void;
+}) {
+  const handlePress = useCallback(() => onSelect(preset.id), [onSelect, preset.id]);
+  const chipStyle = useCallback(
+    ({ pressed }: { pressed: boolean }) => [
+      pageStyles.accentChip,
+      active && pageStyles.accentChipActive,
+      pressed && pageStyles.pressed,
+    ],
+    [active, pageStyles]
+  );
+
+  return (
+    <Pressable onPress={handlePress} accessibilityRole="button" style={chipStyle}>
+      <View style={[pageStyles.accentCircle, { backgroundColor: swatchColor }]}>
+        {active && (
+          <CheckIcon
+            size={11}
+            color={swatchColor === '#F5F5F3' ? '#111110' : '#FFFFFF'}
+          />
+        )}
+      </View>
+      <Text style={pageStyles.accentLabel}>{preset.label}</Text>
+    </Pressable>
+  );
+});
 
 export const UserMenuModal: React.FC<UserMenuModalProps> = ({
   visible,
@@ -263,6 +363,20 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
       </View>
     );
   };
+
+  const handleApplyCustomHex = useCallback(() => {
+    const valid = normalizeHexColor(customHexDraft);
+    if (valid) {
+      setCustomHexDraft(valid);
+      onSelectThemeAccent?.('custom', valid);
+    }
+  }, [customHexDraft, onSelectThemeAccent]);
+
+  const handleResetThemePress = useCallback(() => {
+    if (!onResetTheme) return;
+    onResetTheme();
+    setCustomHexDraft('#059669');
+  }, [onResetTheme]);
 
   return (
     <View style={pageStyles.screenOverlay}>
@@ -1348,63 +1462,15 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
               <View style={pageStyles.formCard}>
                 <Text style={pageStyles.themeSectionLabel}>Chế độ nền</Text>
                 <View style={pageStyles.themeModeGrid}>
-                  {THEME_MODE_PRESETS.map((preset) => {
-                    const active = themePref.mode === preset.id;
-                    return (
-                      <Pressable
-                        key={preset.id}
-                        onPress={() => onSelectThemeMode(preset.id)}
-                        accessibilityRole="button"
-                        style={({ pressed }) => [
-                          pageStyles.themeModeCard,
-                          active && pageStyles.themeModeCardActive,
-                          pressed && pageStyles.pressed,
-                        ]}
-                      >
-                        <View
-                          style={[
-                            pageStyles.themeSwatchStrip,
-                            { backgroundColor: preset.previewCanvas },
-                          ]}
-                        >
-                          <View
-                            style={[
-                              pageStyles.themeSwatchInner,
-                              { backgroundColor: preset.previewSurface },
-                            ]}
-                          >
-                            <View
-                              style={[
-                                pageStyles.themeSwatchDot,
-                                { backgroundColor: preset.previewText },
-                              ]}
-                            />
-                          </View>
-                        </View>
-                        <View style={pageStyles.themeModeTextRow}>
-                          <View style={{ flex: 1 }}>
-                            <Text
-                              style={pageStyles.themeModeTitle}
-                              numberOfLines={1}
-                            >
-                              {preset.label}
-                            </Text>
-                            <Text
-                              style={pageStyles.themeModeSub}
-                              numberOfLines={1}
-                            >
-                              {preset.subtitle}
-                            </Text>
-                          </View>
-                          {active && (
-                            <View style={pageStyles.themeCheckBadge}>
-                              <CheckIcon size={11} color={colors.textInverse} />
-                            </View>
-                          )}
-                        </View>
-                      </Pressable>
-                    );
-                  })}
+                  {THEME_MODE_PRESETS.map((preset) => (
+                    <UserThemeModeCard
+                      key={preset.id}
+                      preset={preset}
+                      active={themePref.mode === preset.id}
+                      pageStyles={pageStyles}
+                      onSelect={onSelectThemeMode}
+                    />
+                  ))}
                 </View>
               </View>
 
@@ -1415,7 +1481,6 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
                 </Text>
                 <View style={pageStyles.accentGrid}>
                   {THEME_ACCENT_PRESETS.map((preset) => {
-                    const active = themePref.accentId === preset.id;
                     const swatchColor =
                       preset.id === 'ink'
                         ? themePref.mode === 'dark' || themePref.mode === 'slate'
@@ -1423,35 +1488,14 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
                           : '#111110'
                         : preset.hex;
                     return (
-                      <Pressable
+                      <UserThemeAccentChip
                         key={preset.id}
-                        onPress={() => onSelectThemeAccent(preset.id)}
-                        accessibilityRole="button"
-                        style={({ pressed }) => [
-                          pageStyles.accentChip,
-                          active && pageStyles.accentChipActive,
-                          pressed && pageStyles.pressed,
-                        ]}
-                      >
-                        <View
-                          style={[
-                            pageStyles.accentCircle,
-                            { backgroundColor: swatchColor },
-                          ]}
-                        >
-                          {active && (
-                            <CheckIcon
-                              size={11}
-                              color={
-                                swatchColor === '#F5F5F3' ? '#111110' : '#FFFFFF'
-                              }
-                            />
-                          )}
-                        </View>
-                        <Text style={pageStyles.accentLabel}>
-                          {preset.label}
-                        </Text>
-                      </Pressable>
+                        preset={preset}
+                        active={themePref.accentId === preset.id}
+                        swatchColor={swatchColor}
+                        pageStyles={pageStyles}
+                        onSelect={onSelectThemeAccent}
+                      />
                     );
                   })}
                 </View>
@@ -1481,13 +1525,7 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
                     style={pageStyles.customHexInput}
                   />
                   <Pressable
-                    onPress={() => {
-                      const valid = normalizeHexColor(customHexDraft);
-                      if (valid) {
-                        setCustomHexDraft(valid);
-                        onSelectThemeAccent('custom', valid);
-                      }
-                    }}
+                    onPress={handleApplyCustomHex}
                     disabled={!normalizeHexColor(customHexDraft)}
                     accessibilityRole="button"
                     style={({ pressed }) => [
@@ -1503,10 +1541,7 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
 
               {onResetTheme && (
                 <Pressable
-                  onPress={() => {
-                    onResetTheme();
-                    setCustomHexDraft('#059669');
-                  }}
+                  onPress={handleResetThemePress}
                   accessibilityRole="button"
                   style={({ pressed }) => [
                     pageStyles.outlineBtn,

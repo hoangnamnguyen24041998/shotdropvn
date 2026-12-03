@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useCallback, useMemo } from 'react';
 import {
   Pressable,
   ScrollView,
@@ -82,6 +82,14 @@ export const ConnectCameraScreen: React.FC<ConnectCameraScreenProps> = ({
   const localStyles = useMemo(() => createLocalStyles(), [themeVersion]);
   const isOtgConnected = usbCameraStatus.connected || Boolean(otgDirectoryUri);
   const isWifiRunning = isWifiFtpEnabled && wifiFtpStatus.running;
+  const handleSelectOtg = useCallback(
+    () => onChangeConnectionMode('otg'),
+    [onChangeConnectionMode]
+  );
+  const handleSelectWifi = useCallback(
+    () => onChangeConnectionMode('wifi'),
+    [onChangeConnectionMode]
+  );
 
   return (
     <ScrollView
@@ -135,7 +143,7 @@ export const ConnectCameraScreen: React.FC<ConnectCameraScreenProps> = ({
       <View style={appStyles.modeToolbar}>
         <View style={appStyles.modeSegmentTrack} accessibilityRole="tablist">
           <Pressable
-            onPress={() => onChangeConnectionMode('otg')}
+            onPress={handleSelectOtg}
             disabled={busy}
             accessibilityRole="tab"
             accessibilityState={{ selected: connectionMode === 'otg' }}
@@ -166,7 +174,7 @@ export const ConnectCameraScreen: React.FC<ConnectCameraScreenProps> = ({
           </Pressable>
 
           <Pressable
-            onPress={() => onChangeConnectionMode('wifi')}
+            onPress={handleSelectWifi}
             disabled={busy}
             accessibilityRole="tab"
             accessibilityState={{ selected: connectionMode === 'wifi' }}

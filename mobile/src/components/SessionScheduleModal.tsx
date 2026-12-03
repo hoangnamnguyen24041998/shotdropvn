@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Platform,
@@ -43,6 +43,77 @@ const DAY_OFFSETS = [
   { offset: 2, label: '+2 ngày' },
   { offset: 3, label: '+3 ngày' },
 ];
+
+const SchedulePresetChip = memo(function SchedulePresetChip({
+  preset,
+  active,
+  disabled,
+  chipStyles,
+  onSelect,
+}: {
+  preset: DurationPreset;
+  active: boolean;
+  disabled: boolean;
+  chipStyles: ReturnType<typeof createModalStyles>;
+  onSelect: (preset: DurationPreset) => void;
+}) {
+  const handlePress = useCallback(() => onSelect(preset), [onSelect, preset]);
+  const chipStyle = useCallback(
+    ({ pressed }: { pressed: boolean }) => [
+      chipStyles.presetChip,
+      active && chipStyles.presetChipActive,
+      pressed && chipStyles.pressed,
+    ],
+    [active, chipStyles]
+  );
+
+  return (
+    <Pressable disabled={disabled} onPress={handlePress} style={chipStyle}>
+      <Text
+        style={[
+          chipStyles.presetChipText,
+          active && chipStyles.presetChipTextActive,
+        ]}
+      >
+        {preset.label}
+      </Text>
+    </Pressable>
+  );
+});
+
+const ScheduleDayChip = memo(function ScheduleDayChip({
+  offset,
+  label,
+  active,
+  disabled,
+  chipStyles,
+  onSelect,
+}: {
+  offset: number;
+  label: string;
+  active: boolean;
+  disabled: boolean;
+  chipStyles: ReturnType<typeof createModalStyles>;
+  onSelect: (offset: number) => void;
+}) {
+  const handlePress = useCallback(() => onSelect(offset), [offset, onSelect]);
+  return (
+    <Pressable
+      disabled={disabled}
+      onPress={handlePress}
+      style={[chipStyles.dayChip, active && chipStyles.dayChipActive]}
+    >
+      <Text
+        style={[
+          chipStyles.dayChipText,
+          active && chipStyles.dayChipTextActive,
+        ]}
+      >
+        {label}
+      </Text>
+    </Pressable>
+  );
+});
 
 interface SessionScheduleModalProps {
   visible: boolean;
@@ -124,23 +195,29 @@ export const SessionScheduleModal: React.FC<SessionScheduleModalProps> = ({
     return new Date(computedIso).getTime() <= Date.now() + 30000;
   }, [computedIso, mode]);
 
-  const adjustHour = (delta: number) => {
-    const cur = clampInt(hourText, 0, 23, 0);
-    const next = (cur + delta + 24) % 24;
-    setMode('custom');
-    setSelectedPresetId('custom');
-    setHourText(String(next).padStart(2, '0'));
-  };
+  const adjustHour = useCallback(
+    (delta: number) => {
+      const cur = clampInt(hourText, 0, 23, 0);
+      const next = (cur + delta + 24) % 24;
+      setMode('custom');
+      setSelectedPresetId('custom');
+      setHourText(String(next).padStart(2, '0'));
+    },
+    [hourText]
+  );
 
-  const adjustMinute = (delta: number) => {
-    const cur = clampInt(minuteText, 0, 59, 0);
-    const next = (cur + delta + 60) % 60;
-    setMode('custom');
-    setSelectedPresetId('custom');
-    setMinuteText(String(next).padStart(2, '0'));
-  };
+  const adjustMinute = useCallback(
+    (delta: number) => {
+      const cur = clampInt(minuteText, 0, 59, 0);
+      const next = (cur + delta + 60) % 60;
+      setMode('custom');
+      setSelectedPresetId('custom');
+      setMinuteText(String(next).padStart(2, '0'));
+    },
+    [minuteText]
+  );
 
-  const handleSave = async () => {
+  const handleSave = useCallback(async () => {
     if (!session || saving || isCustomInPast) return;
     setSaving(true);
     try {
@@ -149,7 +226,65 @@ export const SessionScheduleModal: React.FC<SessionScheduleModalProps> = ({
     } finally {
       setSaving(false);
     }
-  };
+  }, [computedIso, isCustomInPast, onClose, onSaveSchedule, saving, session]);
+
+  const handleSelectPreset = useCallback((preset: DurationPreset) => {
+    if (preset.minutes === null) {
+      setMode('manual');
+      setSelectedPresetId('manual');
+    } else {
+      setMode('preset');
+      setSelectedPresetId(preset.id);
+    }
+  }, []);
+
+  const handleSelectDayOffset = useCallback((offset: number) => {
+    setMode('custom');
+    setSelectedPresetId('custom');
+    setDayOffset(offset);
+  }, []);
+
+  const handleDecHour = useCallback(() => adjustHour(-1), [adjustHour]);
+  const handleIncHour = useCallback(() => adjustHour(1), [adjustHour]);
+  const handleDecMinute = useCallback(() => adjustMinute(-5), [adjustMinute]);
+  const handleIncMinute = useCallback(() => adjustMinute(5), [adjustMinute]);
+
+  const handleChangeHourText = useCallback((txt: string) => {
+    setMode('custom');
+    setSelectedPresetId('custom');
+    setHourText(txt.replace(/[^0-9]/g, '').slice(0, 2));
+  }, []);
+
+  const handleBlurHourText = useCallback(() => {
+    setHourText(String(clampInt(hourText, 0, 23, 22)).padStart(2, '0'));
+  }, [hourText]);
+
+  const handleChangeMinuteText = useCallback((txt: string) => {
+    setMode('custom');
+    setSelectedPresetId('custom');
+    setMinuteText(txt.replace(/[^0-9]/g, '').slice(0, 2));
+  }, []);
+
+  const handleBlurMinuteText = useCallback(() => {
+    setMinuteText(String(clampInt(minuteText, 0, 59, 0)).padStart(2, '0'));
+  }, [minuteText]);
+
+  const handlePressSave = useCallback(() => {
+    void handleSave();
+  }, [handleSave]);
+
+  const sheetContentStyle = useMemo(
+    () => [
+      modalStyles.sheet,
+      {
+        paddingBottom:
+          Platform.OS === 'android'
+            ? Math.max(24, androidBottomInset + 14)
+            : spacing.xl,
+      },
+    ],
+    [androidBottomInset]
+  );
 
   return (
     <AppDragSheet
@@ -158,15 +293,7 @@ export const SessionScheduleModal: React.FC<SessionScheduleModalProps> = ({
       preventDismiss={saving}
       snapPoints={[0.8, 0.9]}
       initialSnapIndex={1}
-      contentContainerStyle={[
-        modalStyles.sheet,
-        {
-          paddingBottom:
-            Platform.OS === 'android'
-              ? Math.max(24, androidBottomInset + 14)
-              : spacing.xl,
-        },
-      ]}
+      contentContainerStyle={sheetContentStyle}
     >
           <View style={modalStyles.headerRow}>
             <View style={modalStyles.headerTitleCol}>
@@ -209,33 +336,14 @@ export const SessionScheduleModal: React.FC<SessionScheduleModalProps> = ({
                   (preset.minutes === null && mode === 'manual') ||
                   (mode === 'preset' && selectedPresetId === preset.id);
                 return (
-                  <Pressable
+                  <SchedulePresetChip
                     key={preset.id}
+                    preset={preset}
+                    active={active}
                     disabled={saving}
-                    onPress={() => {
-                      if (preset.minutes === null) {
-                        setMode('manual');
-                        setSelectedPresetId('manual');
-                      } else {
-                        setMode('preset');
-                        setSelectedPresetId(preset.id);
-                      }
-                    }}
-                    style={({ pressed }) => [
-                      modalStyles.presetChip,
-                      active && modalStyles.presetChipActive,
-                      pressed && modalStyles.pressed,
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        modalStyles.presetChipText,
-                        active && modalStyles.presetChipTextActive,
-                      ]}
-                    >
-                      {preset.label}
-                    </Text>
-                  </Pressable>
+                    chipStyles={modalStyles}
+                    onSelect={handleSelectPreset}
+                  />
                 );
               })}
             </View>
@@ -246,33 +354,17 @@ export const SessionScheduleModal: React.FC<SessionScheduleModalProps> = ({
             </Text>
             <View style={modalStyles.customBox}>
               <View style={modalStyles.dayRow}>
-                {DAY_OFFSETS.map((d) => {
-                  const active = mode === 'custom' && dayOffset === d.offset;
-                  return (
-                    <Pressable
-                      key={d.offset}
-                      disabled={saving}
-                      onPress={() => {
-                        setMode('custom');
-                        setSelectedPresetId('custom');
-                        setDayOffset(d.offset);
-                      }}
-                      style={[
-                        modalStyles.dayChip,
-                        active && modalStyles.dayChipActive,
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          modalStyles.dayChipText,
-                          active && modalStyles.dayChipTextActive,
-                        ]}
-                      >
-                        {d.label}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
+                {DAY_OFFSETS.map((d) => (
+                  <ScheduleDayChip
+                    key={d.offset}
+                    offset={d.offset}
+                    label={d.label}
+                    active={mode === 'custom' && dayOffset === d.offset}
+                    disabled={saving}
+                    chipStyles={modalStyles}
+                    onSelect={handleSelectDayOffset}
+                  />
+                ))}
               </View>
 
               <View style={modalStyles.timePickerRow}>
@@ -281,7 +373,7 @@ export const SessionScheduleModal: React.FC<SessionScheduleModalProps> = ({
                   <Text style={modalStyles.timeUnitLabel}>Giờ (00–23)</Text>
                   <View style={modalStyles.stepperRow}>
                     <Pressable
-                      onPress={() => adjustHour(-1)}
+                      onPress={handleDecHour}
                       disabled={saving}
                       style={modalStyles.stepBtn}
                     >
@@ -289,22 +381,14 @@ export const SessionScheduleModal: React.FC<SessionScheduleModalProps> = ({
                     </Pressable>
                     <TextInput
                       value={hourText}
-                      onChangeText={(txt) => {
-                        setMode('custom');
-                        setSelectedPresetId('custom');
-                        setHourText(txt.replace(/[^0-9]/g, '').slice(0, 2));
-                      }}
-                      onBlur={() => {
-                        setHourText(
-                          String(clampInt(hourText, 0, 23, 22)).padStart(2, '0')
-                        );
-                      }}
+                      onChangeText={handleChangeHourText}
+                      onBlur={handleBlurHourText}
                       keyboardType="number-pad"
                       maxLength={2}
                       style={modalStyles.timeInput}
                     />
                     <Pressable
-                      onPress={() => adjustHour(1)}
+                      onPress={handleIncHour}
                       disabled={saving}
                       style={modalStyles.stepBtn}
                     >
@@ -320,7 +404,7 @@ export const SessionScheduleModal: React.FC<SessionScheduleModalProps> = ({
                   <Text style={modalStyles.timeUnitLabel}>Phút (00–59)</Text>
                   <View style={modalStyles.stepperRow}>
                     <Pressable
-                      onPress={() => adjustMinute(-5)}
+                      onPress={handleDecMinute}
                       disabled={saving}
                       style={modalStyles.stepBtn}
                     >
@@ -328,22 +412,14 @@ export const SessionScheduleModal: React.FC<SessionScheduleModalProps> = ({
                     </Pressable>
                     <TextInput
                       value={minuteText}
-                      onChangeText={(txt) => {
-                        setMode('custom');
-                        setSelectedPresetId('custom');
-                        setMinuteText(txt.replace(/[^0-9]/g, '').slice(0, 2));
-                      }}
-                      onBlur={() => {
-                        setMinuteText(
-                          String(clampInt(minuteText, 0, 59, 0)).padStart(2, '0')
-                        );
-                      }}
+                      onChangeText={handleChangeMinuteText}
+                      onBlur={handleBlurMinuteText}
                       keyboardType="number-pad"
                       maxLength={2}
                       style={modalStyles.timeInput}
                     />
                     <Pressable
-                      onPress={() => adjustMinute(5)}
+                      onPress={handleIncMinute}
                       disabled={saving}
                       style={modalStyles.stepBtn}
                     >
@@ -388,7 +464,7 @@ export const SessionScheduleModal: React.FC<SessionScheduleModalProps> = ({
           </ScrollView>
 
           <Pressable
-            onPress={() => void handleSave()}
+            onPress={handlePressSave}
             disabled={saving || isCustomInPast}
             accessibilityRole="button"
             style={({ pressed }) => [

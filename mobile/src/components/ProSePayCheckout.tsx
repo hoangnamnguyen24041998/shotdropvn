@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -36,6 +36,40 @@ const DURATION_OPTIONS = [
   { months: 3, label: '3 tháng' },
   { months: 12, label: '12 tháng' },
 ] as const;
+
+interface DurationOptionButtonProps {
+  months: number;
+  label: string;
+  active: boolean;
+  styles: ReturnType<typeof createStyles>;
+  onSelect: (months: number) => void;
+}
+
+const DurationOptionButton = memo(function DurationOptionButton({
+  months,
+  label,
+  active,
+  styles,
+  onSelect,
+}: DurationOptionButtonProps) {
+  const handlePress = useCallback(() => {
+    onSelect(months);
+  }, [months, onSelect]);
+
+  return (
+    <Pressable
+      onPress={handlePress}
+      style={[styles.durationBtn, active && styles.durationBtnActive]}
+    >
+      <Text style={[styles.durationLabel, active && styles.durationLabelActive]}>
+        {label}
+      </Text>
+      <Text style={[styles.durationPrice, active && styles.durationPriceActive]}>
+        {formatVnd(PRO_MONTHLY_PRICE_VND * months)}
+      </Text>
+    </Pressable>
+  );
+});
 
 function formatVnd(amount: number): string {
   return `${amount.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.')}đ`;
@@ -207,6 +241,25 @@ export const ProSePayCheckout: React.FC<ProSePayCheckoutProps> = ({
 
   const totalAmount = PRO_MONTHLY_PRICE_VND * selectedMonths;
 
+  const handleSelectMonths = useCallback((months: number) => {
+    setSelectedMonths(months);
+    setOrder(null);
+    setJustPaid(false);
+    setErrorMsg(null);
+  }, []);
+
+  const handlePressCreateOrder = useCallback(() => {
+    void handleCreateOrder(selectedMonths);
+  }, [handleCreateOrder, selectedMonths]);
+
+  const handlePressSaveQr = useCallback(() => {
+    void handleSaveQrToGallery();
+  }, [handleSaveQrToGallery]);
+
+  const handlePressShareTransfer = useCallback(() => {
+    void handleShareTransferInfo();
+  }, [handleShareTransferInfo]);
+
   return (
     <View style={styles.card}>
       <View style={styles.headerRow}>
@@ -224,32 +277,16 @@ export const ProSePayCheckout: React.FC<ProSePayCheckoutProps> = ({
       </View>
 
       <View style={styles.durationRow}>
-        {DURATION_OPTIONS.map((opt) => {
-          const active = selectedMonths === opt.months;
-          return (
-            <Pressable
-              key={opt.months}
-              onPress={() => {
-                setSelectedMonths(opt.months);
-                setOrder(null);
-                setJustPaid(false);
-                setErrorMsg(null);
-              }}
-              style={[styles.durationBtn, active && styles.durationBtnActive]}
-            >
-              <Text
-                style={[styles.durationLabel, active && styles.durationLabelActive]}
-              >
-                {opt.label}
-              </Text>
-              <Text
-                style={[styles.durationPrice, active && styles.durationPriceActive]}
-              >
-                {formatVnd(PRO_MONTHLY_PRICE_VND * opt.months)}
-              </Text>
-            </Pressable>
-          );
-        })}
+        {DURATION_OPTIONS.map((opt) => (
+          <DurationOptionButton
+            key={opt.months}
+            months={opt.months}
+            label={opt.label}
+            active={selectedMonths === opt.months}
+            styles={styles}
+            onSelect={handleSelectMonths}
+          />
+        ))}
       </View>
 
       {errorMsg ? (
@@ -272,7 +309,7 @@ export const ProSePayCheckout: React.FC<ProSePayCheckoutProps> = ({
         </View>
       ) : !order ? (
         <Pressable
-          onPress={() => void handleCreateOrder(selectedMonths)}
+          onPress={handlePressCreateOrder}
           disabled={creating}
           style={({ pressed }) => [
             styles.payBtn,
@@ -342,7 +379,7 @@ export const ProSePayCheckout: React.FC<ProSePayCheckoutProps> = ({
 
           <View style={styles.qrActionRow}>
             <Pressable
-              onPress={() => void handleSaveQrToGallery()}
+              onPress={handlePressSaveQr}
               disabled={savingQr}
               style={({ pressed }) => [
                 styles.secondaryActionBtn,
@@ -355,7 +392,7 @@ export const ProSePayCheckout: React.FC<ProSePayCheckoutProps> = ({
               </Text>
             </Pressable>
             <Pressable
-              onPress={() => void handleShareTransferInfo()}
+              onPress={handlePressShareTransfer}
               style={({ pressed }) => [
                 styles.secondaryActionBtn,
                 pressed && styles.pressed,

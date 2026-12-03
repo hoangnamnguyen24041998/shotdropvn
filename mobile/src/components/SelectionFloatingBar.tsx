@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { CheckIcon, CloseIcon } from './Icons';
 import { styles } from '../styles/appStyles';
@@ -25,17 +25,20 @@ export const SelectionFloatingBar: React.FC<SelectionFloatingBarProps> = ({
   onClearSelection,
   onExpand,
 }) => {
+  const wrapStyle = useMemo(
+    () => [
+      styles.minimizedSelectionBarWrap,
+      typeof bottomOffset === 'number' ? { bottom: bottomOffset } : undefined,
+    ],
+    [bottomOffset]
+  );
+
   if (!visible || selectedCount === 0) return null;
 
   const isAllSelected = totalCount > 0 && selectedCount >= totalCount;
 
   return (
-    <View
-      style={[
-        styles.minimizedSelectionBarWrap,
-        typeof bottomOffset === 'number' ? { bottom: bottomOffset } : undefined,
-      ]}
-    >
+    <View style={wrapStyle}>
       <View style={styles.minimizedSelectionPill}>
         {/* Top Row: Count summary + Bỏ chọn (X) */}
         <View style={styles.minimizedTopRow}>

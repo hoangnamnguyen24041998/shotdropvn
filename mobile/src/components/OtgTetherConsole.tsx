@@ -182,7 +182,7 @@ export const OtgTetherConsole: React.FC<OtgTetherConsoleProps> = ({
         <Pressable
           onPress={onToggleOtgLive}
           disabled={locked}
-          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+          hitSlop={10}
           accessibilityRole="switch"
           accessibilityState={{ checked: isOtgLiveEnabled }}
           accessibilityLabel="Tự động đồng bộ ảnh qua cáp OTG"

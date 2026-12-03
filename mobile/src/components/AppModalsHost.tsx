@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useCallback } from 'react';
 import {
   ConnectionGuideModal,
   type ConnectionMode,
@@ -153,7 +153,37 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
   showToast,
   loadingState,
   toast,
-}) => (
+}) => {
+  const closeSelectionMenu = useCallback(
+    () => setIsSelectionMenuExpanded(false),
+    [setIsSelectionMenuExpanded]
+  );
+  const closeCameraPicker = useCallback(
+    () => setIsCameraPickerVisible(false),
+    [setIsCameraPickerVisible]
+  );
+  const closeGuide = useCallback(
+    () => setIsGuideVisible(false),
+    [setIsGuideVisible]
+  );
+  const closeJoinModal = useCallback(
+    () => setIsJoinModalVisible(false),
+    [setIsJoinModalVisible]
+  );
+  const closeSessionSwitcher = useCallback(
+    () => setIsSessionSwitcherVisible(false),
+    [setIsSessionSwitcherVisible]
+  );
+  const closeScheduleModal = useCallback(
+    () => setIsScheduleModalVisible(false),
+    [setIsScheduleModalVisible]
+  );
+  const closeBrandingModal = useCallback(
+    () => setIsBrandingModalVisible(false),
+    [setIsBrandingModalVisible]
+  );
+
+  return (
   <>
     <SelectionMenuModal
       visible={selectedPhotoIds.length > 0 && isSelectionMenuExpanded}
@@ -164,7 +194,7 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
       activeSession={activeSession}
       uploading={uploading}
       busy={isActionBusy}
-      onClose={() => setIsSelectionMenuExpanded(false)}
+      onClose={closeSelectionMenu}
       onToggleSelectPhoto={toggleSelectPhoto}
       onSelectAll={handleSelectAll}
       onSelectAllUploaded={handleSelectAllUploaded}
@@ -183,7 +213,7 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
       loading={isLoadingCameraPhotos}
       syncing={isSyncingCamera}
       themeVersion={themeVersion}
-      onClose={() => setIsCameraPickerVisible(false)}
+      onClose={closeCameraPicker}
       onUploadHandles={onUploadHandles}
       onSyncUnsynced={onSyncUnsynced}
       onSwitchToPhoneGallery={onSwitchToPhoneGallery}
@@ -195,7 +225,7 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
       wifiFtpStatus={wifiFtpStatus}
       themeVersion={themeVersion}
       onSwitchConnectionMode={setConnectionMode}
-      onClose={() => setIsGuideVisible(false)}
+      onClose={closeGuide}
     />
 
     <JoinSessionModal
@@ -205,7 +235,7 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
       androidBottomInset={androidBottomInset}
       themeVersion={themeVersion}
       onJoinCode={onJoinCode}
-      onClose={() => setIsJoinModalVisible(false)}
+      onClose={closeJoinModal}
     />
 
     <SessionSwitcherModal
@@ -222,7 +252,7 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
       onCreateSession={onCreateSession}
       onOpenJoinModal={onOpenJoinModal}
       onEndSession={onEndSession}
-      onClose={() => setIsSessionSwitcherVisible(false)}
+      onClose={closeSessionSwitcher}
     />
 
     <SessionScheduleModal
@@ -230,7 +260,7 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
       session={activeSession}
       androidBottomInset={androidBottomInset}
       onSaveSchedule={onSaveSchedule}
-      onClose={() => setIsScheduleModalVisible(false)}
+      onClose={closeScheduleModal}
     />
 
     <SessionBrandingModal
@@ -243,7 +273,7 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
       onSaveBranding={onSaveBranding}
       onSavePhase3={onSavePhase3}
       onShowToast={showToast}
-      onClose={() => setIsBrandingModalVisible(false)}
+      onClose={closeBrandingModal}
     />
 
     <DeletingSpinnerModal visible={isDeletingPhotos} count={deletingCount} />
@@ -262,4 +292,5 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
 
     <ToastBanner toast={toast} />
   </>
-);
+  );
+};

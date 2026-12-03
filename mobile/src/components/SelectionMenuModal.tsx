@@ -33,9 +33,13 @@ const SelectedThumbItem = memo(function SelectedThumbItem({
   locked,
   onToggleSelectPhoto,
 }: SelectedThumbItemProps) {
+  const handlePress = useCallback(() => {
+    onToggleSelectPhoto(item.id);
+  }, [item.id, onToggleSelectPhoto]);
+
   return (
     <Pressable
-      onPress={() => onToggleSelectPhoto(item.id)}
+      onPress={handlePress}
       disabled={locked}
       style={[styles.centerStripThumbWrap, styles.centerStripThumbSelected]}
     >
@@ -100,6 +104,10 @@ export const SelectionMenuModal: React.FC<SelectionMenuModalProps> = ({
     ),
     [locked, onToggleSelectPhoto]
   );
+
+  const handleUploadSplit = useCallback(() => {
+    onUploadSelected(true);
+  }, [onUploadSelected]);
 
   return (
     <AppDragSheet
@@ -221,7 +229,7 @@ export const SelectionMenuModal: React.FC<SelectionMenuModalProps> = ({
             <View style={styles.centerModalActionsStack}>
               {isPro && (
                 <Pressable
-                  onPress={() => onUploadSelected(true)}
+                  onPress={handleUploadSplit}
                   disabled={locked}
                   style={({ pressed }) => [
                     styles.expandedMenuOptionBtn,
