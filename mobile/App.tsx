@@ -921,6 +921,8 @@ export default function App() {
                   uploadedCount={uploadedPhotoIds.length}
                   selectedCount={selectedPhotoIds.length}
                   maxPhotosPerSession={entitlements.maxPhotosPerSession}
+                  uploading={uploading}
+                  statusMessage={statusMessage}
                   disabled={isActionBusy}
                   onSelectAllUploaded={handleSelectAllUploaded}
                   onSelectAll={handleSelectAll}

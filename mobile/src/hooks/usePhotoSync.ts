@@ -198,13 +198,18 @@ export function usePhotoSync({
   const [recentPhotos, setRecentPhotos] = useState<LocalPhotoItem[]>([]);
   const recentPhotosRef = useRef<LocalPhotoItem[]>(recentPhotos);
   recentPhotosRef.current = recentPhotos;
+  const [uploadTick, setUploadTick] = useState<number>(0);
 
   const [selectedPhotoIds, setSelectedPhotoIds] = useState<string[]>([]);
   const [isImportingPhonePhotos, setIsImportingPhonePhotos] =
     useState<boolean>(false);
   const uploadedPhotoIds = useMemo(
-    () => recentPhotos.map((p) => p.id),
-    [recentPhotos]
+    () =>
+      recentPhotos
+        .filter((p) => uploadedIdsSetRef.current.has(p.id))
+        .map((p) => p.id),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [recentPhotos, uploadTick]
   );
   const sessionPhotosCount = recentPhotos.length;
   const [longPressedPhotoId, setLongPressedPhotoId] = useState<string | null>(
@@ -590,6 +595,11 @@ export function usePhotoSync({
             }
           }
           pendingUploadQueueRef.current.push(...freshItems);
+          setRecentPhotos((prev) => {
+            const existingIds = new Set(prev.map((p) => p.id));
+            const toPrepend = freshItems.filter((w) => !existingIds.has(w.id));
+            return toPrepend.length > 0 ? [...toPrepend, ...prev] : prev;
+          });
           setStatusMessage(
             `Đang xếp hàng +${pendingUploadQueueRef.current.length} ảnh vào phiên QR...`
           );
@@ -617,6 +627,15 @@ export function usePhotoSync({
       uploadingRef.current = true;
       setUploading(true);
       setLongPressedPhotoId(null);
+
+      // Optimistic UI: show queued photos on the grid immediately while uploading in background
+      if (!forceNew) {
+        setRecentPhotos((prev) => {
+          const existingIds = new Set(prev.map((p) => p.id));
+          const toPrepend = workQueue.filter((w) => !existingIds.has(w.id));
+          return toPrepend.length > 0 ? [...toPrepend, ...prev] : prev;
+        });
+      }
 
       try {
         updateBackendConfig({ webOrigin: webOriginRef.current });
@@ -705,6 +724,7 @@ export function usePhotoSync({
               );
             }
             successCount += 1;
+            setUploadTick((t) => t + 1);
 
             setRecentPhotos((prev) => {
               const baseList = resetForNewSession ? [] : prev;
@@ -720,6 +740,9 @@ export function usePhotoSync({
             failedCount += 1;
             lastItemError =
               itemErr instanceof Error ? itemErr.message : String(itemErr);
+            if (!uploadedIdsSetRef.current.has(item.id)) {
+              setRecentPhotos((prev) => prev.filter((p) => p.id !== item.id));
+            }
             if (item.id.startsWith('wifi-ftp-')) {
               setFailedWifiPhotos((prev) =>
                 prev.some((p) => p.id === item.id) ? prev : [...prev, item]
@@ -924,11 +947,13 @@ export function usePhotoSync({
       setIsImportingPhonePhotos(true);
       dispatchLoadingRef.current?.({
         type: 'SHOW',
-        title: 'Đang tải ảnh lên...',
-        subtitle: 'Đang xử lý ảnh bạn vừa chọn từ thư viện',
+        title: 'Đang chuẩn bị ảnh...',
+        subtitle: `Đang đưa ${pickedItems.length} ảnh vào hàng đợi đẩy nền`,
       });
       try {
-        await uploadPhotosBatch(pickedItems);
+        // Enqueue into background upload queue and return immediately for Optimistic UI
+        void uploadPhotosBatch(pickedItems);
+        await new Promise<void>((resolve) => setTimeout(resolve, 160));
       } finally {
         setIsImportingPhonePhotos(false);
         dispatchLoadingRef.current?.({ type: 'HIDE' });

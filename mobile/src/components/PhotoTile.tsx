@@ -1,5 +1,5 @@
 import React, { memo, useEffect, useState } from 'react';
-import { Image, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Image, Pressable, Text, View } from 'react-native';
 import { CameraApertureIcon, CheckIcon, CloseIcon, TrashIcon } from './Icons';
 import { styles } from '../styles/appStyles';
 import { colors } from '../theme/tokens';
@@ -77,6 +77,18 @@ export const PhotoTile: React.FC<PhotoTileProps> = memo(function PhotoTile({
           <View style={styles.uploadedBadge}>
             <CheckIcon size={10} color={colors.textInverse} />
             <Text style={styles.uploadedBadgeText}>Đã lên Web</Text>
+          </View>
+        )}
+
+        {!isUploaded && uploading && !isLongPressed && (
+          <View
+            style={[
+              styles.uploadedBadge,
+              { backgroundColor: colors.scrimStrong },
+            ]}
+          >
+            <ActivityIndicator size="small" color={colors.textInverse} />
+            <Text style={styles.uploadedBadgeText}>Đang đẩy...</Text>
           </View>
         )}
 

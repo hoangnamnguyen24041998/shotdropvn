@@ -1,5 +1,5 @@
 import React from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { CameraApertureIcon, CheckIcon } from './Icons';
 import { styles } from '../styles/appStyles';
 import { colors } from '../theme/tokens';
@@ -9,6 +9,8 @@ interface PhotoGridHeaderProps {
   uploadedCount: number;
   selectedCount: number;
   maxPhotosPerSession?: number | null;
+  uploading?: boolean;
+  statusMessage?: string;
   disabled?: boolean;
   onSelectAllUploaded: () => void;
   onSelectAll: () => void;
@@ -20,6 +22,8 @@ export const PhotoGridHeader: React.FC<PhotoGridHeaderProps> = ({
   uploadedCount,
   selectedCount,
   maxPhotosPerSession = null,
+  uploading = false,
+  statusMessage,
   disabled = false,
   onSelectAllUploaded,
   onSelectAll,
@@ -76,8 +80,34 @@ export const PhotoGridHeader: React.FC<PhotoGridHeaderProps> = ({
             >
               {selectedCount > 0
                 ? `Đang chọn ${selectedCount}/${totalCount}`
-                : `Đã lên Web ${uploadedCount}/${totalCount} • Chạm chọn, giữ xoá`}
+                : uploading && statusMessage
+                  ? statusMessage
+                  : `Đã lên Web ${uploadedCount}/${totalCount} • Chạm chọn, giữ xoá`}
             </Text>
+
+            {uploading && (
+              <View
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 8,
+                  paddingVertical: 4,
+                }}
+              >
+                <ActivityIndicator size="small" color={colors.accent} />
+                <Text
+                  style={{
+                    fontSize: 12,
+                    fontWeight: '600',
+                    color: colors.textSecondary,
+                    flex: 1,
+                  }}
+                  numberOfLines={1}
+                >
+                  {statusMessage || 'Đang đẩy ảnh lên Web ở chế độ nền...'}
+                </Text>
+              </View>
+            )}
 
             <View style={styles.gridHeaderActions}>
               {uploadedCount > 0 && (
