@@ -128,6 +128,11 @@ interface SettingsTabScreenProps {
   onCheckStoreUpdate?: () => void;
   onCompleteStoreUpdate?: () => void;
   onSubHeaderChange?: (state: UnifiedSubHeaderState | null) => void;
+  onDispatchLoading?: (
+    action:
+      | { type: 'SHOW'; title: string; subtitle?: string }
+      | { type: 'HIDE' }
+  ) => void;
   onExitSettingsTab: () => void;
 }
 
@@ -186,6 +191,7 @@ export const SettingsTabScreen: React.FC<SettingsTabScreenProps> = ({
   onCheckStoreUpdate,
   onCompleteStoreUpdate,
   onSubHeaderChange,
+  onDispatchLoading,
   onExitSettingsTab,
 }) => {
   const ctrl = useUserMenuController({
@@ -369,7 +375,11 @@ export const SettingsTabScreen: React.FC<SettingsTabScreenProps> = ({
                   <View
                     style={[
                       s.avatarCircle,
-                      Boolean(user) && s.avatarCircleActive,
+                      Boolean(user) && !user?.avatarUrl && s.avatarCircleActive,
+                      Boolean(user?.avatarUrl) && {
+                        backgroundColor: 'transparent',
+                        borderColor: 'transparent',
+                      },
                     ]}
                   >
                     {user?.avatarUrl ? (
@@ -461,68 +471,36 @@ export const SettingsTabScreen: React.FC<SettingsTabScreenProps> = ({
               </View>
             </View>
 
-            {/* Section 2: Plan & Multi-Session */}
-            <View style={s.groupBlock}>
-              <Text style={s.sectionTitle}>Gói dịch vụ</Text>
-              <View style={s.insetGroup}>
-                <Pressable
-                  onPress={ctrl.openProUpgrade}
-                  accessibilityRole="button"
-                  style={({ pressed }) => [s.rowItem, pressed && s.rowPressed]}
-                >
-                  <View
-                    style={[
-                      s.rowIconWrap,
-                      isPro && s.rowIconWrapLive,
+            {/* Section 2: Active Sessions (Pro only; upgrade section hidden) */}
+            {user && isPro && (
+              <View style={s.groupBlock}>
+                <Text style={s.sectionTitle}>Phiên chụp</Text>
+                <View style={s.insetGroup}>
+                  <Pressable
+                    onPress={onOpenSessions}
+                    accessibilityRole="button"
+                    style={({ pressed }) => [
+                      s.rowItem,
+                      pressed && s.rowPressed,
                     ]}
                   >
-                    <SparklesIcon
-                      size={17}
-                      color={isPro ? colors.liveDark : colors.accent}
-                    />
-                  </View>
-                  <View style={s.rowTextCol}>
-                    <Text style={s.rowTitle}>
-                      {isPro ? 'Gói ShotDropVN Pro' : 'Nâng cấp ShotDropVN Pro'}
-                    </Text>
-                    <Text style={s.rowSubtitle} numberOfLines={2}>
-                      {isPro
-                        ? `${sessionsCount}/${entitlements.maxActiveSessions} phiên • Không giới hạn ảnh • Desktop Sync`
-                        : `Gói Free tối đa ${entitlements.maxPhotosPerSession ?? 80} ảnh/phiên • Nâng cấp Pro không giới hạn`}
-                    </Text>
-                  </View>
-                  <ChevronRightIcon size={16} color={colors.textMuted} />
-                </Pressable>
-
-                {user && isPro && (
-                  <>
-                    <View style={s.insetDivider} />
-                    <Pressable
-                      onPress={onOpenSessions}
-                      accessibilityRole="button"
-                      style={({ pressed }) => [
-                        s.rowItem,
-                        pressed && s.rowPressed,
-                      ]}
-                    >
-                      <View style={s.rowIconWrap}>
-                        <QrViewfinderIcon
-                          size={17}
-                          color={colors.textPrimary}
-                        />
-                      </View>
-                      <View style={s.rowTextCol}>
-                        <Text style={s.rowTitle}>Quản lý phiên chụp</Text>
-                        <Text style={s.rowSubtitle}>
-                          Đang mở {sessionsCount}/{entitlements.maxActiveSessions} phiên QR
-                        </Text>
-                      </View>
-                      <ChevronRightIcon size={16} color={colors.textMuted} />
-                    </Pressable>
-                  </>
-                )}
+                    <View style={s.rowIconWrap}>
+                      <QrViewfinderIcon
+                        size={17}
+                        color={colors.textPrimary}
+                      />
+                    </View>
+                    <View style={s.rowTextCol}>
+                      <Text style={s.rowTitle}>Quản lý phiên chụp</Text>
+                      <Text style={s.rowSubtitle}>
+                        Đang mở {sessionsCount}/{entitlements.maxActiveSessions} phiên QR
+                      </Text>
+                    </View>
+                    <ChevronRightIcon size={16} color={colors.textMuted} />
+                  </Pressable>
+                </View>
               </View>
-            </View>
+            )}
 
             {/* Section 3: Status Menu & Home Screen Widget (NEW!) */}
             <View style={s.groupBlock}>
@@ -1346,7 +1324,7 @@ export const SettingsTabScreen: React.FC<SettingsTabScreenProps> = ({
                       color={colors.textInverse}
                     />
                   ) : (
-                    <Text style={s.primaryBtnText}>Tạo tài khoản Free</Text>
+                    <Text style={s.primaryBtnText}>Tạo tài khoản</Text>
                   )}
                 </Pressable>
               </View>
@@ -1461,6 +1439,9 @@ export const SettingsTabScreen: React.FC<SettingsTabScreenProps> = ({
                 accessibilityLabel="Chọn ảnh đại diện mới"
                 style={({ pressed }) => [
                   s.avatarEditCircle,
+                  Boolean(ctrl.editAvatarUri || user?.avatarUrl) && {
+                    backgroundColor: 'transparent',
+                  },
                   pressed && s.pressed,
                 ]}
               >

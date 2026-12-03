@@ -1015,7 +1015,7 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({
                       />
                     ) : (
                       <Text style={pageStyles.primaryBtnText}>
-                        Tạo tài khoản Free
+                        Tạo tài khoản
                       </Text>
                     )}
                   </Pressable>

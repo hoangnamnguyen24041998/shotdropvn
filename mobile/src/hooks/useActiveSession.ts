@@ -20,6 +20,7 @@ import {
 import { formatAutoEndDateTime } from '../lib/sessionSchedule';
 import { isTeamCollaboratorSession } from '../lib/teamCodeHelpers';
 import { logAnalyticsEvent } from '../lib/analytics';
+import type { DispatchLoadingAction } from './useLoadingOverlay';
 
 const ACTIVE_SESSION_FILE = 'shotdrop_active_session.json';
 const SESSIONS_V2_FILE = 'shotdrop_sessions_v2.json';
@@ -42,13 +43,16 @@ export { SupabaseNotConfiguredError };
 export function useActiveSession(options?: {
   ownerId?: string | null;
   entitlements?: UserEntitlements;
-  onShowToast?: (type: 'success' | 'error' | 'info', message: string) => void;
+  onShowToast?: (type: 'success' | 'error' | 'info', message: string, durationMs?: number) => void;
   onSessionEnded?: () => void;
   onSessionRestored?: (session: ActiveSession) => void;
+  dispatchLoading?: DispatchLoadingAction;
 }) {
   const onShowToastRef = useRef(options?.onShowToast);
   const onSessionEndedRef = useRef(options?.onSessionEnded);
   const onSessionRestoredRef = useRef(options?.onSessionRestored);
+  const dispatchLoadingRef = useRef(options?.dispatchLoading);
+  dispatchLoadingRef.current = options?.dispatchLoading;
   const ownerIdRef = useRef(options?.ownerId ?? null);
   const planRef = useRef(options?.entitlements?.plan ?? 'free');
   const maxSessionsRef = useRef(options?.entitlements?.maxActiveSessions ?? 1);
@@ -472,6 +476,13 @@ export function useActiveSession(options?: {
 
       endingSessionRef.current = true;
       setEndingSession(true);
+      if (!opts?.autoTriggered) {
+        dispatchLoadingRef.current?.({
+          type: 'SHOW',
+          title: 'Đang kết thúc phiên...',
+          subtitle: 'Đang đóng phiên và dọn dữ liệu',
+        });
+      }
 
       try {
         if (sessionToEnd?.id) {
@@ -530,6 +541,9 @@ export function useActiveSession(options?: {
       } finally {
         endingSessionRef.current = false;
         setEndingSession(false);
+        if (!opts?.autoTriggered) {
+          dispatchLoadingRef.current?.({ type: 'HIDE' });
+        }
       }
     },
     [persistSessionsState]

@@ -22,6 +22,7 @@ import { SmartBottomBar } from 'react-native-smart-bottom-bars';
 // Modular Custom Hooks
 import { useThemeSettings } from './src/hooks/useThemeSettings';
 import { useToast } from './src/hooks/useToast';
+import { useLoadingOverlay } from './src/hooks/useLoadingOverlay';
 import { useOtaUpdates } from './src/hooks/useOtaUpdates';
 import { useAuthAndPlan } from './src/hooks/useAuthAndPlan';
 import { useActiveSession } from './src/hooks/useActiveSession';
@@ -111,6 +112,7 @@ export default function App() {
   activeTabRef.current = activeTab;
 
   const { toast, showToast } = useToast();
+  const { loadingState, dispatchLoading } = useLoadingOverlay();
   const showAuthToastIfNotSettings = useCallback(
     (type: 'success' | 'error' | 'info', message: string) => {
       if (activeTabRef.current === 'settings') return;
@@ -177,6 +179,7 @@ export default function App() {
   } = useAuthAndPlan({
     onShowToast: showAuthToastIfNotSettings,
     onSignedOut: () => clearLocalSessionsRef.current(),
+    dispatchLoading,
   });
 
   const [isSelectionMenuExpanded, setIsSelectionMenuExpanded] =
@@ -315,6 +318,7 @@ export default function App() {
     onSessionRestored: (restoredSession) => {
       void restoreSessionPhotosRef.current(restoredSession);
     },
+    dispatchLoading,
   });
   clearLocalSessionsRef.current = clearLocalSessions;
 
@@ -374,6 +378,7 @@ export default function App() {
     setUsbCameraStatus,
     maxPhotosPerSession: entitlements.maxPhotosPerSession,
     onOpenProUpgrade: () => navigateToSettings('pro_upgrade'),
+    dispatchLoading,
   });
 
   // Built-in Canon Wi-Fi FTP Receiver Hook
@@ -1089,6 +1094,7 @@ export default function App() {
             onCheckStoreUpdate={() => void checkStoreUpdate()}
             onCompleteStoreUpdate={() => void completeStoreUpdate()}
             onSubHeaderChange={setSettingsSubHeader}
+            onDispatchLoading={dispatchLoading}
             onExitSettingsTab={() => setActiveTab('session')}
           />
         )}
@@ -1282,38 +1288,16 @@ export default function App() {
       {/* Deleting Spinner Modal */}
       <DeletingSpinnerModal visible={isDeletingPhotos} count={deletingCount} />
 
-      {/* Centered Signing-Out Loading Overlay */}
-      <Modal
-        visible={signingOut}
-        transparent
-        animationType="fade"
-        statusBarTranslucent
-      >
-        <View style={styles.deletingModalOverlay}>
-          <View style={styles.deletingModalCard}>
-            <ActivityIndicator size="large" color={colors.live} />
-            <Text style={styles.deletingModalTitle}>Đang đăng xuất...</Text>
-            <Text style={styles.deletingModalSubtitle}>
-              Đang cập nhật lại tài khoản
-            </Text>
-          </View>
-        </View>
-      </Modal>
-
-      {/* Fullscreen Google OAuth Loading Overlay */}
+      {/* Unified Fullscreen Loading Overlay (Google OAuth, Sign-out, Album Upload, Profile, End Session) */}
       <FullscreenLoadingModal
-        visible={oauthLoading}
-        title="Đang đăng nhập Google..."
-        subtitle="Vui lòng hoàn tất xác thực trên trình duyệt"
-        icon={<GoogleBrandIcon size={22} />}
-        themeVersion={themeVersion}
-      />
-
-      {/* Fullscreen Phone Album Upload Loading Overlay */}
-      <FullscreenLoadingModal
-        visible={isImportingPhonePhotos}
-        title="Đang tải ảnh lên..."
-        subtitle="Đang xử lý ảnh bạn vừa chọn từ thư viện"
+        visible={loadingState.visible}
+        title={loadingState.title}
+        subtitle={loadingState.subtitle}
+        icon={
+          loadingState.icon === 'google' ? (
+            <GoogleBrandIcon size={22} />
+          ) : undefined
+        }
         themeVersion={themeVersion}
       />
 
