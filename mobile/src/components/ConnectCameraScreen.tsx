@@ -6,6 +6,11 @@ import {
   Text,
   View,
 } from 'react-native';
+import {
+  useAppAuthContext,
+  useAppSessionSyncContext,
+  useAppUiContext,
+} from '../contexts/AppProvider';
 import { OtgTetherConsole } from './OtgTetherConsole';
 import { WifiFtpConsole } from './WifiFtpConsole';
 import {
@@ -15,70 +20,127 @@ import {
   UsbCableIcon,
   WifiSignalIcon,
 } from './Icons';
-import type { ConnectionMode } from './ConnectionGuideModal';
 import { styles as appStyles } from '../styles/appStyles';
 import { colors, radii, spacing } from '../theme/tokens';
-import type {
-  ActiveSession,
-  UsbCameraStatus,
-  WifiFtpStatus,
-} from '../types';
 
-interface ConnectCameraScreenProps {
-  connectionMode: ConnectionMode;
-  onChangeConnectionMode: (mode: ConnectionMode) => void;
-  activeSession: ActiveSession | null;
-  usbCameraStatus: UsbCameraStatus;
-  isOtgLiveEnabled: boolean;
-  otgDirectoryUri: string | null;
-  wifiFtpStatus: WifiFtpStatus;
-  isWifiFtpEnabled: boolean;
-  isNativeWifiFtpAvailable: boolean;
-  failedWifiCount: number;
-  uploading: boolean;
-  statusMessage: string | null;
-  isSyncingCamera: boolean;
-  busy: boolean;
-  bottomPadding: number;
-  themeVersion: number;
-  onToggleOtgLive: () => void;
-  onConnectOtg: () => Promise<void>;
-  onSelectOtgFolder: () => Promise<void>;
-  onSyncCameraPhotos: () => void;
-  onToggleWifiFtp: () => void;
-  onRefreshWifiStatus: () => void;
-  onRetryFailedWifi: () => void;
-  onOpenGuide: () => void;
-  onJumpToSessionTab: () => void;
-}
+export const ConnectCameraScreen: React.FC = () => {
+  const {
+    floatingBarTotalClearance: bottomPadding,
+    themeVersion,
+    isActionBusy: busy,
+    requireAuth,
+    setIsGuideVisible,
+    setActiveTab,
+  } = useAppUiContext();
 
-export const ConnectCameraScreen: React.FC<ConnectCameraScreenProps> = ({
-  connectionMode,
-  onChangeConnectionMode,
-  activeSession,
-  usbCameraStatus,
-  isOtgLiveEnabled,
-  otgDirectoryUri,
-  wifiFtpStatus,
-  isWifiFtpEnabled,
-  isNativeWifiFtpAvailable,
-  failedWifiCount,
-  uploading,
-  statusMessage,
-  isSyncingCamera,
-  busy,
-  bottomPadding,
-  themeVersion,
-  onToggleOtgLive,
-  onConnectOtg,
-  onSelectOtgFolder,
-  onSyncCameraPhotos,
-  onToggleWifiFtp,
-  onRefreshWifiStatus,
-  onRetryFailedWifi,
-  onOpenGuide,
-  onJumpToSessionTab,
-}) => {
+  const { user: authUser } = useAppAuthContext();
+
+  const {
+    connectionMode,
+    setConnectionMode: onChangeConnectionMode,
+    activeSession,
+    usbCameraStatus,
+    isOtgLiveEnabled: rawOtgLiveEnabled,
+    setIsOtgLiveEnabled,
+    otgDirectoryUri,
+    handleConnectUsbOtgCamera,
+    handleSelectOtgFolder,
+    wifiFtpStatus,
+    isWifiFtpEnabled: rawWifiFtpEnabled,
+    isNativeWifiFtpAvailable,
+    toggleWifiFtpEnabled,
+    refreshWifiFtpStatus,
+    failedWifiCount,
+    uploading,
+    statusMessage,
+    isSyncingCamera,
+    handleSyncCameraPhotos,
+    handleRetryFailedWifiPhotos,
+  } = useAppSessionSyncContext();
+
+  const isOtgLiveEnabled = rawOtgLiveEnabled && Boolean(authUser);
+  const isWifiFtpEnabled = rawWifiFtpEnabled && Boolean(authUser);
+
+  const onToggleOtgLive = useCallback(() => {
+    if (
+      !requireAuth(
+        'Vui lòng đăng nhập tài khoản để bật tự động đẩy ảnh USB OTG.'
+      )
+    ) {
+      return;
+    }
+    setIsOtgLiveEnabled((prev) => !prev);
+  }, [requireAuth, setIsOtgLiveEnabled]);
+
+  const onConnectOtg = useCallback(async () => {
+    if (
+      !requireAuth(
+        'Vui lòng đăng nhập tài khoản để kết nối máy ảnh USB OTG.'
+      )
+    ) {
+      return;
+    }
+    await handleConnectUsbOtgCamera();
+  }, [handleConnectUsbOtgCamera, requireAuth]);
+
+  const onSelectOtgFolder = useCallback(async () => {
+    if (
+      !requireAuth('Vui lòng đăng nhập tài khoản để chọn thư mục USB OTG.')
+    ) {
+      return;
+    }
+    await handleSelectOtgFolder();
+  }, [handleSelectOtgFolder, requireAuth]);
+
+  const onSyncCameraPhotos = useCallback(() => {
+    if (
+      !requireAuth(
+        'Vui lòng đăng nhập tài khoản để đồng bộ ảnh từ máy ảnh.'
+      )
+    ) {
+      return;
+    }
+    void handleSyncCameraPhotos();
+  }, [handleSyncCameraPhotos, requireAuth]);
+
+  const onToggleWifiFtp = useCallback(() => {
+    if (
+      !requireAuth('Vui lòng đăng nhập tài khoản để bật máy chủ Wi-Fi FTP.')
+    ) {
+      return;
+    }
+    toggleWifiFtpEnabled();
+  }, [requireAuth, toggleWifiFtpEnabled]);
+
+  const onRefreshWifiStatus = useCallback(() => {
+    if (
+      !requireAuth(
+        'Vui lòng đăng nhập tài khoản để kiểm tra kết nối Wi-Fi FTP.'
+      )
+    ) {
+      return;
+    }
+    void refreshWifiFtpStatus();
+  }, [refreshWifiFtpStatus, requireAuth]);
+
+  const onRetryFailedWifi = useCallback(() => {
+    if (
+      !requireAuth('Vui lòng đăng nhập tài khoản để đẩy lại ảnh Wi-Fi FTP.')
+    ) {
+      return;
+    }
+    void handleRetryFailedWifiPhotos();
+  }, [handleRetryFailedWifiPhotos, requireAuth]);
+
+  const onOpenGuide = useCallback(
+    () => setIsGuideVisible(true),
+    [setIsGuideVisible]
+  );
+  const onJumpToSessionTab = useCallback(
+    () => setActiveTab('session'),
+    [setActiveTab]
+  );
+
   const localStyles = useMemo(() => createLocalStyles(), [themeVersion]);
   const isOtgConnected = usbCameraStatus.connected || Boolean(otgDirectoryUri);
   const isWifiRunning = isWifiFtpEnabled && wifiFtpStatus.running;

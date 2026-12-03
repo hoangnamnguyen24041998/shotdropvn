@@ -1,159 +1,92 @@
 import React, { useCallback } from 'react';
+import { Alert } from 'react-native';
 import {
-  ConnectionGuideModal,
-  type ConnectionMode,
-} from './ConnectionGuideModal';
-import { SelectionMenuModal } from './SelectionMenuModal';
+  useAppAuthContext,
+  useAppSessionSyncContext,
+  useAppUiContext,
+} from '../contexts/AppProvider';
 import { CameraOtgPickerModal } from './CameraOtgPickerModal';
+import { ConnectionGuideModal } from './ConnectionGuideModal';
 import { DeletingSpinnerModal } from './DeletingSpinnerModal';
-import { JoinSessionModal } from './JoinSessionModal';
-import { SessionSwitcherModal } from './SessionSwitcherModal';
-import { SessionScheduleModal } from './SessionScheduleModal';
-import { SessionBrandingModal } from './SessionBrandingModal';
 import { FullscreenLoadingModal } from './FullscreenLoadingModal';
-import { ToastBanner } from './ToastBanner';
 import { GoogleBrandIcon } from './Icons';
-import type { LoadingOverlayState } from '../hooks/useLoadingOverlay';
-import type { CameraCardPhotoItem } from '../lib/usbOtg';
-import type {
-  ActiveSession,
-  AuthUserSummary,
-  LocalPhotoItem,
-  ToastMessage,
-  UpdateSessionBrandingInput,
-  UpdateSessionPhase3Input,
-  UserEntitlements,
-  WifiFtpStatus,
-} from '../types';
-
-export interface AppModalsHostProps {
-  isProAccount: boolean;
-  isActionBusy: boolean;
-  themeVersion: number;
-  androidBottomInset: number;
-  authUser: AuthUserSummary | null;
-  entitlements: UserEntitlements;
-  sessions: ActiveSession[];
-  activeSession: ActiveSession | null;
-  recentPhotos: LocalPhotoItem[];
-  selectedPhotoIds: string[];
-  uploadedPhotoIds: string[];
-  isSelectionMenuExpanded: boolean;
-  setIsSelectionMenuExpanded: (next: boolean) => void;
-  uploading: boolean;
-  isDeletingPhotos: boolean;
-  deletingCount: number;
-  toggleSelectPhoto: (id: string) => void;
-  handleSelectAll: () => void;
-  handleSelectAllUploaded: () => void;
-  clearSelection: () => void;
-  handleUploadSelected: (forceNewSession?: boolean) => void;
-  handleDeleteSelected: () => void;
-  isCameraPickerVisible: boolean;
-  setIsCameraPickerVisible: (next: boolean) => void;
-  cameraName: string | null;
-  cameraCardPhotos: CameraCardPhotoItem[];
-  cameraCardTotalCount: number;
-  cameraCardUnsyncedCount: number;
-  isLoadingCameraPhotos: boolean;
-  isSyncingCamera: boolean;
-  onUploadHandles: (handles: number[]) => void;
-  onSyncUnsynced: (limit: number) => void;
-  onSwitchToPhoneGallery: () => void;
-  isGuideVisible: boolean;
-  setIsGuideVisible: (next: boolean) => void;
-  connectionMode: ConnectionMode;
-  setConnectionMode: (mode: ConnectionMode) => void;
-  wifiFtpStatus: WifiFtpStatus;
-  isJoinModalVisible: boolean;
-  setIsJoinModalVisible: (next: boolean) => void;
-  joiningSession: boolean;
-  onJoinCode: (code: string) => Promise<void>;
-  isSessionSwitcherVisible: boolean;
-  setIsSessionSwitcherVisible: (next: boolean) => void;
-  onSelectSession: (id: string) => void;
-  onCreateSession: (eventName?: string) => Promise<void>;
-  onOpenJoinModal: () => void;
-  onEndSession: (id: string) => Promise<void>;
-  isScheduleModalVisible: boolean;
-  setIsScheduleModalVisible: (next: boolean) => void;
-  onSaveSchedule: (sessionId: string, autoEndAt: string | null) => Promise<boolean>;
-  isBrandingModalVisible: boolean;
-  setIsBrandingModalVisible: (next: boolean) => void;
-  onSaveBranding: (input: UpdateSessionBrandingInput) => Promise<boolean>;
-  onSavePhase3: (input: UpdateSessionPhase3Input) => Promise<boolean>;
-  showToast: (
-    type: 'success' | 'error' | 'info',
-    message: string,
-    durationMs?: number
-  ) => void;
-  loadingState: LoadingOverlayState;
-  toast: ToastMessage | null;
-}
+import { JoinSessionModal } from './JoinSessionModal';
+import { SelectionMenuModal } from './SelectionMenuModal';
+import { SessionBrandingModal } from './SessionBrandingModal';
+import { SessionScheduleModal } from './SessionScheduleModal';
+import { SessionSwitcherModal } from './SessionSwitcherModal';
+import { ToastBanner } from './ToastBanner';
 
 /**
  * Consolidates all mobile modal sheets, fullscreen loading overlay, and toast banner.
  */
-export const AppModalsHost: React.FC<AppModalsHostProps> = ({
-  isProAccount,
-  isActionBusy,
-  themeVersion,
-  androidBottomInset,
-  authUser,
-  entitlements,
-  sessions,
-  activeSession,
-  recentPhotos,
-  selectedPhotoIds,
-  uploadedPhotoIds,
-  isSelectionMenuExpanded,
-  setIsSelectionMenuExpanded,
-  uploading,
-  isDeletingPhotos,
-  deletingCount,
-  toggleSelectPhoto,
-  handleSelectAll,
-  handleSelectAllUploaded,
-  clearSelection,
-  handleUploadSelected,
-  handleDeleteSelected,
-  isCameraPickerVisible,
-  setIsCameraPickerVisible,
-  cameraName,
-  cameraCardPhotos,
-  cameraCardTotalCount,
-  cameraCardUnsyncedCount,
-  isLoadingCameraPhotos,
-  isSyncingCamera,
-  onUploadHandles,
-  onSyncUnsynced,
-  onSwitchToPhoneGallery,
-  isGuideVisible,
-  setIsGuideVisible,
-  connectionMode,
-  setConnectionMode,
-  wifiFtpStatus,
-  isJoinModalVisible,
-  setIsJoinModalVisible,
-  joiningSession,
-  onJoinCode,
-  isSessionSwitcherVisible,
-  setIsSessionSwitcherVisible,
-  onSelectSession,
-  onCreateSession,
-  onOpenJoinModal,
-  onEndSession,
-  isScheduleModalVisible,
-  setIsScheduleModalVisible,
-  onSaveSchedule,
-  isBrandingModalVisible,
-  setIsBrandingModalVisible,
-  onSaveBranding,
-  onSavePhase3,
-  showToast,
-  loadingState,
-  toast,
-}) => {
+export const AppModalsHost: React.FC = () => {
+  const {
+    isActionBusy,
+    themeVersion,
+    androidBottomInset,
+    isSelectionMenuExpanded,
+    setIsSelectionMenuExpanded,
+    isCameraPickerVisible,
+    isGuideVisible,
+    setIsGuideVisible,
+    isJoinModalVisible,
+    setIsJoinModalVisible,
+    isSessionSwitcherVisible,
+    setIsSessionSwitcherVisible,
+    isScheduleModalVisible,
+    setIsScheduleModalVisible,
+    isBrandingModalVisible,
+    setIsBrandingModalVisible,
+    requireAuth,
+    showToast,
+    loadingState,
+    toast,
+  } = {
+    ...useAppUiContext(),
+    ...useAppSessionSyncContext(),
+  };
+
+  const { user: authUser, entitlements, isProAccount } = useAppAuthContext();
+
+  const {
+    sessions,
+    activeSession,
+    recentPhotos,
+    selectedPhotoIds,
+    uploadedPhotoIds,
+    uploading,
+    isDeletingPhotos,
+    deletingCount,
+    toggleSelectPhoto,
+    handleSelectAll,
+    handleSelectAllUploaded,
+    clearSelection,
+    executeDeletePhotos,
+    uploadPhotosBatch,
+    setIsCameraPickerVisible,
+    usbCameraStatus,
+    cameraCardPhotos,
+    cameraCardTotalCount,
+    cameraCardUnsyncedCount,
+    isLoadingCameraPhotos,
+    isSyncingCamera,
+    handleImportSelectedCameraHandles,
+    syncCameraUnsyncedBatch,
+    handlePickFromPhoneGallery,
+    connectionMode,
+    setConnectionMode,
+    wifiFtpStatus,
+    joiningSession,
+    joinSessionByCode,
+    switchSession,
+    createNewSession,
+    endSessionById,
+    updateSessionAutoEnd,
+    updateSessionBranding,
+    updateSessionPhase3,
+  } = useAppSessionSyncContext();
+
   const closeSelectionMenu = useCallback(
     () => setIsSelectionMenuExpanded(false),
     [setIsSelectionMenuExpanded]
@@ -183,114 +116,205 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
     [setIsBrandingModalVisible]
   );
 
+  const handleUploadSelected = useCallback(
+    (forceNewSession = false) => {
+      if (selectedPhotoIds.length === 0) return;
+      if (!requireAuth('Vui lòng đăng nhập tài khoản để upload ảnh.')) return;
+      const selectedSet = new Set(selectedPhotoIds);
+      const targets = recentPhotos.filter((item) => selectedSet.has(item.id));
+      if (targets.length === 0) return;
+      setIsSelectionMenuExpanded(false);
+      void uploadPhotosBatch(targets, { forceNewSession });
+    },
+    [
+      recentPhotos,
+      requireAuth,
+      selectedPhotoIds,
+      setIsSelectionMenuExpanded,
+      uploadPhotosBatch,
+    ]
+  );
+
+  const handleDeleteSelected = useCallback(() => {
+    if (selectedPhotoIds.length === 0) return;
+    Alert.alert(
+      'Xoá ảnh đã chọn?',
+      `Bạn muốn xoá ${selectedPhotoIds.length} ảnh khỏi thiết bị và album?`,
+      [
+        { text: 'Huỷ', style: 'cancel' },
+        {
+          text: 'Xoá',
+          style: 'destructive',
+          onPress: () => {
+            setIsSelectionMenuExpanded(false);
+            void executeDeletePhotos(selectedPhotoIds);
+          },
+        },
+      ]
+    );
+  }, [executeDeletePhotos, selectedPhotoIds, setIsSelectionMenuExpanded]);
+
+  const onUploadHandles = useCallback(
+    (handles: number[]) => {
+      void handleImportSelectedCameraHandles(handles);
+    },
+    [handleImportSelectedCameraHandles]
+  );
+
+  const onSyncUnsynced = useCallback(
+    (limit: number) => {
+      void syncCameraUnsyncedBatch(limit);
+    },
+    [syncCameraUnsyncedBatch]
+  );
+
+  const onSwitchToPhoneGallery = useCallback(() => {
+    void handlePickFromPhoneGallery();
+  }, [handlePickFromPhoneGallery]);
+
+  const onJoinCode = useCallback(
+    async (code: string) => {
+      await joinSessionByCode(code);
+    },
+    [joinSessionByCode]
+  );
+
+  const onSelectSession = useCallback(
+    (id: string) => {
+      void switchSession(id);
+    },
+    [switchSession]
+  );
+
+  const onCreateSession = useCallback(
+    async (name?: string) => {
+      await createNewSession(name);
+    },
+    [createNewSession]
+  );
+
+  const onOpenJoinModal = useCallback(() => {
+    if (!requireAuth('Vui lòng đăng nhập để tham gia phiên chụp chung Team.')) {
+      return;
+    }
+    setIsJoinModalVisible(true);
+  }, [requireAuth, setIsJoinModalVisible]);
+
+  const onEndSession = useCallback(
+    async (id: string) => {
+      await endSessionById(id);
+    },
+    [endSessionById]
+  );
+
   return (
-  <>
-    <SelectionMenuModal
-      visible={selectedPhotoIds.length > 0 && isSelectionMenuExpanded}
-      isPro={isProAccount}
-      selectedPhotoIds={selectedPhotoIds}
-      uploadedPhotoIds={uploadedPhotoIds}
-      recentPhotos={recentPhotos}
-      activeSession={activeSession}
-      uploading={uploading}
-      busy={isActionBusy}
-      onClose={closeSelectionMenu}
-      onToggleSelectPhoto={toggleSelectPhoto}
-      onSelectAll={handleSelectAll}
-      onSelectAllUploaded={handleSelectAllUploaded}
-      onClearSelection={clearSelection}
-      onUploadSelected={handleUploadSelected}
-      onDeleteSelected={handleDeleteSelected}
-    />
+    <>
+      <SelectionMenuModal
+        visible={selectedPhotoIds.length > 0 && isSelectionMenuExpanded}
+        isPro={isProAccount}
+        selectedPhotoIds={selectedPhotoIds}
+        uploadedPhotoIds={uploadedPhotoIds}
+        recentPhotos={recentPhotos}
+        activeSession={activeSession}
+        uploading={uploading}
+        busy={isActionBusy}
+        onClose={closeSelectionMenu}
+        onToggleSelectPhoto={toggleSelectPhoto}
+        onSelectAll={handleSelectAll}
+        onSelectAllUploaded={handleSelectAllUploaded}
+        onClearSelection={clearSelection}
+        onUploadSelected={handleUploadSelected}
+        onDeleteSelected={handleDeleteSelected}
+      />
 
-    <CameraOtgPickerModal
-      visible={isCameraPickerVisible}
-      cameraName={cameraName}
-      activeSession={activeSession}
-      photos={cameraCardPhotos}
-      totalCount={cameraCardTotalCount}
-      unsyncedCount={cameraCardUnsyncedCount}
-      loading={isLoadingCameraPhotos}
-      syncing={isSyncingCamera}
-      themeVersion={themeVersion}
-      onClose={closeCameraPicker}
-      onUploadHandles={onUploadHandles}
-      onSyncUnsynced={onSyncUnsynced}
-      onSwitchToPhoneGallery={onSwitchToPhoneGallery}
-    />
+      <CameraOtgPickerModal
+        visible={isCameraPickerVisible}
+        cameraName={usbCameraStatus.deviceName}
+        activeSession={activeSession}
+        photos={cameraCardPhotos}
+        totalCount={cameraCardTotalCount}
+        unsyncedCount={cameraCardUnsyncedCount}
+        loading={isLoadingCameraPhotos}
+        syncing={isSyncingCamera}
+        themeVersion={themeVersion}
+        onClose={closeCameraPicker}
+        onUploadHandles={onUploadHandles}
+        onSyncUnsynced={onSyncUnsynced}
+        onSwitchToPhoneGallery={onSwitchToPhoneGallery}
+      />
 
-    <ConnectionGuideModal
-      visible={isGuideVisible}
-      initialTab={connectionMode}
-      wifiFtpStatus={wifiFtpStatus}
-      themeVersion={themeVersion}
-      onSwitchConnectionMode={setConnectionMode}
-      onClose={closeGuide}
-    />
+      <ConnectionGuideModal
+        visible={isGuideVisible}
+        initialTab={connectionMode}
+        wifiFtpStatus={wifiFtpStatus}
+        themeVersion={themeVersion}
+        onSwitchConnectionMode={setConnectionMode}
+        onClose={closeGuide}
+      />
 
-    <JoinSessionModal
-      visible={isJoinModalVisible}
-      joining={joiningSession}
-      currentSession={activeSession}
-      androidBottomInset={androidBottomInset}
-      themeVersion={themeVersion}
-      onJoinCode={onJoinCode}
-      onClose={closeJoinModal}
-    />
+      <JoinSessionModal
+        visible={isJoinModalVisible}
+        joining={joiningSession}
+        currentSession={activeSession}
+        androidBottomInset={androidBottomInset}
+        themeVersion={themeVersion}
+        onJoinCode={onJoinCode}
+        onClose={closeJoinModal}
+      />
 
-    <SessionSwitcherModal
-      visible={isSessionSwitcherVisible}
-      sessions={sessions}
-      activeSessionId={activeSession?.id ?? null}
-      currentUserId={authUser?.id ?? null}
-      entitlements={entitlements}
-      isAuthenticated={Boolean(authUser)}
-      busy={isActionBusy}
-      androidBottomInset={androidBottomInset}
-      themeVersion={themeVersion}
-      onSelectSession={onSelectSession}
-      onCreateSession={onCreateSession}
-      onOpenJoinModal={onOpenJoinModal}
-      onEndSession={onEndSession}
-      onClose={closeSessionSwitcher}
-    />
+      <SessionSwitcherModal
+        visible={isSessionSwitcherVisible}
+        sessions={sessions}
+        activeSessionId={activeSession?.id ?? null}
+        currentUserId={authUser?.id ?? null}
+        entitlements={entitlements}
+        isAuthenticated={Boolean(authUser)}
+        busy={isActionBusy}
+        androidBottomInset={androidBottomInset}
+        themeVersion={themeVersion}
+        onSelectSession={onSelectSession}
+        onCreateSession={onCreateSession}
+        onOpenJoinModal={onOpenJoinModal}
+        onEndSession={onEndSession}
+        onClose={closeSessionSwitcher}
+      />
 
-    <SessionScheduleModal
-      visible={isScheduleModalVisible}
-      session={activeSession}
-      androidBottomInset={androidBottomInset}
-      onSaveSchedule={onSaveSchedule}
-      onClose={closeScheduleModal}
-    />
+      <SessionScheduleModal
+        visible={isScheduleModalVisible}
+        session={activeSession}
+        androidBottomInset={androidBottomInset}
+        onSaveSchedule={updateSessionAutoEnd}
+        onClose={closeScheduleModal}
+      />
 
-    <SessionBrandingModal
-      visible={isBrandingModalVisible}
-      session={activeSession}
-      defaultStudioName={authUser?.studioName}
-      defaultContact={authUser?.phoneOrZalo}
-      androidBottomInset={androidBottomInset}
-      themeVersion={themeVersion}
-      onSaveBranding={onSaveBranding}
-      onSavePhase3={onSavePhase3}
-      onShowToast={showToast}
-      onClose={closeBrandingModal}
-    />
+      <SessionBrandingModal
+        visible={isBrandingModalVisible}
+        session={activeSession}
+        defaultStudioName={authUser?.studioName}
+        defaultContact={authUser?.phoneOrZalo}
+        androidBottomInset={androidBottomInset}
+        themeVersion={themeVersion}
+        onSaveBranding={updateSessionBranding}
+        onSavePhase3={updateSessionPhase3}
+        onShowToast={showToast}
+        onClose={closeBrandingModal}
+      />
 
-    <DeletingSpinnerModal visible={isDeletingPhotos} count={deletingCount} />
+      <DeletingSpinnerModal visible={isDeletingPhotos} count={deletingCount} />
 
-    <FullscreenLoadingModal
-      visible={loadingState.visible}
-      title={loadingState.title}
-      subtitle={loadingState.subtitle}
-      icon={
-        loadingState.icon === 'google' ? (
-          <GoogleBrandIcon size={22} />
-        ) : undefined
-      }
-      themeVersion={themeVersion}
-    />
+      <FullscreenLoadingModal
+        visible={loadingState.visible}
+        title={loadingState.title}
+        subtitle={loadingState.subtitle}
+        icon={
+          loadingState.icon === 'google' ? (
+            <GoogleBrandIcon size={22} />
+          ) : undefined
+        }
+        themeVersion={themeVersion}
+      />
 
-    <ToastBanner toast={toast} />
-  </>
+      <ToastBanner toast={toast} />
+    </>
   );
 };
