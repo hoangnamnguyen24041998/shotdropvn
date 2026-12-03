@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-03T07:23:25.916Z",
+  "updatedAt": "2026-12-03T11:48:16.475Z",
   "releases": {
     "production": {
       "1.2.24": {
@@ -340,16 +340,16 @@
       },
       "1.6.2": {
         "ios": {
-          "id": "8232ca14-5e1d-430c-b988-775020cf2387",
-          "createdAt": "2026-12-03T07:23:25.916Z",
+          "id": "a65e3b03-cdce-4d11-8d91-33d23ce597ff",
+          "createdAt": "2026-12-03T11:48:16.475Z",
           "runtimeVersion": "1.6.2",
           "version": "1.6.2",
           "launchAsset": {
-            "hash": "tzoxvrrLRbOyMUSyauwWC4smXRfQv6G1oR50HHsvJxU",
-            "key": "ca18391f14183aab1ebedd867cfd4089",
+            "hash": "0UTxuQEXm3ZntxMymUJOUS53F6hFriyJjZzfYvyb1No",
+            "key": "7e058b9509eb17f100adcd28598b4a7b",
             "contentType": "application/javascript",
             "fileExtension": ".hbc",
-            "path": "/ota/production/1.6.2/ios/bundle-ca18391f14183aab1ebedd867cfd4089.hbc"
+            "path": "/ota/production/1.6.2/ios/bundle-7e058b9509eb17f100adcd28598b4a7b.hbc"
           },
           "assets": [
             {
@@ -363,16 +363,16 @@
           "metadata": {}
         },
         "android": {
-          "id": "2998f887-1faa-4720-939b-53a775471f51",
-          "createdAt": "2026-12-03T07:23:25.916Z",
+          "id": "a00559e2-503c-499c-9390-e1d24a599337",
+          "createdAt": "2026-12-03T11:48:16.475Z",
           "runtimeVersion": "1.6.2",
           "version": "1.6.2",
           "launchAsset": {
-            "hash": "W2Pd2QXyNFAEOW8DKHwiccK39C-YB6s8w9ph8MVBiV8",
-            "key": "3ee975fe00782db4cf59df231ccc4a0a",
+            "hash": "ikHjHsZC1S3vX8BLnS2RcSYfgw7dcxmi8a7N-Hd8LBE",
+            "key": "7fd76ea295ee8ec8fea1accff82ec7a8",
             "contentType": "application/javascript",
             "fileExtension": ".hbc",
-            "path": "/ota/production/1.6.2/android/bundle-3ee975fe00782db4cf59df231ccc4a0a.hbc"
+            "path": "/ota/production/1.6.2/android/bundle-7fd76ea295ee8ec8fea1accff82ec7a8.hbc"
           },
           "assets": [
             {

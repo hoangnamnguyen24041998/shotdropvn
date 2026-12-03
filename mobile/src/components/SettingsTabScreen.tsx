@@ -1,31 +1,13 @@
 import React, { useCallback, useEffect, useMemo } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView } from 'react-native';
-import type { UpdateStatus } from '@nameisjayant/react-native-in-app-update';
-import type { UnifiedSubHeaderState } from './AppHeader';
-import type {
-  ThemeAccentId,
-  ThemeModeId,
-  ThemePreference,
-} from '../theme/tokens';
-import type {
-  ProfileUpdatePayload,
-  SignUpAccountPayload,
-} from '../hooks/useAuthAndPlan';
+import { APP_BUILD, APP_VERSION } from '../constants/appInfo';
 import {
-  useUserMenuController,
-  type SheetScreen,
-} from '../hooks/useUserMenuController';
-import type { StatusWidgetPreferences } from '../hooks/useStatusWidgetSettings';
-import type {
-  LiveSessionWidgetCapabilities,
-  LiveSessionWidgetPayload,
-} from '../lib/liveSessionWidget';
-import type {
-  AuthFeedback,
-  AuthUserSummary,
-  OAuthProviderId,
-  UserEntitlements,
-} from '../types';
+  useAppAuthContext,
+  useAppSessionSyncContext,
+  useAppUiContext,
+  useAppUpdatesWidgetContext,
+} from '../contexts/AppProvider';
+import { useUserMenuController } from '../hooks/useUserMenuController';
 import { createSettingsStyles } from './settings/settingsStyles';
 import { SettingsFeedbackBanner } from './settings/SettingsFeedbackBanner';
 import { SettingsMenuView } from './settings/SettingsMenuView';
@@ -35,128 +17,93 @@ import { SettingsProfileView } from './settings/SettingsProfileView';
 import { SettingsProUpgradeView } from './settings/SettingsProUpgradeView';
 import { SettingsAppearanceView } from './settings/SettingsAppearanceView';
 
-export interface SettingsTabScreenProps {
-  visible: boolean;
-  initialScreen?: SheetScreen;
-  initialScreenNonce?: number;
-  user: AuthUserSummary | null;
-  entitlements: UserEntitlements;
-  sessionsCount?: number;
-  authLoading: boolean;
-  signingOut?: boolean;
-  authFeedback: AuthFeedback | null;
-  appVersion: string;
-  appBuild: number;
-  runtimeVersion: string | null;
-  otaUpdateId: string | null;
-  isEmbeddedLaunch: boolean;
-  isCheckingOta: boolean;
-  isDownloadingOta: boolean;
-  isOtaUpdateReady: boolean;
-  storeUpdateStatus?: UpdateStatus;
-  storeProgress?: number;
-  storeAvailableVersion?: string | null;
-  bottomPadding: number;
-  themePref: ThemePreference;
-  themeVersion: number;
-  webOrigin: string;
-  statusWidgetPrefs: StatusWidgetPreferences;
-  statusWidgetCaps: LiveSessionWidgetCapabilities;
-  liveWidgetPayload: LiveSessionWidgetPayload;
-  syncingWidget: boolean;
-  onToggleStatusMenu: (enabled: boolean) => Promise<void>;
-  onToggleWidgetSync: (enabled: boolean) => void;
-  onSyncWidgetNow: () => Promise<void>;
-  onRequestNotificationAccess: () => Promise<boolean>;
-  onPinHomeWidget: () => Promise<boolean>;
-  onSelectThemeMode: (mode: ThemeModeId) => void;
-  onSelectThemeAccent: (accentId: ThemeAccentId, customHex?: string) => void;
-  onResetTheme: () => void;
-  onClearFeedback: () => void;
-  onSignInIdentifier: (identifier: string, password: string) => Promise<boolean>;
-  onSignUpAccount: (payload: SignUpAccountPayload) => Promise<boolean>;
-  onSendPhoneOtp: (
-    phone: string
-  ) => Promise<{ ok: boolean; normalized: string }>;
-  onVerifyPhoneOtp: (phone: string, otp: string) => Promise<boolean>;
-  onSendEmailOtp: (email: string) => Promise<boolean>;
-  onVerifyEmailOtp: (email: string, otp: string) => Promise<boolean>;
-  onResetPassword: (identifier: string) => Promise<boolean>;
-  onSignInOAuth: (provider: OAuthProviderId) => Promise<boolean>;
-  onUpdateProfile: (payload: ProfileUpdatePayload) => Promise<boolean>;
-  onRefreshEntitlements?: () => Promise<void>;
-  onSignOut: () => Promise<void>;
-  onOpenSessions: () => void;
-  onCheckOtaUpdate: () => void;
-  onApplyOtaUpdate: () => void;
-  onCheckStoreUpdate?: () => void;
-  onCompleteStoreUpdate?: () => void;
-  onSubHeaderChange?: (state: UnifiedSubHeaderState | null) => void;
-  onDispatchLoading?: (
-    action:
-      | { type: 'SHOW'; title: string; subtitle?: string }
-      | { type: 'HIDE' }
-  ) => void;
-  onExitSettingsTab: () => void;
-}
+export const SettingsTabScreen: React.FC = () => {
+  const {
+    activeTab,
+    setActiveTab,
+    settingsInitialScreen: initialScreen,
+    settingsScreenNonce: initialScreenNonce,
+    setSettingsSubHeader: onSubHeaderChange,
+    setIsSessionSwitcherVisible,
+    floatingBarTotalClearance: bottomPadding,
+    themePref,
+    themeVersion,
+    setThemeMode: onSelectThemeMode,
+    setThemeAccent: onSelectThemeAccent,
+    resetTheme: onResetTheme,
+  } = useAppUiContext();
 
-export const SettingsTabScreen: React.FC<SettingsTabScreenProps> = ({
-  visible,
-  initialScreen = 'menu',
-  initialScreenNonce = 0,
-  user,
-  entitlements,
-  sessionsCount = 0,
-  authLoading,
-  signingOut = false,
-  authFeedback,
-  appVersion,
-  appBuild,
-  runtimeVersion,
-  otaUpdateId,
-  isEmbeddedLaunch,
-  isCheckingOta,
-  isDownloadingOta,
-  isOtaUpdateReady,
-  storeUpdateStatus = 'idle',
-  storeProgress = 0,
-  storeAvailableVersion = null,
-  bottomPadding,
-  themePref,
-  themeVersion,
-  webOrigin,
-  statusWidgetPrefs,
-  statusWidgetCaps,
-  liveWidgetPayload,
-  syncingWidget,
-  onToggleStatusMenu,
-  onToggleWidgetSync,
-  onSyncWidgetNow,
-  onRequestNotificationAccess,
-  onPinHomeWidget,
-  onSelectThemeMode,
-  onSelectThemeAccent,
-  onResetTheme,
-  onClearFeedback,
-  onSignInIdentifier,
-  onSignUpAccount,
-  onSendPhoneOtp,
-  onVerifyPhoneOtp,
-  onSendEmailOtp,
-  onVerifyEmailOtp,
-  onResetPassword,
-  onSignInOAuth,
-  onUpdateProfile,
-  onRefreshEntitlements,
-  onSignOut,
-  onOpenSessions,
-  onCheckOtaUpdate,
-  onApplyOtaUpdate,
-  onCheckStoreUpdate,
-  onCompleteStoreUpdate,
-  onSubHeaderChange,
-  onExitSettingsTab,
-}) => {
+  const {
+    user,
+    entitlements,
+    authLoading,
+    signingOut,
+    authFeedback,
+    clearAuthFeedback: onClearFeedback,
+    signInWithIdentifier: onSignInIdentifier,
+    signUpAccount: onSignUpAccount,
+    sendPhoneOtp: onSendPhoneOtp,
+    verifyPhoneOtp: onVerifyPhoneOtp,
+    sendEmailOtp: onSendEmailOtp,
+    verifyEmailOtp: onVerifyEmailOtp,
+    sendPasswordReset: onResetPassword,
+    signInWithOAuth: onSignInOAuth,
+    updateProfile: onUpdateProfile,
+    refreshEntitlements: onRefreshEntitlements,
+    signOut: onSignOut,
+  } = useAppAuthContext();
+
+  const { sessions, webOrigin } = useAppSessionSyncContext();
+  const {
+    isChecking: isCheckingOta,
+    isDownloading: isDownloadingOta,
+    isUpdateReady: isOtaUpdateReady,
+    runtimeVersion,
+    updateId: otaUpdateId,
+    isEmbeddedLaunch,
+    storeUpdateStatus,
+    storeUpdateInfo,
+    storeProgress,
+    checkForOtaUpdate,
+    applyOtaUpdate,
+    checkStoreUpdate,
+    completeStoreUpdate,
+    prefs: statusWidgetPrefs,
+    capabilities: statusWidgetCaps,
+    payload: liveWidgetPayload,
+    syncing: syncingWidget,
+    setStatusMenuEnabled: onToggleStatusMenu,
+    setWidgetEnabled: onToggleWidgetSync,
+    syncNow: onSyncWidgetNow,
+    requestNotificationAccess: onRequestNotificationAccess,
+    pinHomeWidget: onPinHomeWidget,
+  } = useAppUpdatesWidgetContext();
+
+  const visible = activeTab === 'settings';
+  const sessionsCount = sessions.length;
+  const storeAvailableVersion = storeUpdateInfo?.availableVersion ?? null;
+
+  const onOpenSessions = useCallback(
+    () => setIsSessionSwitcherVisible(true),
+    [setIsSessionSwitcherVisible]
+  );
+  const onExitSettingsTab = useCallback(
+    () => setActiveTab('session'),
+    [setActiveTab]
+  );
+  const onCheckOtaUpdate = useCallback(() => {
+    void checkForOtaUpdate(true);
+  }, [checkForOtaUpdate]);
+  const onApplyOtaUpdate = useCallback(() => {
+    void applyOtaUpdate();
+  }, [applyOtaUpdate]);
+  const onCheckStoreUpdate = useCallback(() => {
+    void checkStoreUpdate();
+  }, [checkStoreUpdate]);
+  const onCompleteStoreUpdate = useCallback(() => {
+    void completeStoreUpdate();
+  }, [completeStoreUpdate]);
+
   const ctrl = useUserMenuController({
     visible,
     embedded: true,
@@ -213,7 +160,6 @@ export const SettingsTabScreen: React.FC<SettingsTabScreenProps> = ({
   const isSubScreen = screen !== 'menu';
 
   useEffect(() => {
-    if (!onSubHeaderChange) return;
     if (!visible || !isSubScreen) {
       onSubHeaderChange(null);
       return;
@@ -226,7 +172,7 @@ export const SettingsTabScreen: React.FC<SettingsTabScreenProps> = ({
 
   useEffect(() => {
     return () => {
-      onSubHeaderChange?.(null);
+      onSubHeaderChange(null);
     };
   }, [onSubHeaderChange]);
 
@@ -256,8 +202,8 @@ export const SettingsTabScreen: React.FC<SettingsTabScreenProps> = ({
             authLoading={authLoading}
             signingOut={signingOut}
             isPro={isPro}
-            appVersion={appVersion}
-            appBuild={appBuild}
+            appVersion={APP_VERSION}
+            appBuild={APP_BUILD}
             runtimeVersion={runtimeVersion}
             otaUpdateId={otaUpdateId}
             isEmbeddedLaunch={isEmbeddedLaunch}
