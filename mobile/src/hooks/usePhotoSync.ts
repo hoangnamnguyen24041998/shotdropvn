@@ -644,6 +644,7 @@ export function usePhotoSync({
 
         let successCount = 0;
         let failedCount = 0;
+        let completedCount = 0;
         let lastItemError = '';
         let hasResetForNewSession = false;
 
@@ -656,10 +657,9 @@ export function usePhotoSync({
           }
         };
 
-        for (let i = 0; i < workQueue.length; i++) {
-          const item = workQueue[i];
+        const processSingleItem = async (item: LocalPhotoItem) => {
           setStatusMessage(
-            `Đang đẩy ${i + 1}/${workQueue.length} ảnh → #${currentSession.qr_code_hash}...`
+            `Đang đẩy nền ${Math.min(completedCount + 1, workQueue.length)}/${workQueue.length} ảnh → #${currentSession.qr_code_hash}...`
           );
 
           try {
@@ -753,10 +753,28 @@ export function usePhotoSync({
               (updated) => setOfflineQueue(updated)
             );
             console.warn('[ShotDropVN] Item upload failed:', lastItemError);
+          } finally {
+            completedCount += 1;
+            pullQueuedIntoWorkQueue();
           }
+        };
 
-          pullQueuedIntoWorkQueue();
-        }
+        const UPLOAD_CONCURRENCY = 3;
+        let nextIndex = 0;
+        const workerCount = Math.min(UPLOAD_CONCURRENCY, workQueue.length);
+        const runWorker = async () => {
+          while (true) {
+            pullQueuedIntoWorkQueue();
+            if (nextIndex >= workQueue.length) break;
+            const currentItem = workQueue[nextIndex++];
+            if (currentItem) {
+              await processSingleItem(currentItem);
+            }
+          }
+        };
+        await Promise.all(
+          Array.from({ length: workerCount }, () => runWorker())
+        );
 
         if (successCount > 0) {
           setSelectedPhotoIds([]);

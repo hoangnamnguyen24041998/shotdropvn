@@ -116,6 +116,33 @@ export class SupabaseNotConfiguredError extends Error {
   }
 }
 
+let cachedAuthToken: { token: string; userId: string | null; expiresAt: number } | null = null;
+
+async function resolveUploadAuthContext(anonKey: string): Promise<{
+  bearerToken: string;
+  uploaderUserId: string | null;
+}> {
+  const now = Date.now();
+  if (cachedAuthToken && now < cachedAuthToken.expiresAt) {
+    return {
+      bearerToken: cachedAuthToken.token,
+      uploaderUserId: cachedAuthToken.userId,
+    };
+  }
+  const client = getSupabaseClient();
+  const { data: authSessData } = await client.auth
+    .getSession()
+    .catch(() => ({ data: { session: null } }));
+  const bearerToken = authSessData.session?.access_token || anonKey;
+  const uploaderUserId = authSessData.session?.user?.id ?? null;
+  cachedAuthToken = {
+    token: bearerToken,
+    userId: uploaderUserId,
+    expiresAt: now + 15_000,
+  };
+  return { bearerToken, uploaderUserId };
+}
+
 const supabaseAdapter: StorageBackendAdapter = {
   async createSession(
     eventName: string,
@@ -445,11 +472,8 @@ const supabaseAdapter: StorageBackendAdapter = {
     const { url: supabaseUrl, anonKey, storageBucket, photosTable } =
       cfg.supabase;
     const client = getSupabaseClient();
-    const { data: authSessData } = await client.auth
-      .getSession()
-      .catch(() => ({ data: { session: null } }));
-    const bearerToken = authSessData.session?.access_token || anonKey;
-    const uploaderUserId = authSessData.session?.user?.id ?? null;
+    const { bearerToken, uploaderUserId } =
+      await resolveUploadAuthContext(anonKey);
     const ts = Date.now();
     const storagePath = `${session.id}/${ts}_${cleanFilename}`;
     const baseName = cleanFilename.replace(/\.[^.]+$/, '') || 'photo';
