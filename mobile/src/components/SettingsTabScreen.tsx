@@ -912,14 +912,14 @@ export const SettingsTabScreen: React.FC<SettingsTabScreenProps> = ({
                         {liveWidgetPayload.hasSession ? 'LIVE' : 'MẪU LIVE'}
                       </Text>
                     </View>
-                    <Text style={s.widgetSessionTitle} numberOfLines={2}>
+                    <Text style={s.widgetSessionTitle} numberOfLines={3}>
                       {previewSessionName}
                     </Text>
                     <View style={s.widgetCodePill}>
                       <Text style={s.widgetCodeLabel}>MÃ</Text>
                       <Text style={s.widgetCodeValue}>{previewCode}</Text>
                     </View>
-                    <Text style={s.widgetMetaLine} numberOfLines={1}>
+                    <Text style={s.widgetMetaLine} numberOfLines={2}>
                       {previewPhotoCount} ảnh • #{previewHash}
                       {previewTeamCount > 1
                         ? ` • Team ${previewTeamCount} máy`

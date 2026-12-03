@@ -13,13 +13,13 @@
     android:background="@drawable/widget_bg_card"
     android:gravity="center_vertical"
     android:orientation="horizontal"
-    android:padding="14dp"
+    android:padding="10dp"
     android:visibility="gone">
 
     <LinearLayout
       android:layout_width="0dp"
       android:layout_height="wrap_content"
-      android:layout_marginEnd="12dp"
+      android:layout_marginEnd="10dp"
       android:layout_weight="1"
       android:orientation="vertical">
 
@@ -41,47 +41,47 @@
         android:id="@+id/widget_session_name"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
+        android:layout_marginTop="4dp"
         android:ellipsize="end"
-        android:maxLines="2"
+        android:maxLines="3"
         android:text="Phiên chụp"
         android:textColor="#F5F5F3"
-        android:textSize="14sp"
+        android:textSize="13sp"
         android:textStyle="bold" />
 
       <TextView
         android:id="@+id/widget_session_code"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
+        android:layout_marginTop="4dp"
         android:background="@drawable/widget_code_pill_bg"
         android:fontFamily="monospace"
         android:paddingLeft="8dp"
-        android:paddingTop="4dp"
+        android:paddingTop="3dp"
         android:paddingRight="8dp"
-        android:paddingBottom="4dp"
+        android:paddingBottom="3dp"
         android:text="MÃ: ------"
         android:textColor="#FFFFFF"
-        android:textSize="12sp"
+        android:textSize="11.5sp"
         android:textStyle="bold" />
 
       <TextView
         android:id="@+id/widget_session_meta"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="5dp"
+        android:layout_marginTop="4dp"
         android:ellipsize="end"
-        android:maxLines="1"
+        android:maxLines="2"
         android:text="0 ảnh"
         android:textColor="#B5B4AE"
-        android:textSize="11sp" />
+        android:textSize="10.5sp" />
     </LinearLayout>
 
     <FrameLayout
-      android:layout_width="102dp"
-      android:layout_height="102dp"
+      android:layout_width="86dp"
+      android:layout_height="86dp"
       android:background="@drawable/widget_qr_frame_bg"
-      android:padding="6dp">
+      android:padding="5dp">
 
       <ImageView
         android:id="@+id/widget_qr_image"
